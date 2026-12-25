@@ -1,8 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { STATES } from "@/lib/programs";
 import { api } from "@/lib/client";
-import type { Player } from "@/lib/types";
+import { POSITIONS, type Player } from "@/lib/types";
 
 export function useSubmit() {
   const [busy, setBusy] = useState(false);
@@ -15,7 +16,7 @@ export function useSubmit() {
 }
 
 export const Err = ({ children }: { children: string }) =>
-  children ? <p role="alert" className="text-sm text-[#ff8fa6]">{children}</p> : null;
+  children ? <p role="alert" className="text-sm text-bad">{children}</p> : null;
 
 export function Field({ label, className = "", ...p }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return <label className={className}><span className="label">{label}</span><input className="field" {...p} /></label>;
@@ -32,19 +33,39 @@ export function TeamForm() {
     }}>
       <h2 className="h2">New team</h2>
       <Field label="Team name" name="name" required maxLength={60} placeholder="Westside Wolves" />
-      <label><span className="label">Sport</span>
-        <select name="sport" className="field">
-          {["Basketball", "Football", "Soccer", "Volleyball", "Lacrosse", "Hockey", "Baseball", "Softball"].map((s) => <option key={s}>{s}</option>)}
-        </select>
-      </label>
       <Field label="Season" name="season" maxLength={40} placeholder="2026-27 Varsity" />
+      <details className="text-sm"><summary className="cursor-pointer py-1 text-dim underline hover:text-chalk">Not a basketball team?</summary>
+        <label className="mt-3 block"><span className="label">Sport</span>
+          <select name="sport" defaultValue="Basketball" className="field">
+            {["Basketball", "Football", "Soccer", "Volleyball", "Lacrosse", "Hockey", "Baseball", "Softball"].map((s) => <option key={s}>{s}</option>)}
+          </select></label></details>
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>Create team</button>
     </form>
   );
 }
 
-export function PlayerForm({ teamId, player, onDone }: { teamId?: string; player?: Player; onDone?: () => void }) {
+/** Everything a recruiting page and the college matcher use. */
+export function PlayerFields({ player, hoops = true, strict }: { player?: Player; hoops?: boolean; strict?: boolean }) {
+  const old = player?.position && !(POSITIONS as readonly string[]).includes(player.position) ? [player.position] : [];
+  return <>
+    <Field label="Name" name="name" required maxLength={60} defaultValue={player?.name} className="col-span-2 sm:col-span-4" />
+    <Field label="Jersey #" name="jersey" required inputMode="numeric" maxLength={2} defaultValue={player?.jersey} />
+    {hoops ? <label><span className="label">Position</span><select name="position" required={strict} className="field" defaultValue={player?.position ?? ""}>
+      <option value="" />{[...old, ...POSITIONS].map((p) => <option key={p}>{p}</option>)}</select></label>
+      : <Field label="Position" name="position" maxLength={30} defaultValue={player?.position} />}
+    <Field label="Grad year" name="grad_year" required={strict} inputMode="numeric" maxLength={4} placeholder="2027" defaultValue={player?.grad_year ?? ""} className="sm:col-span-2" />
+    <Field label="Height" name="height" required={strict} maxLength={12} placeholder={`6'2"`} defaultValue={player?.height} className="sm:col-span-2" />
+    <Field label="GPA" name="gpa" inputMode="decimal" maxLength={4} placeholder="3.80" defaultValue={player?.gpa ?? ""} className="sm:col-span-2" />
+    <Field label="City" name="city" maxLength={60} defaultValue={player?.city} className="sm:col-span-2" />
+    <label className="sm:col-span-2"><span className="label">State</span><select name="state" required={strict} className="field" defaultValue={player?.state ?? ""}>
+      <option value="" />{STATES.map((s) => <option key={s}>{s}</option>)}</select></label>
+    {hoops && <label className="col-span-2"><span className="label">Recruiting for</span><select name="squad" className="field" defaultValue={player?.squad ?? "men"}>
+      <option value="men">Men&apos;s basketball</option><option value="women">Women&apos;s basketball</option></select></label>}
+  </>;
+}
+
+export function PlayerForm({ teamId, player, hoops, onDone }: { teamId?: string; player?: Player; hoops?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
   return (
@@ -57,12 +78,7 @@ export function PlayerForm({ teamId, player, onDone }: { teamId?: string; player
         router.refresh(); onDone?.();
       });
     }}>
-      <Field label="Name" name="name" required maxLength={60} defaultValue={player?.name} className="col-span-2 sm:col-span-4" />
-      <Field label="Jersey #" name="jersey" required inputMode="numeric" maxLength={2} defaultValue={player?.jersey} />
-      <Field label="Position" name="position" maxLength={30} defaultValue={player?.position} />
-      <Field label="Grad year" name="grad_year" inputMode="numeric" maxLength={4} placeholder="2027" defaultValue={player?.grad_year ?? ""} className="sm:col-span-2" />
-      <Field label="Height" name="height" maxLength={12} placeholder={`6'2"`} defaultValue={player?.height} className="sm:col-span-2" />
-      <Field label="GPA" name="gpa" inputMode="decimal" maxLength={4} placeholder="3.80" defaultValue={player?.gpa ?? ""} className="sm:col-span-2" />
+      <PlayerFields player={player} hoops={hoops} />
       {player && <label className="col-span-full"><span className="label">Bio for the recruiting page</span>
         <textarea name="bio" maxLength={600} defaultValue={player.bio} className="field h-24 py-2" /></label>}
       <div className="col-span-full flex flex-wrap items-center gap-4">
@@ -72,7 +88,8 @@ export function PlayerForm({ teamId, player, onDone }: { teamId?: string; player
   );
 }
 
-export function GameForm({ teamId, ytdlp }: { teamId: string; ytdlp: boolean }) {
+/** With a player, the film room opens ready to tag and cut for them. */
+export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boolean; player?: string }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
   const [mode, setMode] = useState<"upload" | "url" | "live">("upload");
@@ -94,7 +111,7 @@ export function GameForm({ teamId, ytdlp }: { teamId: string; ytdlp: boolean }) 
           x.onerror = () => no(new Error("The upload was interrupted."));
           x.send(file);
         });
-        router.push(mode === "live" ? `/live/${id}` : `/games/${id}`);
+        router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
       });
     }}>
       <h2 className="h2">Add a game</h2>
@@ -112,7 +129,7 @@ export function GameForm({ teamId, ytdlp }: { teamId: string; ytdlp: boolean }) 
         {!ytdlp && <p className="mt-2 text-sm text-dim">YouTube links need yt-dlp, which isn&apos;t installed. Direct video links and file paths work now.</p>}</div>}
       {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
       {busy && mode === "upload" && <div className="h-2 overflow-hidden rounded bg-ink" role="progressbar" aria-valuenow={Math.round(sent * 100)} aria-label="Upload">
-        <div className="h-full bg-buzz" style={{ width: `${sent * 100}%` }} /></div>}
+        <div className="h-full bg-accent" style={{ width: `${sent * 100}%` }} /></div>}
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>
         {busy ? (mode === "upload" ? `Uploading ${Math.round(sent * 100)}%` : "Starting") : mode === "live" ? "Open camera" : "Add game"}</button>
@@ -127,7 +144,7 @@ export function DeleteButton({ url, what, to }: { url: string; what: string; to?
   const { busy, error, go } = useSubmit();
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" disabled={busy} className={`btn btn-sm ${sure ? "border-[#ff6b8a] text-[#ff8fa6]" : ""}`} onBlur={() => setSure(false)}
+      <button type="button" disabled={busy} className={`btn btn-sm ${sure ? "border-bad text-bad" : ""}`} onBlur={() => setSure(false)}
         onClick={() => sure ? go(async () => { await api(url, "DELETE"); if (to) router.push(to); router.refresh(); }) : setSure(true)}>
         {sure ? `Delete ${what} for good` : "Delete"}</button>
       <Err>{error}</Err>

@@ -7,10 +7,10 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "BuzzerClip", template: "%s | BuzzerClip" },
-  description: "Turn game film into coach breakdowns, recruiting reels and social clips.",
+  title: { default: "Tapd", template: "%s | Tapd" },
+  description: "Turn game film into a coach reel, a social reel and a list of colleges that fit.",
 };
-export const viewport: Viewport = { themeColor: "#0b0e13" };
+export const viewport: Viewport = { themeColor: "#09090b" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en"><body className="min-h-dvh antialiased">{children}</body></html>;

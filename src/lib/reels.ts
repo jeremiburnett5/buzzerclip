@@ -48,12 +48,14 @@ export function createReel(playerId: string, kind: ReelKind, tagIds?: string[]) 
 const clean = (s: string) => [...s.normalize("NFC")].map((c) =>
   c.charCodeAt(0) < 256 ? c : c === "\u2019" ? "'" : c.normalize("NFD")[0].charCodeAt(0) < 256 ? c.normalize("NFD")[0] : "").join("").trim();
 
-type Text = { text: string; size: number; x: string; y: string | number; color?: string; bold?: boolean; border?: number };
+type Text = { text: string; size: number; x: string; y: string | number; color?: string; bold?: boolean; border?: number; box?: string };
 
 /** Text goes through files in the work folder, so names never need filter escaping. */
 class Card {
   n = 0;
-  constructor(private dir: string, private prefix: string) {}
+  dir: string;
+  prefix: string;
+  constructor(dir: string, prefix: string) { this.dir = dir; this.prefix = prefix; }
   async draw(items: Text[]) {
     const parts: string[] = [];
     for (const i of items) {
@@ -62,7 +64,7 @@ class Card {
       const f = `${this.prefix}-${this.n++}.txt`;
       await fsp.writeFile(path.join(this.dir, f), text);
       parts.push(`drawtext=fontfile=${i.bold === false ? "semi" : "bold"}.ttf:textfile=${f}:expansion=none:fontsize=${Math.round(i.size)}`
-        + `:fontcolor=${i.color ?? "white"}:x=${i.x}:y=${i.y}${i.border ? `:borderw=${i.border}:bordercolor=black@0.75` : ""}`);
+        + `:fontcolor=${i.color ?? "white"}:x=${i.x}:y=${i.y}${i.border ? `:borderw=${i.border}:bordercolor=black@0.75` : ""}${i.box ? `:box=1:boxcolor=${i.box}:boxborderw=22` : ""}`);
     }
     return parts.join(",");
   }
@@ -93,13 +95,14 @@ async function render(id: string, playerId: string, kind: ReelKind, clips: Clip[
       const name = player.name.toUpperCase();
       const nameSize = fit(name, 170 * u, W * 0.84);
       const text = await new Card(dir, "intro").draw([
-        { text: `#${player.jersey}`, size: 250 * u, x: String(W * 0.08), y: H * 0.16, color: "0xff5a1f" },
+        { text: `#${player.jersey}`, size: 250 * u, x: String(W * 0.08), y: H * 0.16, color: "0x7c3aed" },
         { text: name, size: nameSize, x: String(W * 0.08), y: Math.round(H * 0.62 - nameSize) },
-        { text: facts, size: fit(facts, 60 * u, W * 0.9), x: String(W * 0.08), y: H * 0.68, color: "0xd5dde6", bold: false },
-        { text: `${team.name}  ${team.season}`.toUpperCase(), size: 40 * u, x: String(W * 0.08), y: H * 0.8, color: "0x8a97a8", bold: false },
+        { text: facts, size: fit(facts, 60 * u, W * 0.9), x: String(W * 0.08), y: H * 0.68, color: "0xfafafa", bold: false },
+        { text: `${team.name}  ${team.season}`.toUpperCase(), size: 40 * u, x: String(W * 0.08), y: H * 0.8, color: "0xa1a1aa", bold: false },
+        { text: "TAPD", size: 44 * u, x: `w-text_w-${Math.round(W * 0.05)}`, y: H * 0.08, color: "white@0.45" },
       ]);
-      await ffmpeg(["-f", "lavfi", "-i", `color=c=0x0b0e13:s=${W}x${H}:r=30`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-        "-t", String(INTRO), "-vf", `drawbox=x=0:y=0:w=${Math.round(W * 0.012)}:h=${H}:color=0xff5a1f:t=fill,${text},setsar=1`, ...enc, "intro.mov"], { cwd: dir });
+      await ffmpeg(["-f", "lavfi", "-i", `color=c=0x09090b:s=${W}x${H}:r=30`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-t", String(INTRO), "-vf", `drawbox=x=0:y=0:w=${Math.round(W * 0.012)}:h=${H}:color=0x7c3aed:t=fill,${text},setsar=1`, ...enc, "intro.mov"], { cwd: dir });
       parts.push("intro.mov");
     }
 
@@ -116,8 +119,8 @@ async function render(id: string, playerId: string, kind: ReelKind, clips: Clip[
         // Kept inside the area Instagram and TikTok leave free of buttons and captions.
         vf.push(await new Card(dir, `c${i}`).draw([
           { text: what, size: fit(what, 190, 900), x: "(w-text_w)/2", y: 250, border: 8 },
-          { text: who, size: fit(who, 110, 860), x: "(w-text_w)/2", y: 1370, color: "0xff5a1f", border: 6 },
-          { text: "BUZZERCLIP", size: 38, x: "(w-text_w)/2", y: 1500, color: "white@0.55", bold: false },
+          { text: who, size: fit(who, 110, 860), x: "(w-text_w)/2", y: 1350, box: "0x7c3aed" },
+          { text: "TAPD", size: 38, x: "(w-text_w)/2", y: 1500, color: "white@0.55", bold: false },
         ]));
       }
       vf.push("setsar=1", "fps=30");
@@ -140,7 +143,7 @@ async function render(id: string, playerId: string, kind: ReelKind, clips: Clip[
     const p = await probe(path.join(dir, "out.mp4"));
     await fsp.rename(path.join(dir, "out.mp4"), path.join(dirs.reels, file));
     await ffmpeg(["-ss", kind === "coach" ? "1" : String(p.duration / 3), "-i", path.join(dirs.reels, file), "-frames:v", "1", "-update", "1",
-      "-vf", "scale=640:-2", path.join(dirs.reels, `${id}.jpg`)]);
+      "-vf", `scale=${kind === "coach" ? 1280 : 640}:-2`, path.join(dirs.reels, `${id}.jpg`)]);
     run("UPDATE reels SET status='ready', progress=1, file=?, duration=? WHERE id=?", file, p.duration, id);
   } catch (e) {
     run("UPDATE reels SET status='failed', error=? WHERE id=?", (e as Error).message, id);

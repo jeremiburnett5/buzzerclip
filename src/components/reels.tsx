@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, playType, type Reel, type ReelKind, type Tag } from "@/lib/types";
 import { DeleteButton, Err, useSubmit } from "./forms";
+import { Star } from "./icons";
 
 const NAME = { coach: "Coach reel", social: "Social reel" };
 
@@ -46,7 +47,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
             <li key={r.id} className="panel overflow-hidden">
               <div className="grid h-72 place-items-center bg-black">
                 {r.status === "ready" ? <video controls playsInline preload="none" poster={`/media/reel/${r.id}?poster`} src={`/media/reel/${r.id}`} className="h-72 w-full object-contain" />
-                  : r.status === "failed" ? <p className="p-4 text-sm break-words text-[#ff8fa6]">{r.error}</p>
+                  : r.status === "failed" ? <p className="p-4 text-sm break-words text-bad">{r.error}</p>
                     : <div className="w-2/3 text-center" role="status"><p className="num text-4xl">{Math.round(r.progress * 100)}%</p><p className="text-sm text-dim">{r.status === "queued" ? "Waiting its turn" : "Cutting clips"}</p></div>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 p-4">
@@ -84,9 +85,9 @@ export function Studio({ playerId, name, clips, top, initial, share }:
             {!clips.length && <li className="p-5 text-dim">Tag some plays for {name} in a game first.</li>}
             {clips.map((c) => { const n = picked.indexOf(c.id); return (
               <li key={c.id}><label className="flex min-h-14 cursor-pointer items-center gap-3 px-5 py-2 hover:bg-raise">
-                <input type="checkbox" className="size-5 accent-buzz" checked={n >= 0} onChange={() => setPicked(n >= 0 ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
-                <span className="num w-5 text-lg text-buzz">{n >= 0 ? n + 1 : ""}</span>
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{playType(c.type).label}{c.starred ? " ★" : ""}</span>
+                <input type="checkbox" className="size-5 accent-accent" checked={n >= 0} onChange={() => setPicked(n >= 0 ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
+                <span className="num w-5 text-lg text-accent-hi">{n >= 0 ? n + 1 : ""}</span>
+                <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 font-semibold">{playType(c.type).label}{!!c.starred && <span className="text-accent-hi"><Star on /></span>}</span>
                   <span className="block truncate text-sm text-dim">{c.title}, {clock(c.t)}</span></span>
                 <span className="num text-dim">{(c.end - c.start).toFixed(0)}s</span></label></li>); })}
           </ul>

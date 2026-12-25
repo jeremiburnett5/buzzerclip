@@ -10,7 +10,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/players/[id]">
   const v = readPlayer({ ...p, ...(await req.json()) });
   if (typeof v === "string") return fail(v);
   if (one("SELECT id FROM players WHERE team_id=? AND jersey=? AND id<>?", p.team_id, v[1], id)) return fail(`#${v[1]} is already on this roster.`);
-  run("UPDATE players SET name=?,jersey=?,position=?,grad_year=?,height=?,gpa=?,bio=? WHERE id=?", ...v, id);
+  run("UPDATE players SET name=?,jersey=?,position=?,grad_year=?,height=?,gpa=?,bio=?,city=?,state=?,squad=? WHERE id=?", ...v, id);
   return Response.json({ ok: true });
 }
 

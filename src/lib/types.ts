@@ -1,10 +1,16 @@
 export const PLAY_TYPES = [
-  { id: "score", label: "Score", key: "1", color: "#ffb020", pre: 6, post: 2.5, weight: 3 },
-  { id: "assist", label: "Assist", key: "2", color: "#5aa9ff", pre: 6, post: 2.5, weight: 2 },
-  { id: "defense", label: "Defense", key: "3", color: "#35d08f", pre: 5, post: 3, weight: 2 },
-  { id: "turnover", label: "Turnover", key: "4", color: "#ff6b8a", pre: 5, post: 2, weight: 0 },
-  { id: "big", label: "Big Play", key: "5", color: "#ff5a1f", pre: 7, post: 3, weight: 4 },
+  { id: "three", label: "3PT", key: "1", color: "#8b5cf6", pre: 6, post: 2.5, weight: 4 },
+  { id: "finish", label: "Finish", key: "2", color: "#a78bfa", pre: 6, post: 2.5, weight: 3 },
+  { id: "assist", label: "Assist", key: "3", color: "#fafafa", pre: 6, post: 2.5, weight: 2 },
+  { id: "steal", label: "Steal", key: "4", color: "#ddd6fe", pre: 4, post: 5, weight: 3 },
+  { id: "block", label: "Block", key: "5", color: "#c4b5fd", pre: 5, post: 3, weight: 3 },
+  { id: "rebound", label: "Rebound", key: "6", color: "#a1a1aa", pre: 4, post: 3, weight: 1 },
+  { id: "defense", label: "Defense", key: "7", color: "#71717a", pre: 5, post: 3, weight: 1 },
+  { id: "turnover", label: "Turnover", key: "8", color: "#b4535a", pre: 5, post: 2, weight: 0 },
+  { id: "big", label: "Big Play", key: "9", color: "#7c3aed", pre: 7, post: 3, weight: 5 },
 ] as const;
+
+export const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 
 export type PlayType = (typeof PLAY_TYPES)[number]["id"];
 export const playType = (id: string) => PLAY_TYPES.find((p) => p.id === id) ?? PLAY_TYPES[0];
@@ -14,6 +20,7 @@ export type Team = { id: string; name: string; sport: string; season: string; cr
 export type Player = {
   id: string; team_id: string; name: string; jersey: string; position: string;
   grad_year: number | null; height: string; gpa: number | null; bio: string;
+  slug: string; city: string; state: string; squad: "men" | "women";
 };
 export type Game = {
   id: string; team_id: string; title: string; game_date: string;
@@ -34,6 +41,16 @@ export type Reel = {
   status: "queued" | "rendering" | "ready" | "failed";
   progress: number; error: string | null; file: string | null;
   duration: number; clip_count: number; created_at: string;
+};
+
+export type Program = {
+  id: string; name: string; division: string; conference: string; state: string; region: string;
+  tier: string; coach_name: string; coach_email: string; is_sample: number;
+};
+export const OUTREACH = ["Matched", "Sent", "Viewed", "Replied"] as const;
+export type OutreachStatus = (typeof OUTREACH)[number];
+export type Outreach = {
+  id: string; player_id: string; program_id: string; status: OutreachStatus; subject: string; body: string; updated_at: string;
 };
 
 export function clock(s: number) {

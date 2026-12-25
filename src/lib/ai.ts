@@ -4,14 +4,15 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { all, dirs, newId, one, run } from "./db";
 import { enqueue, ffmpeg } from "./ffmpeg";
-import { isPlayType, playType, type Game, type Player, type Tag, type Team } from "./types";
+import { env } from "./env";
+import { isPlayType, PLAY_TYPES, playType, type Game, type Player, type Tag, type Team } from "./types";
 
-const MODEL = process.env.BUZZERCLIP_AI_MODEL || "claude-opus-5-6";
-const EVERY = Math.max(1, Number(process.env.BUZZERCLIP_AI_FRAME_SECONDS) || 3);
+const MODEL = env("AI_MODEL") || "claude-opus-5-6";
+const EVERY = Math.max(1, Number(env("AI_FRAME_SECONDS")) || 3);
 const BATCH = 40;
 
-/** Off unless a key is set (or BUZZERCLIP_AI=on, for people signed in with the ant CLI). */
-export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY || process.env.BUZZERCLIP_AI === "on";
+/** Off unless a key is set (or TAPD_AI=on, for people signed in with the ant CLI). */
+export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY || env("AI") === "on";
 export const aiFrames = (duration: number) => Math.ceil(duration / EVERY);
 
 const SCHEMA = {
@@ -27,7 +28,7 @@ const SCHEMA = {
         required: ["seconds", "type", "jersey", "note"],
         properties: {
           seconds: { type: "number", description: "Time of the key moment, from the frame labels" },
-          type: { type: "string", enum: ["score", "assist", "defense", "turnover", "big"] },
+          type: { type: "string", enum: PLAY_TYPES.map((p) => p.id) },
           jersey: { type: "string", description: "Jersey number if clearly readable, otherwise an empty string" },
           note: { type: "string", description: "What happened, in under 12 words" },
         },
@@ -46,6 +47,7 @@ async function detect(client: Anthropic, frames: { t: number; data: string }[], 
   ]);
   content.push({ type: "text", text: `These are frames from a ${sport} game, one every ${EVERY} seconds, each labeled with its time. `
     + `List the plays a coach would want to review. Only include plays the frames actually support; an empty list is a fine answer. `
+    + `"three" is a made three, "finish" any other made basket, "defense" a stop that isn't a steal or block, "big" a standout play. `
     + `Our roster's jersey numbers: ${roster || "unknown"}.` });
   const res = await client.beta.messages.create({
     model: MODEL, max_tokens: 16000,

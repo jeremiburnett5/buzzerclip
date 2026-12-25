@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Player } from "@/lib/types";
 import { DeleteButton, PlayerForm } from "./forms";
 
-export function Roster({ teamId, players }: { teamId: string; players: (Player & { plays: number })[] }) {
+export function Roster({ teamId, hoops, players }: { teamId: string; hoops: boolean; players: (Player & { plays: number })[] }) {
   const [edit, setEdit] = useState<string | null>(null);
   return (
     <section className="panel">
@@ -14,7 +14,7 @@ export function Roster({ teamId, players }: { teamId: string; players: (Player &
         {players.map((p) => (
           <li key={p.id} className="px-5 py-3">
             <div className="flex items-center gap-4">
-              <span className="num w-10 text-3xl text-buzz">{p.jersey}</span>
+              <span className="num w-10 text-3xl text-accent-hi">{p.jersey}</span>
               <div className="min-w-0 flex-1">
                 <Link href={`/studio/${p.id}`} className="block truncate font-semibold hover:underline">{p.name}</Link>
                 <p className="truncate text-sm text-dim">{[p.position, p.grad_year && `Class of ${p.grad_year}`, p.height, `${p.plays} ${p.plays === 1 ? "play" : "plays"}`].filter(Boolean).join(", ")}</p>
@@ -22,12 +22,12 @@ export function Roster({ teamId, players }: { teamId: string; players: (Player &
               <button className="btn btn-sm" aria-expanded={edit === p.id} onClick={() => setEdit(edit === p.id ? null : p.id)}>Edit</button>
               <Link href={`/studio/${p.id}`} className="btn btn-sm">Reels</Link>
             </div>
-            {edit === p.id && <div className="grid gap-4 py-4"><PlayerForm player={p} onDone={() => setEdit(null)} />
+            {edit === p.id && <div className="grid gap-4 py-4"><PlayerForm player={p} hoops={hoops} onDone={() => setEdit(null)} />
               <div><DeleteButton url={`/api/players/${p.id}`} what={`${p.name} and their reels`} /></div></div>}
           </li>
         ))}
       </ul>
-      <div className="p-5"><PlayerForm teamId={teamId} /></div>
+      <div className="p-5"><PlayerForm teamId={teamId} hoops={hoops} /></div>
     </section>
   );
 }

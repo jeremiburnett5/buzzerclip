@@ -1,6 +1,6 @@
-# BuzzerClip
+# Tapd
 
-Turns game film or sideline recordings into coach breakdowns, recruiting reels (16:9) and social reels (9:16).
+Turns basketball game film into a coach reel (16:9), a social reel (9:16) and a list of colleges that fit.
 
 ## Run it
 
@@ -9,11 +9,21 @@ Needs Node 20.9 or newer and FFmpeg on your PATH.
     npm install
     npm run dev
 
-Open http://localhost:3100. Create a team, add players, add a game, tag plays, make a reel.
+Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at `/dashboard`.
+
+**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute and needs Node 22.18 or newer. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only.
+
 
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.
 - **AI play finding** is off until `ANTHROPIC_API_KEY` is in `.env.local`. See `.env.example`. Tagging by hand never needs it.
 - **Recording from a phone** needs https, because phones block the camera otherwise. Run `npm run dev:phone`, then open `https://<this computer's IP>:3100` on the same wifi. The first run creates a local certificate and may ask for permission; the phone will show a warning to accept.
+
+## What is not real yet
+
+- **Payments.** The prices and refund guarantee are text. Promo codes are counted when a profile is created, not when someone pays.
+- **College contacts.** Schools are real; coach names and emails are made up and marked as samples. Conferences, divisions and academic tiers are a starter list to check.
+- **Match scores** use height for position, region and GPA. They say nothing about skill.
+- **Email.** Tapd writes it; you send it. "Viewed" means someone opened that email's film link, which could be anyone with the link.
 
 ## Before you put this online
 
@@ -23,6 +33,7 @@ There is no login yet. Anyone who can reach the app can see and change everythin
 
 - `src/lib/ingest.ts` brings video in and joins live chunks
 - `src/lib/reels.ts` picks clips and renders reels
+- `src/lib/programs.ts` is the college list, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
 - `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
 - `data/` holds the database and all video (not in git)
 

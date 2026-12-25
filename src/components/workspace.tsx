@@ -4,14 +4,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type Tag } from "@/lib/types";
 import { Err } from "./forms";
+import { Dots, Star } from "./icons";
 import { ReelButtons } from "./reels";
 
-export function Workspace({ initial, initialTags, players, ai }: { initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null }) {
+const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
+
+export function Workspace({ initial, initialTags, players, ai, player = null }:
+  { initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null }) {
   const [game, setGame] = useState(initial);
   const [tags, setTags] = useState(initialTags);
-  const [who, setWho] = useState<string | null>(null);        // player the next tag goes to
-  const [fPlayer, setFPlayer] = useState("");                  // "" all, "none" untagged
+  const [who, setWho] = useState(player);                     // player the next tag goes to
+  const [fPlayer, setFPlayer] = useState(player ?? "");        // "" all, "none" untagged
   const [fType, setFType] = useState<PlayType | "">("");
+  const [fStar, setFStar] = useState(false);
+  const [shared, setShared] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(0);
   const [error, setError] = useState("");
@@ -33,7 +39,7 @@ export function Workspace({ initial, initialTags, players, ai }: { initial: Game
   }, [busy, initial.id]);
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
-  const shown = tags.filter((t) => (!fType || t.type === fType) && (!fPlayer || (fPlayer === "none" ? !t.player_id : t.player_id === fPlayer)));
+  const shown = tags.filter((t) => (!fType || t.type === fType) && (!fStar || t.starred) && (!fPlayer || (fPlayer === "none" ? !t.player_id : t.player_id === fPlayer)));
 
   const act = useCallback(async (work: () => Promise<void>) => {
     setError("");
@@ -102,71 +108,102 @@ export function Workspace({ initial, initialTags, players, ai }: { initial: Game
   );
 
   const sel = fPlayer && fPlayer !== "none" ? byId.get(fPlayer) : undefined;
+  const cur = tags.find((t) => t.id === playing);
+  const step = RULER.find((s) => game.duration / s <= 9) ?? 1800;
+  const pct = (t: number) => `${Math.min(100, (t / game.duration) * 100)}%`;
+  const seek = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * game.duration;
+    video.current!.currentTime = t; setNow(t);
+  };
+  const share = async () => {
+    const url = `${location.origin}/p/${sel!.slug}`;
+    try { await navigator.clipboard.writeText(url); setShared(`Copied the link to ${sel!.name}'s page.`); } catch { setShared(url); }
+  };
+
   return (
-    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
-        <video ref={video} src={`/media/game/${game.id}`} controls playsInline preload="metadata" onTimeUpdate={onTime}
-          className="max-h-[62vh] w-full rounded-lg bg-black" />
+        <section className="overflow-hidden rounded-md border border-line bg-black" aria-label="Film">
+          <video ref={video} src={`/media/game/${game.id}`} controls playsInline preload="metadata" onTimeUpdate={onTime} className="block aspect-video max-h-[max(15rem,calc(100dvh-29.5rem))] w-full bg-black" />
 
-        <div className="relative h-9 cursor-pointer rounded bg-panel" onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          video.current!.currentTime = ((e.clientX - r.left) / r.width) * game.duration;
-        }}>
-          {shown.map((t) => <button key={t.id} type="button" aria-label={`${playType(t.type).label} at ${clock(t.t)}`} title={`${playType(t.type).label} ${clock(t.t)}`}
-            onClick={(e) => { e.stopPropagation(); play([t]); }}
-            className="absolute inset-y-1 w-1.5 -translate-x-1/2 cursor-pointer rounded-sm hover:w-2.5" style={{ left: `${(t.t / game.duration) * 100}%`, background: playType(t.type).color }} />)}
-          <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-chalk" style={{ left: `${(now / game.duration) * 100}%` }} />
-        </div>
+          <div className="flex h-10 items-center justify-between gap-4 border-t border-line px-3">
+            <p className="num text-xl">{clock(now)} <span className="text-dim">/ {clock(game.duration)}</span></p>
+            <p className="min-w-0 truncate text-sm text-dim">{cur && <><span className="font-semibold text-chalk">{playType(cur.type).label}</span>{cur.player_id && `, #${byId.get(cur.player_id)?.jersey} ${byId.get(cur.player_id)?.name}`}</>}</p>
+          </div>
 
-        <section className="panel grid gap-4 p-4" aria-label="Tag a play">
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Player for the next tag">
-            {[null, ...players].map((p) => <button key={p?.id ?? "team"} type="button" role="radio" aria-checked={who === (p?.id ?? null)} title={p?.name ?? "No player"}
-              onClick={() => setWho(p?.id ?? null)}
-              className={`num h-11 min-w-11 cursor-pointer rounded-md border px-3 text-xl ${who === (p?.id ?? null) ? "border-chalk bg-chalk text-ink" : "border-line bg-ink hover:border-dim"}`}>{p?.jersey ?? "Team"}</button>)}
+          <div className="relative h-24 cursor-pointer touch-none border-y border-line bg-ink select-none" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
+            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
+            {Array.from({ length: Math.floor(game.duration / step) + 1 }, (_, i) => i * step).map((t) => <span key={t} className="pointer-events-none absolute inset-y-0 border-l border-line pl-1.5 text-xs leading-6 text-dim tabular-nums" style={{ left: pct(t) }}>
+              {t / game.duration < 0.95 && clock(t)}</span>)}
+            {shown.map((t) => <button key={t.id} type="button" aria-label={`${playType(t.type).label} at ${clock(t.t)}`} title={`${playType(t.type).label} ${clock(t.t)}`}
+              onPointerDown={(e) => e.stopPropagation()} onClick={() => play([t])}
+              className={`absolute top-7 bottom-2 min-w-1.5 cursor-pointer rounded-sm border-l-4 hover:brightness-125 ${playing === t.id ? "outline outline-chalk" : ""}`}
+              style={{ left: pct(t.start), width: pct(t.end - t.start), borderColor: playType(t.type).color, background: `${playType(t.type).color}40` }} />)}
+            <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-chalk" style={{ left: pct(now) }} />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            {PLAY_TYPES.map((p) => <button key={p.id} type="button" onClick={() => add(p.id)} style={{ borderColor: p.color }}
-              className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-md border-2 bg-ink font-semibold hover:bg-raise active:bg-line">
-              {p.label}<kbd className="num hidden text-dim sm:inline">{p.key}</kbd></button>)}
+
+          <div className="grid gap-2 bg-panel p-2" aria-label="Tag a play">
+            <div className="flex gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Player for the next tag">
+              {[null, ...players].map((p) => <button key={p?.id ?? "team"} type="button" role="radio" aria-checked={who === (p?.id ?? null)} title={p?.name ?? "No player"}
+                onClick={() => setWho(p?.id ?? null)}
+                className={`num h-10 min-w-10 shrink-0 cursor-pointer rounded border px-2.5 text-lg ${who === (p?.id ?? null) ? "border-chalk bg-chalk text-ink" : "border-line bg-ink hover:border-dim"}`}>{p?.jersey ?? "Team"}</button>)}
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 md:grid-cols-9">
+              {PLAY_TYPES.map((p) => <button key={p.id} type="button" onClick={() => add(p.id)} style={{ borderBottomColor: p.color }}
+                className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-b-3 border-line bg-ink px-1 text-sm font-semibold whitespace-nowrap hover:bg-raise active:bg-line">
+                {p.label}<kbd className="num hidden text-dim md:inline">{p.key}</kbd></button>)}
+            </div>
+            <p className="min-h-5 text-sm" role="status">{flash || <span className="text-dim">Pick a jersey, then tag right after the play. The clip reaches back a few seconds.</span>}</p>
+            <Err>{error}</Err>
           </div>
-          <p className="min-h-5 text-sm text-dim" role="status">{flash || "Pick a jersey, then hit a play button right after it happens. The clip reaches back a few seconds for you."}</p>
-          <Err>{error}</Err>
         </section>
 
-        <Breakdown tags={tags} players={players} onPick={(p, t) => { setFPlayer(p); setFType(t); }} />
+        <ul className="hidden flex-wrap gap-x-6 gap-y-2 text-sm text-dim md:flex" aria-label="Keyboard shortcuts">
+          {[["1–9", "tag a play"], ["Space", "play or pause"], ["← →", "5 seconds"], ["Shift ← →", "1 second"]].map(([k, v]) => <li key={k}>
+            <kbd className="mr-1.5 rounded border border-line bg-panel px-1.5 py-0.5 font-sans font-semibold text-chalk">{k}</kbd>{v}</li>)}
+        </ul>
+
+        <Breakdown tags={tags} players={players} onPick={(p, t) => { setFPlayer(p); setFType(t); setFStar(false); }} />
       </div>
 
       <aside className="panel min-w-0 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col">
-        <div className="grid gap-3 border-b border-line p-4">
-          <div className="grid grid-cols-2 gap-2">
-            <select aria-label="Filter by player" className="field" value={fPlayer} onChange={(e) => setFPlayer(e.target.value)}>
-              <option value="">All players</option><option value="none">No player</option>
-              {players.map((p) => <option key={p.id} value={p.id}>#{p.jersey} {p.name}</option>)}</select>
-            <select aria-label="Filter by play" className="field" value={fType} onChange={(e) => setFType(e.target.value as PlayType | "")}>
-              <option value="">All plays</option>{PLAY_TYPES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+        <div className="grid gap-2.5 border-b border-line p-3">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by player">
+            <button className="chip" aria-pressed={!fPlayer} onClick={() => setFPlayer("")}>All</button>
+            {players.filter((p) => p.id === fPlayer || tags.some((t) => t.player_id === p.id)).map((p) => <button key={p.id} className="chip num text-base" title={p.name} aria-label={`#${p.jersey} ${p.name}`} aria-pressed={fPlayer === p.id} onClick={() => { setFPlayer(fPlayer === p.id ? "" : p.id); setShared(""); }}>{p.jersey}</button>)}
+            {tags.some((t) => !t.player_id) && <button className="chip" aria-pressed={fPlayer === "none"} onClick={() => setFPlayer(fPlayer === "none" ? "" : "none")}>No player</button>}
           </div>
-          <button className="btn" disabled={!shown.length} onClick={() => play(shown)}>Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by play">
+            <button className="chip" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} />Starred</button>
+            {PLAY_TYPES.filter((p) => p.id === fType || tags.some((t) => t.type === p.id)).map((p) => <button key={p.id} className="chip" aria-pressed={fType === p.id} onClick={() => setFType(fType === p.id ? "" : p.id)}>{p.label}</button>)}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}>Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
+            <button className="btn btn-sm" disabled={!sel} title={sel ? undefined : "Pick a player first"} onClick={share}>Share player clips</button>
+          </div>
+          {shared && <p className="text-sm break-all text-dim" role="status">{shared}</p>}
           {sel && <ReelButtons playerId={sel.id} name={sel.name} link />}
         </div>
         <ul className="divide-y divide-line lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          {!shown.length && <li className="p-5 text-dim">{tags.length ? "No plays match this filter." : "No plays tagged yet."}</li>}
+          {!shown.length && <li className="p-5 text-dim">{tags.length ? "No plays match these filters." : "No plays tagged yet."}</li>}
           {shown.map((t) => {
             const k = playType(t.type), p = t.player_id ? byId.get(t.player_id) : undefined;
             return (
               <li key={t.id} className={playing === t.id ? "bg-raise" : ""}>
-                <div className="flex items-center gap-1 pr-2">
-                  <button className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-2 text-left hover:bg-raise" onClick={() => play([t])}>
-                    <span className="h-8 w-1.5 shrink-0 rounded-sm" style={{ background: k.color }} />
-                    <span className="num w-8 shrink-0 text-xl">{p ? p.jersey : "–"}</span>
-                    <span className="min-w-0 flex-1"><span className="block font-semibold">{k.label}</span>
-                      <span className="block truncate text-sm text-dim">{t.note || p?.name || "No player"}{t.source === "ai" && " (AI)"}</span></span>
-                    <span className="num text-lg text-dim">{clock(t.t)}</span>
+                <div className="flex items-center">
+                  <button className="flex h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 pl-3 text-left hover:bg-raise" onClick={() => play([t])}>
+                    <span className="h-6 w-1 shrink-0 rounded-sm" style={{ background: k.color }} />
+                    <span className="num w-7 shrink-0 text-right text-lg">{p ? p.jersey : "–"}</span>
+                    <span className="shrink-0 text-sm font-semibold">{k.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-dim">{t.note || p?.name}{t.source === "ai" && " (AI)"}</span>
+                    <span className="num text-dim">{clock(t.t)}</span>
                   </button>
                   <button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
-                    className={`h-11 w-10 cursor-pointer text-xl ${t.starred ? "text-[#ffb020]" : "text-dim hover:text-chalk"}`}>{t.starred ? "★" : "☆"}</button>
-                  <button aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)} className="h-11 cursor-pointer px-2 text-sm font-semibold text-dim hover:text-chalk">Edit</button>
+                    className={`grid h-11 w-9 cursor-pointer place-items-center ${t.starred ? "text-accent-hi" : "text-dim hover:text-chalk"}`}><Star on={!!t.starred} /></button>
+                  <button aria-label="Edit or delete this play" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)} className="grid h-11 w-9 cursor-pointer place-items-center text-dim hover:text-chalk"><Dots /></button>
                 </div>
-                {open === t.id && <div className="grid gap-3 px-4 pb-4">
+                {open === t.id && <div className="grid gap-3 border-t border-line p-3">
                   <div className="grid grid-cols-2 gap-2">
                     <select aria-label="Player" className="field" value={t.player_id ?? ""} onChange={(e) => patch(t.id, { player_id: e.target.value })}>
                       <option value="">No player</option>{players.map((x) => <option key={x.id} value={x.id}>#{x.jersey} {x.name}</option>)}</select>
@@ -207,7 +244,7 @@ function Breakdown({ tags, players, onPick }: { tags: Tag[]; players: Player[]; 
   return (
     <section className="panel overflow-x-auto">
       <h2 className="h2 p-4">Coach breakdown</h2>
-      <table className="w-full min-w-[540px] text-center">
+      <table className="w-full min-w-[820px] text-center">
         <thead><tr className="border-b border-line text-sm text-dim"><th className="px-4 py-2 text-left font-medium">Player</th>
           {PLAY_TYPES.map((p) => <th key={p.id} className="px-2 font-medium"><span className="mr-1.5 inline-block size-2 rounded-sm" style={{ background: p.color }} />{p.label}</th>)}<th className="px-2 font-medium">All</th></tr></thead>
         <tbody className="divide-y divide-line">{rows.map((r) => <tr key={r.id}><th className="px-4 text-left font-semibold">{r.name}</th>

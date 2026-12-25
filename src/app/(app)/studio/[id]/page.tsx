@@ -20,8 +20,9 @@ export default async function StudioPage({ params }: PageProps<"/studio/[id]">) 
   return (
     <>
       <Link href={`/teams/${team.id}`} className="text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
-      <h1 className="h1 mt-1 mb-8 break-words"><span className="text-buzz">#{p.jersey}</span> {p.name}</h1>
-      <Studio playerId={id} name={p.name} share={`/player/${id}`} top={{ coach: ids("coach"), social: ids("social") }}
+      <div className="mt-1 mb-8 flex flex-wrap items-end justify-between gap-4"><h1 className="h1 min-w-0 break-words"><span className="text-accent-hi">#{p.jersey}</span> {p.name}</h1>
+        <Link href={`/outreach/${id}`} className="btn">Find colleges</Link></div>
+      <Studio playerId={id} name={p.name} share={`/p/${p.slug}`} top={{ coach: ids("coach"), social: ids("social") }}
         clips={clips.map(({ file: _f, ...c }) => (void _f, c))} initial={all<Reel>("SELECT * FROM reels WHERE player_id=? ORDER BY created_at DESC", id)} />
       <section className="panel mt-6 max-w-2xl p-5">
         <h2 className="h2">Page views</h2>

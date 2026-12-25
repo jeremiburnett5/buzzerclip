@@ -8,11 +8,11 @@ import { Err } from "./forms";
 const CHUNK_MS = 30_000;
 type Job = { run: () => Promise<unknown>; label: string };
 
-export function Sideline({ game, players, from }: { game: Game; players: Player[]; from: { idx: number; at: number } }) {
+export function Sideline({ game, players, from, player = null }: { game: Game; players: Player[]; player?: string | null; from: { idx: number; at: number } }) {
   const router = useRouter();
   const [state, setState] = useState<"idle" | "live" | "saving">("idle");
   const [error, setError] = useState("");
-  const [who, setWho] = useState<string | null>(null);
+  const [who, setWho] = useState(player);
   const [elapsed, setElapsed] = useState(0);
   const [waiting, setWaiting] = useState(0);
   const [last, setLast] = useState<{ id: string | null; text: string } | null>(null);
@@ -123,7 +123,7 @@ export function Sideline({ game, players, from }: { game: Game; players: Player[
     if (r?.state === "recording") await new Promise<void>((ok) => { r.addEventListener("stop", () => ok()); r.stop(); });
     stopAll();
     while (pump.current) await pump.current;
-    try { await api(`/api/games/${game.id}/finish`, "POST"); router.replace(`/games/${game.id}`); }
+    try { await api(`/api/games/${game.id}/finish`, "POST"); router.replace(`/games/${game.id}${player ? `?player=${player}` : ""}`); }
     catch (e) { setError((e as Error).message); setState("idle"); }
   };
 
@@ -134,7 +134,7 @@ export function Sideline({ game, players, from }: { game: Game; players: Player[
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 bg-black/60 p-3">
           <div className="min-w-0"><p className="truncate font-semibold">{game.title}</p>
             <p className="text-sm" role="status">{state === "saving" ? `Saving, ${waiting} left` : waiting ? `${waiting} waiting to save` : state === "live" ? "All saved" : "Not recording"}</p></div>
-          {state === "live" && <p className="num flex items-center gap-2 text-2xl"><span className="size-3 animate-pulse rounded-full bg-[#ff3b3b]" />{clock(elapsed)}</p>}
+          {state === "live" && <p className="num flex items-center gap-2 text-2xl"><span className="size-3 animate-pulse rounded-full bg-[#b4535a]" />{clock(elapsed)}</p>}
         </div>
         {state !== "live" && <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 p-6 text-center">
           <button className="btn btn-go h-16 px-8 text-xl" disabled={state === "saving"} onClick={start}>{state === "saving" ? "Saving game" : from.idx ? "Resume recording" : "Start recording"}</button></div>}
@@ -145,9 +145,9 @@ export function Sideline({ game, players, from }: { game: Game; players: Player[
           {[null, ...players].map((p) => <button key={p?.id ?? "team"} role="radio" aria-checked={who === (p?.id ?? null)} aria-label={p ? `#${p.jersey} ${p.name}` : "Team"} onClick={() => setWho(p?.id ?? null)}
             className={`num h-14 min-w-14 shrink-0 rounded-md border px-3 text-2xl ${who === (p?.id ?? null) ? "border-chalk bg-chalk text-ink" : "border-line bg-panel"}`}>{p?.jersey ?? "Team"}</button>)}
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          {PLAY_TYPES.map((p) => <button key={p.id} disabled={state !== "live"} onClick={() => tag(p.id)} style={{ background: p.color }}
-            className={`h-16 touch-manipulation rounded-md text-xl font-semibold text-ink active:brightness-75 disabled:opacity-35 ${p.id === "big" ? "col-span-2" : ""}`}>{p.label}</button>)}
+        <div className="grid grid-cols-3 gap-2">
+          {PLAY_TYPES.map((p) => <button key={p.id} disabled={state !== "live"} onClick={() => tag(p.id)} style={{ borderColor: p.color }}
+            className="h-16 touch-manipulation rounded-md border-2 bg-raise text-lg font-semibold active:bg-chalk active:text-ink disabled:opacity-35">{p.label}</button>)}
         </div>
         <div className="flex min-h-11 items-center justify-between gap-3">
           <p className="text-sm text-dim" role="status">{last?.text ?? "Tap a jersey, then the play."}

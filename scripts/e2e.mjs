@@ -1,10 +1,12 @@
 // End-to-end check against a production build, using a throwaway data folder.
 // Run: npm run build && npm run test:e2e
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { promisify } from "node:util";
+import Database from "better-sqlite3";
 
 const root = path.resolve(import.meta.dirname, ".."), work = path.join(root, ".testdata");
 const PORT = 3199, AI = 3198, base = `http://localhost:${PORT}`;
@@ -35,14 +37,33 @@ const reelDone = (p, id) => until(async () => (await call(`/api/players/${p}/ree
 let aiAsked = null;
 const ai = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
   const body = JSON.parse(b); aiAsked ??= body;
-  const plays = body.messages[0].content[0].text === "0s" ? [{ seconds: 75, type: "defense", jersey: "7", note: "Steal" }, { seconds: 9999, type: "score", jersey: "", note: "Out of range" }] : [];
+  const plays = body.messages[0].content[0].text === "0s" ? [{ seconds: 75, type: "steal", jersey: "7", note: "Steal" }, { seconds: 9999, type: "finish", jersey: "", note: "Out of range" }] : [];
   s.setHeader("content-type", "application/json");
   s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ plays }) }] }));
 }); }).listen(AI);
 
+// A database from before the rename, so every run also checks the upgrade.
+fs.mkdirSync(path.join(work, "data"));
+const old = new Database(path.join(work, "data/buzzerclip.db"));
+old.exec(`CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEXT NOT NULL, season TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE players (id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, name TEXT NOT NULL, jersey TEXT NOT NULL, position TEXT NOT NULL DEFAULT '', grad_year INTEGER,
+    height TEXT NOT NULL DEFAULT '', gpa REAL, bio TEXT NOT NULL DEFAULT '', UNIQUE(team_id, jersey));
+  CREATE TABLE games (id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, title TEXT NOT NULL, game_date TEXT NOT NULL DEFAULT '', source TEXT NOT NULL, status TEXT NOT NULL,
+    step TEXT NOT NULL DEFAULT '', error TEXT, file TEXT, duration REAL NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, has_audio INTEGER NOT NULL DEFAULT 0,
+    ai_status TEXT NOT NULL DEFAULT 'idle', ai_message TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  CREATE TABLE tags (id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, player_id TEXT REFERENCES players(id) ON DELETE SET NULL, type TEXT NOT NULL,
+    t REAL NOT NULL, start REAL NOT NULL, end REAL NOT NULL, starred INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  INSERT INTO teams (id,name,sport) VALUES ('ot','Old Team','Basketball'); INSERT INTO players (id,team_id,name,jersey) VALUES ('op','ot','José Old-Timer','9');
+  INSERT INTO games (id,team_id,title,source,status,duration) VALUES ('og','ot','Old game','upload','ready',50); INSERT INTO tags (id,game_id,player_id,type,t,start,end) VALUES ('ox','og','op','score',10,4,12.5);`);
+old.close();
+
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root,
   env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
+
+// The seed uses its own folder and takes a while, so it runs alongside the other checks.
+const seed = async () => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo") } })).stdout;
+const seeded = seed(); seeded.catch(() => {});
 
 try {
   film("game.mp4", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac");
@@ -59,6 +80,10 @@ try {
       const r = spawnSync("ffmpeg", ["-loglevel", "verbose", "-f", "lavfi", "-i", "color=s=64x64", "-frames:v", "1", "-vf", `drawtext=fontfile=barlow-condensed-${w}.ttf:text=A`, "-f", "null", "-"], { cwd: path.join(root, "assets/fonts"), encoding: "utf8" });
       assert.equal(r.status, 0); assert.doesNotMatch(r.stderr, /Using "/);
     }
+  });
+  await check("a BuzzerClip database upgrades in place", async () => {
+    const { tags } = await call("/api/games/og"); assert.equal(tags[0].type, "finish"); assert.equal(tags[0].player_id, "op");
+    const r = await fetch(`${base}/player/op`); assert.equal(r.status, 200); assert.match(r.url, /\/p\/jose-old-timer-[a-z2-9]{6}$/);
   });
   let team, p7, p12, game, tags = {};
   await check("team and roster, with bad input refused", async () => {
@@ -85,7 +110,7 @@ try {
   });
   await check("tagging, trimming and starring", async () => {
     const add = async (type, t, player_id = p7) => (await call(`/api/games/${game}/tags`, "POST", { type, t, player_id })).tag;
-    tags.score = await add("score", 30); tags.big = await add("big", 60); tags.dup = await add("score", 61); tags.to = await add("turnover", 80);
+    tags.score = await add("finish", 30); tags.big = await add("big", 60); tags.dup = await add("finish", 61); tags.to = await add("turnover", 80);
     assert.deepEqual([tags.score.start, tags.score.end], [24, 32.5]);
     assert.equal((await add("assist", 2, p12)).start, 0);
     const { tag } = await call(`/api/tags/${tags.score.id}`, "PATCH", { start: 26, end: 31, starred: 1 });
@@ -122,7 +147,7 @@ try {
     assert.equal(probe(path.join(work, "data/games", odd.game.file)).streams[0].codec_name, "h264");
     assert.equal(silent.game.has_audio, 0);
     assert.equal(missing.game.status, "failed"); assert.equal(notVideo.game.status, "failed");
-    const { tag } = await call(`/api/games/${silent.game.id}/tags`, "POST", { type: "score", t: 4, player_id: p12 });
+    const { tag } = await call(`/api/games/${silent.game.id}/tags`, "POST", { type: "finish", t: 4, player_id: p12 });
     const { id } = await call(`/api/players/${p12}/reels`, "POST", { kind: "coach", tags: [tag.id] });
     assert.equal((await reelDone(p12, id)).status, "ready");
   });
@@ -130,7 +155,7 @@ try {
     const { id } = await call("/api/games", "POST", { team_id: team, source: "live", title: "Live" });
     // Chunk 2 starts at 20s on the clock: a 15 second gap, as if the camera was closed and reopened.
     for (const [i, s] of [[0, 0], [1, 20]]) assert.equal((await fetch(`${base}/api/games/${id}/segments?idx=${i}&started=${s}`, { method: "PUT", headers: { "content-type": "video/webm;codecs=vp8" }, body: fs.readFileSync(path.join(work, `c${i}.webm`)) })).status, 200);
-    await call(`/api/games/${id}/tags`, "POST", { type: "score", t: 22, player_id: p7 });
+    await call(`/api/games/${id}/tags`, "POST", { type: "finish", t: 22, player_id: p7 });
     await call(`/api/games/${id}/finish`, "POST");
     const r = await settled(id); assert.equal(r.game.status, "ready", r.game.error);
     assert.ok(Math.abs(r.game.duration - 10) < 0.3, `length ${r.game.duration}`); assert.ok(Math.abs(r.tags[0].t - 7) < 0.2, `tag ${r.tags[0].t}`);
@@ -147,10 +172,37 @@ try {
     assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60)) < 6, "frame 20 should be the 60s frame");
   });
   await check("player page and view counter", async () => {
-    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /3\.80/); assert.match(html, /noindex/);
+    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.match(html, /3\.80/); assert.match(html, /noindex/);
     const v = await call("/api/views", "POST", { player_id: p7 }); await call("/api/views", "POST", { id: v.id, seconds: 12 }); await call("/api/views", "POST", { id: v.id, seconds: 5 });
     const studio = (await (await fetch(`${base}/studio/${p7}`)).text()).replace(/<!-- -->/g, ""); assert.match(studio, /Opened 1 time, reel watched 1 time/); assert.match(studio, /Watched 0:12/);
     assert.equal((await fetch(`${base}/player/nobody`)).status, 404);
+  });
+  await check("every main page loads", async () => {
+    for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", `/teams/${team}`, `/games/${game}?player=${p7}`, `/studio/${p7}`, `/athlete/${p7}`, `/outreach/${p7}`]) {
+      const r = await fetch(base + u), html = await r.text(); assert.equal(r.status, 200, u); assert.doesNotMatch(html, /buzzerclip/i, u);
+    }
+  });
+  await check("promo code: price, one use per profile, bad codes refused", async () => {
+    await call("/api/codes", "POST", { code: "hill3", owner: "Marcus" }); await call("/api/codes", "POST", { code: "HILL3", owner: "Copy" }, 400); await call("/api/codes", "POST", { code: "a b", owner: "x" }, 400);
+    assert.equal((await call("/api/promo", "POST", { code: " Hill3 " })).price, 7); await call("/api/promo", "POST", { code: "NOPE" }, 404);
+    const me = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
+    await call("/api/athletes", "POST", { ...me, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...me, state: "ZZ" }, 400);
+    await call("/api/athletes", "POST", { ...me, code: "HILL3" });
+    const html = (await (await fetch(`${base}/ambassadors`)).text()).replace(/<!-- -->/g, ""); assert.match(html, /HILL3<\/td>.*?text-2xl">1<\/td>/s);
+  });
+  await check("outreach: short email, film first, status follows the film link", async () => {
+    const { outreach: o } = await call("/api/outreach", "POST", { player_id: p7, program_id: "washington-university-in-st-louis" });
+    assert.match(o.body, /^Film: http\S+\/p\/\S+\?c=/); assert.ok(o.body.split(/\s+/).length < 75, o.body); assert.equal(o.status, "Matched");
+    assert.equal((await call("/api/outreach", "POST", { player_id: p7, program_id: o.program_id })).outreach.id, o.id);
+    await call(`/api/outreach/${o.id}`, "PATCH", { body: "word ".repeat(75) }, 400); await call(`/api/outreach/${o.id}`, "PATCH", { status: "Lost" }, 400);
+    await call(`/api/outreach/${o.id}`, "PATCH", { status: "Sent" }); await call("/api/views", "POST", { player_id: p7, campaign: o.id });
+    assert.equal((await call("/api/outreach", "POST", { player_id: p7, program_id: o.program_id })).outreach.status, "Viewed");
+  });
+  await check("demo seed fills an empty database and won't duplicate", async () => {
+    assert.match(await seeded, /Demo ready/); assert.match(await seed(), /already here/);
+    const d = new Database(path.join(work, "demo/tapd.db"), { readonly: true }), n = (t) => d.prepare(`SELECT count(*) n FROM ${t}`).get().n;
+    assert.equal(n("players"), 10); assert.ok(n("programs") >= 60); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
+    assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
   });
   await check("deleting a game removes its files", async () => {
     await call(`/api/games/${game}`, "DELETE"); assert.ok(!fs.existsSync(path.join(work, "data/games", `${game}.mp4`)));

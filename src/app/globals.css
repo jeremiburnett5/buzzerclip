@@ -1,31 +1,36 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-ink: #0b0e13;
-  --color-panel: #141a22;
-  --color-raise: #1d2530;
-  --color-line: #2a3442;
-  --color-chalk: #eef2f6;
-  --color-dim: #9aa7b7;
-  --color-buzz: #ff5a1f;
+  --color-ink: #09090b;
+  --color-panel: #111114;
+  --color-raise: #18181b;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-chalk: #fafafa;
+  --color-dim: #a1a1aa;
+  --color-accent: #7c3aed;
+  --color-accent-hi: #8b5cf6;
+  --color-bad: #e08a90;
   --font-sans: "Barlow", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
 }
 
 :root { color-scheme: dark; }
+html { scroll-padding-top: 5rem; }
 body { background: var(--color-ink); color: var(--color-chalk); font-family: var(--font-sans); }
-:focus-visible { outline: 2px solid var(--color-buzz); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--color-accent-hi); outline-offset: 2px; }
+summary::-webkit-details-marker { display: none; }
 
 @layer components {
   .h1 { @apply font-display text-4xl leading-none font-bold sm:text-5xl; }
   .h2 { @apply font-display text-2xl leading-none font-bold; }
-  .panel { @apply rounded-lg border border-line bg-panel; }
+  .panel { @apply rounded-md border border-line bg-panel; }
   .field { @apply h-11 w-full rounded-md border border-line bg-ink px-3 text-base text-chalk placeholder:text-dim; }
   .label { @apply mb-1.5 block text-sm font-medium text-dim; }
   .btn { @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-raise px-4 font-semibold whitespace-nowrap text-chalk transition-colors hover:border-dim disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-go { @apply border-buzz bg-buzz text-ink hover:border-white hover:bg-[#ff7440]; }
+  .btn-go { @apply border-accent bg-accent text-white hover:border-accent-hi hover:bg-accent-hi; }
   .btn-sm { @apply h-9 px-3 text-sm; }
   .num { @apply font-display font-bold tabular-nums; }
+  .chip { @apply inline-flex h-9 cursor-pointer items-center gap-1.5 rounded border border-line bg-ink px-2.5 text-sm font-semibold whitespace-nowrap text-dim transition-colors hover:text-chalk aria-pressed:border-accent-hi aria-pressed:bg-accent aria-pressed:text-white; }
 }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

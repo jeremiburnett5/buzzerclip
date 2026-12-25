@@ -40,7 +40,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
               ))}
             </ul>
           </section>
-          <Roster teamId={id} players={players} />
+          <Roster teamId={id} hoops={team.sport === "Basketball"} players={players} />
         </div>
         <GameForm teamId={id} ytdlp={await hasTool(YTDLP, "--version")} />
       </div>

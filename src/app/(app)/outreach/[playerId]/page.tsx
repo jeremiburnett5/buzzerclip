@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { OutreachBoard } from "@/components/outreach";
+import { all, one } from "@/lib/db";
+import { inches, matchPrograms, positionCode } from "@/lib/match";
+import type { Outreach, Player, Program } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "College matches" };
+
+export default async function OutreachPage({ params }: PageProps<"/outreach/[playerId]">) {
+  const { playerId } = await params;
+  const p = one<Player>("SELECT * FROM players WHERE id=?", playerId);
+  if (!p) notFound();
+  const reel = one("SELECT id FROM reels WHERE player_id=? AND kind='coach' AND status='ready'", playerId);
+  const missing = [!inches(p.height) && "height", !positionCode(p.position) && "position", p.gpa == null && "GPA", !p.state && "state"].filter(Boolean);
+  return (
+    <>
+      <Link href={`/athlete/${playerId}`} className="text-sm text-dim hover:text-chalk hover:underline">#{p.jersey} {p.name}</Link>
+      <h1 className="h1 mt-1">College matches</h1>
+      <p className="mt-3 mb-6 max-w-prose text-dim">Scored on size for position, region and GPA. It can&apos;t judge skill, so treat it as a place to start.</p>
+      {!!missing.length && <p className="panel mb-4 p-4">Add {missing.join(", ")} for better matches. <Link href={`/teams/${p.team_id}`} className="underline">Edit the profile</Link></p>}
+      {!reel && <p className="panel mb-4 p-4">There&apos;s no coach reel yet, so the film link would open an empty page. <Link href={`/studio/${playerId}`} className="underline">Make one first</Link></p>}
+      <OutreachBoard playerId={playerId} matches={matchPrograms(p, all<Program>("SELECT * FROM programs"))} initial={all<Outreach>("SELECT * FROM outreach WHERE player_id=?", playerId)} />
+    </>
+  );
+}

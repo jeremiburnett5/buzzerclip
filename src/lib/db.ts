@@ -3,8 +3,10 @@ import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { env } from "./env";
+import { PROGRAMS } from "./programs";
 
-export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ process.env.BUZZERCLIP_DATA_DIR || "data");
+export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
 export const dirs = {
   games: path.join(DATA_DIR, "games"),
   reels: path.join(DATA_DIR, "reels"),
@@ -18,8 +20,14 @@ export async function removeMedia(kind: "games" | "reels", id: string) {
     await fs.promises.rm(path.join(/* turbopackIgnore: true */ dirs[kind], `${id}.${x}`), { force: true });
 }
 
-// Unguessable ids: player ids double as the public share link.
+// Unguessable, since ids appear in links.
 export const newId = () => randomBytes(9).toString("base64url").replace(/[-_]/g, "x");
+
+/** Readable public link name. The random ending keeps a player's page from being guessed from their name. */
+export function newSlug(name: string) {
+  const base = name.normalize("NFD").replace(/[\u0300-\u036f'\u2019]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+  return `${base || "player"}-${[...randomBytes(6)].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("")}`;
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS teams (
@@ -56,23 +64,57 @@ CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   device TEXT NOT NULL DEFAULT '', watched INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS programs (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, division TEXT NOT NULL, conference TEXT NOT NULL, state TEXT NOT NULL,
+  region TEXT NOT NULL, tier TEXT NOT NULL, coach_name TEXT NOT NULL, coach_email TEXT NOT NULL, is_sample INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS outreach (
+  id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'Matched' CHECK (status IN ('Matched','Sent','Viewed','Replied')),
+  subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(player_id, program_id));
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code TEXT PRIMARY KEY, owner TEXT NOT NULL, player_id TEXT REFERENCES players(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS referrals (
+  id TEXT PRIMARY KEY, code TEXT NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
+  player_id TEXT UNIQUE REFERENCES players(id) ON DELETE SET NULL, price INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
 `;
 
-const g = globalThis as unknown as { __bcdb?: Database.Database };
+/** Brings a database made by an earlier version up to date. Safe to run every start. */
+function migrate(d: Database.Database) {
+  const have = new Set((d.pragma("table_info(players)") as { name: string }[]).map((c) => c.name));
+  for (const [col, def] of [["slug", "TEXT"], ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["squad", "TEXT NOT NULL DEFAULT 'men'"]])
+    if (!have.has(col)) d.exec(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
+  const set = d.prepare("UPDATE players SET slug=? WHERE id=?");
+  for (const p of d.prepare("SELECT id, name FROM players WHERE slug IS NULL").all() as { id: string; name: string }[]) set.run(newSlug(p.name), p.id);
+  d.exec("CREATE UNIQUE INDEX IF NOT EXISTS players_slug ON players(slug)");
+  // "Score" was split into 3PT and Finish.
+  d.exec("UPDATE tags SET type='finish' WHERE type='score'");
+  const add = d.prepare(`INSERT OR IGNORE INTO programs (id,name,division,conference,state,region,tier,coach_name,coach_email)
+    VALUES (@id,@name,@division,@conference,@state,@region,@tier,@coach_name,@coach_email)`);
+  PROGRAMS.forEach((p) => add.run(p));
+}
+
+const g = globalThis as unknown as { __tapd?: Database.Database };
 
 export function db() {
-  if (g.__bcdb) return g.__bcdb;
+  if (g.__tapd) return g.__tapd;
   Object.values(dirs).forEach((d) => fs.mkdirSync(d, { recursive: true }));
-  const d = new Database(path.join(DATA_DIR, "buzzerclip.db"));
+  // Data from before the rename keeps its file name.
+  const old = path.join(DATA_DIR, "buzzerclip.db");
+  const d = new Database(fs.existsSync(old) ? old : path.join(DATA_DIR, "tapd.db"));
   d.pragma("journal_mode = WAL");
   d.pragma("foreign_keys = ON");
   d.exec(SCHEMA);
+  d.transaction(() => migrate(d))();
   // Jobs live in this process, so anything still "running" belongs to a server that stopped.
   const msg = "The server restarted while this was running. Try again.";
   d.prepare("UPDATE games SET status='failed', error=? WHERE status='processing'").run(msg);
   d.prepare("UPDATE games SET ai_status='failed', ai_message=? WHERE ai_status='running'").run(msg);
   d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
-  return (g.__bcdb = d);
+  return (g.__tapd = d);
 }
 
 export const all = <T>(sql: string, ...p: unknown[]) => db().prepare(sql).all(...p) as T[];

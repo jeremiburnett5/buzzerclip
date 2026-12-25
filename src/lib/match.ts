@@ -1,0 +1,53 @@
+import { regionOf, TIERS, type Division, type Region, type Tier } from "./programs";
+import type { Player, Program } from "./types";
+
+/** Typical men's height in inches by position at D1. Women's is set 6 inches lower. */
+const TYPICAL: Record<string, number> = { PG: 74, SG: 77, SF: 79, PF: 80, C: 82 };
+const ALIAS: Record<string, string> = { guard: "SG", "point guard": "PG", "shooting guard": "SG", forward: "SF", "small forward": "SF", "power forward": "PF", center: "C", centre: "C" };
+/** How far below the D1 height each level usually recruits, and the most points level can earn. D1 is capped because spots are scarce. */
+const LEVEL: Record<Division, { drop: number; max: number }> = {
+  D1: { drop: 0, max: 36 }, D2: { drop: 1.5, max: 45 }, NAIA: { drop: 2, max: 45 }, D3: { drop: 2.5, max: 45 }, JUCO: { drop: 2, max: 40 },
+};
+const NEXT_DOOR: Record<Region, Region[]> = {
+  Northeast: ["Southeast", "Midwest"], Southeast: ["Northeast", "Southwest", "Midwest"], Midwest: ["Northeast", "Southeast", "Southwest"],
+  Southwest: ["Southeast", "Midwest", "West"], West: ["Southwest"],
+};
+export const PARTS = { level: 45, region: 25, grades: 30 } as const;
+
+export function inches(height: string) {
+  const m = height.match(/^\s*(\d)\s*(?:'|’|ft|-|\s)\s*(\d{1,2})?/);
+  return m ? Number(m[1]) * 12 + Number(m[2] ?? 0) : null;
+}
+export const positionCode = (p: string) => { const k = p.trim().toUpperCase(); return TYPICAL[k] ? k : ALIAS[p.trim().toLowerCase()] ?? null; };
+
+export type Match = { program: Program; score: number; level: number; region: number; grades: number; why: string[] };
+
+/** Ranks programs by height for position, distance and GPA. It can't see skill, so it's a list to start from, not an evaluation. */
+export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "state" | "squad">, programs: Program[]): Match[] {
+  const tall = inches(p.height), pos = positionCode(p.position), home = regionOf(p.state);
+  return programs.map((program) => {
+    const why: string[] = [];
+    const { drop, max } = LEVEL[program.division as Division];
+    const label = `${program.division === "NAIA" ? "an" : "a"} ${program.division} ${pos}`;
+    let level = max / 2;
+    if (tall && pos) {
+      const over = tall - (TYPICAL[pos] - (p.squad === "women" ? 6 : 0) - drop);
+      level = over >= 0 ? max - Math.min(15, over * 4) : Math.max(4, max + over * 8);
+      why.push(over >= 0 ? `Good size for ${label}` : over > -2.5 ? `Slightly short for ${label}` : `Undersized for ${label}`);
+    }
+    let region = 12;
+    if (home) {
+      const near = NEXT_DOOR[home].includes(program.region as Region);
+      region = program.state === p.state ? 25 : program.region === home ? 20 : near ? 10 : 4;
+      why.push(program.state === p.state ? "In your state" : program.region === home ? "In your region" : near ? "One region over" : "Far from home");
+    }
+    let grades = 15;
+    if (p.gpa != null) {
+      const over = p.gpa - TIERS[program.tier as Tier];
+      grades = over >= 0 ? 30 - Math.min(10, over * 8) : Math.max(0, 30 + over * 40);
+      why.push(over >= 0 ? "GPA in range" : over > -0.3 ? "GPA a little under" : "GPA well under");
+    }
+    [level, region, grades] = [level, region, grades].map(Math.round);
+    return { program, score: level + region + grades, level, region, grades, why };
+  }).sort((a, b) => b.score - a.score || a.program.name.localeCompare(b.program.name));
+}
