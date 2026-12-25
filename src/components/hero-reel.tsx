@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clock, playType, type ReelClip } from "@/lib/types";
 import { Play } from "./icons";
+import { Slide } from "./motion";
 
 /** The sample player's real coach reel. Pills jump to a play in it. */
 export function HeroReel({ reelId, clips, player }: { reelId: string; clips: ReelClip[]; player: string }) {
@@ -24,8 +25,8 @@ export function HeroReel({ reelId, clips, player }: { reelId: string; clips: Ree
       </div>
       <div className="relative z-10 -mt-5 flex flex-wrap gap-1.5 px-2 sm:gap-2 sm:px-6" role="group" aria-label="Jump to a play">
         {clips.slice(0, 4).map((c, i) => <button key={c.idx} aria-pressed={cur?.idx === c.idx} onClick={() => { const v = video.current!; v.currentTime = c.at + 0.05; v.play().catch(() => {}); }}
-          className={`num h-10 cursor-pointer items-center gap-2 rounded-full bg-raise px-3 text-base sm:px-4 sm:text-lg shadow-lg shadow-black/60 transition-colors hover:bg-[#2a2a33] aria-pressed:bg-accent ${i > 2 ? "hidden sm:inline-flex" : "inline-flex"}`}>
-          {playType(c.type).label}<span className="text-white/70">{clock(c.at)}</span></button>)}
+          className={`relative isolate h-10 cursor-pointer items-center gap-2 rounded-full bg-raise px-3 text-sm font-semibold sm:px-4 sm:text-base shadow-lg shadow-black/60 transition-colors hover:bg-[#2a2a33] ${i > 2 ? "hidden sm:inline-flex" : "inline-flex"}`}>
+          {cur?.idx === c.idx && <Slide group="hero-play" className="rounded-full bg-accent" />}{playType(c.type).label}<span className="stat text-sm text-white/75">{clock(c.at)}</span></button>)}
       </div>
     </div>
   );

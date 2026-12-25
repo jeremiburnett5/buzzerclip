@@ -17,7 +17,7 @@ export default function Ambassadors() {
         {codes.length ? <div className="panel overflow-x-auto"><table className="w-full text-left">
           <thead><tr className="border-b border-line text-sm text-dim">{["Code", "Player", "Last used", "Uses"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 ? "hidden sm:table-cell" : ""} ${i === 3 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">{codes.map((c) => <tr key={c.code}><td className="num px-4 py-3 text-xl">{c.code}</td><td className="px-4">{c.owner}</td>
-            <td className="hidden px-4 text-dim tabular-nums sm:table-cell">{c.last?.slice(0, 10) ?? "Not yet"}</td><td className="num px-4 text-right text-2xl">{c.uses}</td></tr>)}</tbody></table></div>
+            <td className="hidden px-4 text-dim tabular-nums sm:table-cell">{c.last?.slice(0, 10) ?? "Not yet"}</td><td className="stat px-4 text-right text-2xl">{c.uses}</td></tr>)}</tbody></table></div>
           : <p className="text-dim">No codes yet. Make one for a player to share.</p>}
       </section>
       <CodeForm players={players} />

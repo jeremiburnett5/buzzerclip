@@ -50,7 +50,7 @@ export function PublicReel({ playerId, reelId, clips, preview, campaign }: { cli
           <h3 className="flex items-center gap-3 pb-3"><span className="h-6 w-1.5 rounded-sm" style={{ background: g.color }} /><span className="h2">{g.label}</span><span className="num text-2xl leading-none text-dim">{g.clips.length}</span></h3>
           <ul className="grid gap-1.5">{g.clips.map((c) => <li key={c.idx}><button onClick={() => jump(c)} aria-current={cur?.idx === c.idx || undefined}
             className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-4 text-left transition-colors hover:bg-white/10 aria-[current]:bg-accent">
-            <Play /><span className="min-w-0 flex-1 truncate font-semibold">{c.title}</span><span className="num text-lg text-white/70">{clock(c.at)}</span></button></li>)}</ul>
+            <Play /><span className="min-w-0 flex-1 truncate font-semibold">{c.title}</span><span className="stat text-white/75">{clock(c.at)}</span></button></li>)}</ul>
         </section>)}</div>
       </div>}
     </>

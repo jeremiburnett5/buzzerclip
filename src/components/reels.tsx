@@ -46,7 +46,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
               <div className="grid h-72 place-items-center bg-black">
                 {r.status === "ready" ? <video controls playsInline preload="none" poster={`/media/reel/${r.id}?poster`} src={`/media/reel/${r.id}`} className="h-72 w-full object-contain" />
                   : r.status === "failed" ? <p className="p-4 text-sm break-words text-bad">{r.error}</p>
-                    : <div className="w-2/3 text-center" role="status"><p className="num text-4xl">{Math.round(r.progress * 100)}%</p><p className="text-sm text-dim">{r.status === "queued" ? "Waiting its turn" : "Cutting clips"}</p></div>}
+                    : <div className="w-2/3 text-center" role="status"><p className="stat text-3xl">{Math.round(r.progress * 100)}%</p><p className="text-sm text-dim">{r.status === "queued" ? "Waiting its turn" : "Cutting clips"}</p></div>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                 <div><p className="font-semibold">{NAME[r.kind]}</p><p className="text-sm text-dim">{r.kind === "coach" ? "16:9" : "9:16"}, {r.clip_count} {r.clip_count === 1 ? "clip" : "clips"}{r.duration ? `, ${clock(r.duration)}` : ""}</p></div>
@@ -87,7 +87,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
                 <span className="num w-5 text-lg text-accent-hi">{n >= 0 ? n + 1 : ""}</span>
                 <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 font-semibold">{playType(c.type).label}{!!c.starred && <span className="text-accent-hi"><Star on /></span>}</span>
                   <span className="block truncate text-sm text-dim">{c.title}, {clock(c.t)}</span></span>
-                <span className="num text-dim">{(c.end - c.start).toFixed(0)}s</span></label></li>); })}
+                <span className="stat text-sm text-dim">{(c.end - c.start).toFixed(0)}s</span></label></li>); })}
           </ul>
         </section>
       </aside>

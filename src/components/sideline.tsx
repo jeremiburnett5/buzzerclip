@@ -134,7 +134,7 @@ export function Sideline({ game, players, from, player = null }: { game: Game; p
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 bg-black/60 p-3">
           <div className="min-w-0"><p className="truncate font-semibold">{game.title}</p>
             <p className="text-sm" role="status">{state === "saving" ? `Saving, ${waiting} left` : waiting ? `${waiting} waiting to save` : state === "live" ? "All saved" : "Not recording"}</p></div>
-          {state === "live" && <p className="num flex items-center gap-2 text-2xl"><span className="size-3 animate-pulse rounded-full bg-[#b4535a]" />{clock(elapsed)}</p>}
+          {state === "live" && <p className="stat flex items-center gap-2 text-xl"><span className="size-3 animate-pulse rounded-full bg-[#b4535a]" />{clock(elapsed)}</p>}
         </div>
         {state !== "live" && <div className="absolute inset-0 grid place-content-center justify-items-center gap-4 p-6 text-center">
           <button className="btn btn-go h-16 px-8 text-xl" disabled={state === "saving"} onClick={start}>{state === "saving" ? "Saving game" : from.idx ? "Resume recording" : "Start recording"}</button></div>}

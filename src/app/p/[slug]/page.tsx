@@ -52,7 +52,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
           </div>
         </div>
         {!!facts.length && <dl className="wrap grid grid-cols-2 gap-x-6 gap-y-7 pb-16 sm:flex sm:flex-wrap sm:gap-x-16">
-          {facts.map(([k, v]) => <div key={k as string} className={k === "Hometown" ? "col-span-2" : ""}><dt className="text-dim">{k}</dt><dd className="num mt-1 text-4xl leading-none sm:text-5xl">{v}</dd></div>)}
+          {facts.map(([k, v]) => <div key={k as string} className={k === "Hometown" ? "col-span-2" : ""}><dt className="text-dim">{k}</dt><dd className={`mt-1 leading-none ${k === "Position" || k === "Hometown" ? "num text-4xl sm:text-5xl" : "stat text-3xl leading-9 sm:text-4xl sm:leading-12"}`}>{v}</dd></div>)}
         </dl>}
       </div>
       <main>

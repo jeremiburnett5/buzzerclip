@@ -11,8 +11,9 @@
   --color-accent: #7c3aed;
   --color-accent-hi: #8b5cf6;
   --color-bad: #e08a90;
-  --font-sans: "Barlow", system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), "Arial Narrow", sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 :root { color-scheme: dark; }
@@ -22,20 +23,23 @@ body { background: var(--color-ink); color: var(--color-chalk); font-family: var
 summary::-webkit-details-marker { display: none; }
 
 @layer components {
-  .h1 { @apply font-display text-5xl leading-[0.9] font-extrabold uppercase sm:text-6xl; }
+  .h1 { @apply font-display text-5xl leading-[0.9] tracking-[-0.015em] font-extrabold uppercase sm:text-6xl; word-spacing: 0.06em; }
   .h2 { @apply font-display text-2xl leading-none font-bold; }
   /* Marketing headlines */
-  .display { @apply font-display leading-[0.88] font-extrabold text-balance uppercase; }
+  .display { @apply font-display leading-[0.88] tracking-[-0.02em] font-extrabold text-balance uppercase; word-spacing: 0.06em; }
   .wrap { @apply mx-auto w-full max-w-[1360px] px-5 sm:px-8; }
   /* Surfaces are set apart by tone, not outlines */
   .panel { @apply rounded-lg bg-panel; }
   .field { @apply h-11 w-full rounded-md border border-white/15 bg-ink px-3 text-base text-chalk placeholder:text-dim hover:border-white/25; }
   .label { @apply mb-1.5 block text-sm font-medium text-dim; }
-  .btn { @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-white/20 bg-transparent px-4 font-semibold whitespace-nowrap text-chalk transition-colors hover:border-white/40 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn { @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-white/20 bg-transparent px-4 font-semibold whitespace-nowrap text-chalk transition-[color,background-color,border-color,scale] duration-150 ease-out hover:border-white/40 hover:bg-white/5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-go { @apply border-accent bg-accent text-white hover:border-accent-hi hover:bg-accent-hi; }
   .btn-sm { @apply h-9 px-3 text-sm; }
   .btn-lg { @apply h-14 px-7 text-lg; }
+  /* Jersey numbers, counts and prices */
   .num { @apply font-display font-bold tabular-nums; }
+  /* Times, height, GPA and scores */
+  .stat { @apply font-mono font-semibold tracking-tight tabular-nums; }
   .chip { @apply inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/7 px-3.5 text-sm font-semibold whitespace-nowrap text-chalk transition-colors hover:bg-white/14 aria-pressed:bg-accent aria-pressed:text-white; }
   .strip { @apply flex gap-1.5 overflow-x-auto pb-1.5; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
   /* Soft purple light behind the main product shots only */

@@ -6,6 +6,7 @@ import { PARTS, type Match } from "@/lib/match";
 import { DIVISIONS } from "@/lib/programs";
 import { OUTREACH, type Outreach, type OutreachStatus } from "@/lib/types";
 import { Err, useSubmit } from "./forms";
+import { Slide } from "./motion";
 
 export function OutreachBoard({ playerId, matches, initial }: { playerId: string; matches: Match[]; initial: Outreach[] }) {
   const [saved, setSaved] = useState(() => new Map(initial.map((o) => [o.program_id, o])));
@@ -27,8 +28,8 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
           className="panel flex cursor-pointer items-baseline justify-between p-5 transition-colors hover:bg-raise aria-pressed:bg-accent"><span className="font-semibold">{s}</span><span className="num text-3xl leading-none">{matches.filter((m) => at(m.program.id) === s).length}</span></button>)}
       </div>
       <div className="strip mb-4" role="group" aria-label="Filter by division">
-        <button className="chip" aria-pressed={!division} onClick={() => setDivision("")}>All divisions</button>
-        {DIVISIONS.map((d) => <button key={d} className="chip" aria-pressed={division === d} onClick={() => setDivision(division === d ? "" : d)}>{d}</button>)}
+        {["", ...DIVISIONS].map((d) => <button key={d} className="chip relative isolate aria-pressed:bg-white/7" aria-pressed={division === d} onClick={() => setDivision(division === d ? "" : d)}>
+          {division === d && <Slide group="division" className="rounded-full bg-accent" />}{d || "All divisions"}</button>)}
       </div>
       <ol className="grid gap-2">
         {!list.length && <li className="panel p-5 text-dim">{status ? `No programs marked ${status} here yet.` : "No programs here."}</li>}
@@ -37,12 +38,12 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
           return (
             <li key={p.id} className="panel">
               <div className="grid items-center gap-x-8 gap-y-5 p-5 lg:grid-cols-[210px_minmax(0,1fr)_280px_150px]">
-                <div><p className="num text-5xl leading-none">{m.score}<span className="text-2xl text-dim"> / 100</span></p>
+                <div><p className="stat text-4xl leading-none">{m.score}<span className="text-lg text-dim"> / 100</span></p>
                   <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`Match score ${m.score} of 100`}><span className="block h-full rounded-full bg-accent-hi" style={{ width: `${m.score}%` }} /></div></div>
                 <div className="min-w-0"><div className="flex items-center gap-3"><h2 className="truncate text-xl font-semibold">{p.name}</h2><Pill status={at(p.id)} /></div>
                   <p className="mt-0.5 text-dim">{p.division}, {p.conference}, {p.state}</p><p className="mt-1 text-sm">{m.why.join(". ")}{m.why.length ? "." : ""}</p></div>
                 <dl className="grid grid-cols-3 gap-4">{([["Level", m.level, PARTS.level], ["Region", m.region, PARTS.region], ["Academics", m.grades, PARTS.grades]] as const).map(([k, v, max]) => <div key={k}>
-                  <dt className="text-sm text-dim">{k}</dt><dd className="num mt-0.5 text-xl leading-none">{v}<span className="text-base text-dim">/{max}</span><span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/8"><span className="block h-full bg-white/60" style={{ width: `${(v / max) * 100}%` }} /></span></dd></div>)}</dl>
+                  <dt className="text-sm text-dim">{k}</dt><dd className="stat mt-1 text-lg leading-none">{v}<span className="text-sm text-dim">/{max}</span><span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/8"><span className="block h-full bg-white/60" style={{ width: `${(v / max) * 100}%` }} /></span></dd></div>)}</dl>
                 <button className={`btn ${at(p.id) === "Matched" && open !== p.id ? "btn-go" : ""}`} disabled={busy} aria-expanded={open === p.id} onClick={() => { setFailed(p.id); go(async () => {
                   if (!o) put((await api<{ outreach: Outreach }>("/api/outreach", "POST", { player_id: playerId, program_id: p.id })).outreach);
                   setOpen(open === p.id ? null : p.id);

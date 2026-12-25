@@ -137,7 +137,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
 
           <div className="flex h-13 items-center gap-1 bg-panel px-2">
             <button type="button" className={CONTROL} onClick={toggle} aria-label={paused ? "Play" : "Pause"}>{paused ? <Play /> : <Pause />}</button>
-            <p className="num shrink-0 px-2 text-xl">{clock(now)} <span className="text-dim">/ {clock(game.duration)}</span></p>
+            <p className="stat shrink-0 px-2">{clock(now)} <span className="text-dim">/ {clock(game.duration)}</span></p>
             <p className="min-w-0 flex-1 truncate px-2 text-sm text-dim">{cur && <><span className="font-semibold text-chalk">{playType(cur.type).label}</span>{cur.player_id && `, #${byId.get(cur.player_id)?.jersey} ${byId.get(cur.player_id)?.name}`}</>}</p>
             <button type="button" className={CONTROL} onClick={() => { video.current!.muted = !video.current!.muted; }} aria-label={muted ? "Turn sound on" : "Mute"}><Sound off={muted} /></button>
             <button type="button" className={CONTROL} onClick={fullscreen} aria-label="Full screen"><Full /></button>
@@ -145,7 +145,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
 
           <div className="relative h-24 cursor-pointer touch-none bg-[#060608] select-none" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
             onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
-            {Array.from({ length: Math.floor(game.duration / step) + 1 }, (_, i) => i * step).map((t) => <span key={t} className="pointer-events-none absolute inset-y-0 border-l border-line pl-1.5 text-xs leading-6 text-dim tabular-nums" style={{ left: pct(t) }}>
+            {Array.from({ length: Math.floor(game.duration / step) + 1 }, (_, i) => i * step).map((t) => <span key={t} className="pointer-events-none absolute inset-y-0 border-l border-line pl-1.5 font-mono text-xs leading-6 text-dim" style={{ left: pct(t) }}>
               {t / game.duration < 0.95 && clock(t)}</span>)}
             {shown.map((t) => <button key={t.id} type="button" aria-label={`${playType(t.type).label} at ${clock(t.t)}`} title={`${playType(t.type).label} ${clock(t.t)}`}
               onPointerDown={(e) => e.stopPropagation()} onClick={() => play([t])}
@@ -204,7 +204,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
                     <span className="num w-7 shrink-0 text-right text-lg">{p ? p.jersey : "–"}</span>
                     <span className="shrink-0 text-sm font-semibold">{k.label}</span>
                     <span className="min-w-0 flex-1 truncate text-sm text-dim">{t.note || p?.name}{t.source === "ai" && " (AI)"}</span>
-                    <span className="num text-dim">{clock(t.t)}</span>
+                    <span className="stat text-sm text-dim">{clock(t.t)}</span>
                   </button>
                   <button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
                     className={`grid h-11 w-9 cursor-pointer place-items-center ${t.starred ? "text-accent-hi" : "text-dim hover:text-chalk"}`}><Star on={!!t.starred} /></button>
@@ -255,7 +255,7 @@ function Breakdown({ tags, players, onPick }: { tags: Tag[]; players: Player[]; 
           {PLAY_TYPES.map((p) => <th key={p.id} className="px-2 font-medium whitespace-nowrap"><span className="mr-1.5 inline-block size-2 rounded-sm" style={{ background: p.color }} />{p.label}</th>)}<th className="px-4 font-medium">All</th></tr></thead>
         <tbody className="divide-y divide-line">{rows.map((r) => <tr key={r.id}><th className="sticky left-0 max-w-44 truncate bg-panel px-5 text-left font-semibold">{r.name}</th>
           {PLAY_TYPES.map((p) => { const n = r.tags.filter((t) => t.type === p.id).length;
-            return <td key={p.id}>{n ? <button className={cell} aria-label={`Show ${n} ${p.label} for ${r.name}`} onClick={() => onPick(r.id, p.id)}>{n}</button> : <span className="text-white/25" aria-label="None">—</span>}</td>; })}
+            return <td key={p.id}>{n ? <button className={cell} aria-label={`Show ${n} ${p.label} for ${r.name}`} onClick={() => onPick(r.id, p.id)}>{n}</button> : <span className="num text-xl text-white/55">0</span>}</td>; })}
           <td><button className={cell} aria-label={`Show all for ${r.name}`} onClick={() => onPick(r.id, "")}>{r.tags.length}</button></td></tr>)}</tbody>
       </table></div>
     </section>

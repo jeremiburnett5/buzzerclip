@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { sample } from "@/lib/sample";
 import { clock, playType } from "@/lib/types";
 import { Arrow } from "./icons";
+import { CountUp, Fill, Reveal } from "./motion";
 
 type Sample = ReturnType<typeof sample>;
 
@@ -15,7 +16,7 @@ function Pillar({ title, text, points, cta, href, flip, band, id, children }: { 
           <ul className="mt-8 grid gap-3 text-lg">{points.map((p) => <li key={p} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{p}</li>)}</ul>
           <Link href={href} className="btn btn-lg mt-10">{cta}<Arrow /></Link>
         </div>
-        <div className="min-w-0 lg:col-span-7">{children}</div>
+        <Reveal className="min-w-0 lg:col-span-7">{children}</Reveal>
       </div>
     </section>
   );
@@ -37,7 +38,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
             <div className="flex aspect-video flex-col justify-center border-l-6 border-accent px-[7%]">
               <span className="num text-[clamp(3rem,9vw,7rem)] leading-[0.85] text-accent-hi">#{p?.jersey ?? 3}</span>
               <span className="display mt-2 text-[clamp(2rem,5vw,4rem)]">{p?.name ?? "Marcus Hill"}</span>
-              <span className="mt-2 font-display text-[clamp(1rem,2vw,1.5rem)] font-semibold text-dim tabular-nums">PG, class of 2027, 6&apos;2&quot;, 3.60 GPA</span></div></div>
+              <span className="stat mt-3 text-[clamp(0.7rem,1.4vw,1.125rem)] text-dim">PG, class of 2027, 6&apos;2&quot;, 3.60 GPA</span></div></div>
           <div className="absolute right-3 -bottom-2 w-[30%] max-w-56 overflow-hidden rounded-xl bg-black shadow-2xl shadow-black sm:right-0">
             {social ? <video src={social} poster={`${social}?poster`} muted loop playsInline autoPlay preload="none" aria-label="Sample social reel" className="block aspect-[9/16] w-full object-cover" /> : <Still className="aspect-[9/16] w-full" />}</div>
         </div>
@@ -52,7 +53,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
             {s.tags.map((t) => <span key={t.id} className="absolute inset-y-2.5 min-w-1 rounded-sm" style={{ left: `${(t.start / length) * 100}%`, width: `${((t.end - t.start) / length) * 100}%`, background: `${playType(t.type).color}55`, borderLeft: `3px solid ${playType(t.type).color}` }} />)}
             <span className="absolute inset-y-0 left-[12.5%] w-0.5 bg-chalk" /></div>
           <ul className="grid sm:grid-cols-2">{s.tags.slice(2, 8).map((t) => <li key={t.id} className="flex h-12 items-center gap-3 px-5">
-            <span className="h-5 w-1 rounded-sm" style={{ background: playType(t.type).color }} /><span className="num w-7 text-xl">{t.jersey}</span><span className="flex-1 font-semibold">{playType(t.type).label}</span><span className="num text-lg text-dim">{clock(t.t)}</span></li>)}</ul>
+            <span className="h-5 w-1 rounded-sm" style={{ background: playType(t.type).color }} /><span className="num w-7 text-xl">{t.jersey}</span><span className="flex-1 font-semibold">{playType(t.type).label}</span><span className="stat text-dim">{clock(t.t)}</span></li>)}</ul>
         </div>
       </Pillar>
 
@@ -61,9 +62,9 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         points={["D1, D2, D3, NAIA and JUCO, men's and women's", "Under 75 words, film link first", "See when your film gets opened"]}>
         <ol className="overflow-hidden rounded-xl bg-panel shadow-2xl shadow-black">
           {s.top.map((m) => <li key={m.program.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-6 py-5 not-first:border-t not-first:border-line sm:px-8">
-            <span className="min-w-0"><span className="block truncate text-xl font-semibold">{m.program.name}</span><span className="block truncate text-dim">{m.program.division}, {m.program.conference}, {m.program.state}</span></span>
-            <span className="num text-4xl leading-none">{m.score}<span className="text-xl text-dim"> / 100</span></span>
-            <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-white/8"><span className="block h-full rounded-full bg-accent-hi" style={{ width: `${m.score}%` }} /></span></li>)}
+            <span className="min-w-0"><span className="block text-lg leading-tight font-semibold sm:text-xl">{m.program.name}</span><span className="mt-0.5 block text-dim">{m.program.division}, {m.program.conference}, {m.program.state}</span></span>
+            <span className="stat text-3xl leading-none"><CountUp value={m.score} /><span className="text-base text-dim"> / 100</span></span>
+            <span className="col-span-2 h-1.5 overflow-hidden rounded-full bg-white/8"><Fill percent={m.score} className="rounded-full bg-accent-hi" /></span></li>)}
         </ol>
       </Pillar>
     </>
