@@ -8,11 +8,11 @@ export function Pricing() {
   const [applied, setApplied] = useState<{ code: string; owner: string } | null>(null);
   const { busy, error, go } = useSubmit();
   return (
-    <section id="pricing" className="border-t border-line py-20 sm:py-28">
-      <h2 className="font-display text-5xl leading-none font-bold sm:text-6xl">Pricing</h2>
-      <p className="mt-5 max-w-2xl text-lg text-dim">Recruiting agencies charge $2,000+. Editors charge $150/game. Hudl charges $1,500–$4,000/year.</p>
-      <div className="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" href={`/athlete?new${applied ? `&code=${applied.code}` : ""}`} cta="Cut my first reel"
+    <section id="pricing" className="bg-ink"><div className="wrap py-24 lg:py-28">
+      <h2 className="display text-6xl sm:text-7xl">Pricing</h2>
+      <p className="mt-6 max-w-2xl text-xl text-dim">Recruiting agencies charge $2,000+. Editors charge $150/game. Hudl charges $1,500–$4,000/year.</p>
+      <div className="mt-14 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" href={`/athlete?new${applied ? `&code=${applied.code}` : ""}`} cta="Start Free Preview"
           items={["One game, tagged and cut", "Coach reel and social reel", "Your own recruiting page"]}>
           <form className="mb-4" onSubmit={(e) => {
             e.preventDefault();
@@ -32,21 +32,21 @@ export function Pricing() {
           items={["Full roster and film room", "Live sideline recording", "Reels for every player", "Coach breakdown by jersey"]} />
       </div>
       <p className="mt-8 max-w-2xl text-lg"><b>First-reel guarantee.</b> <span className="text-dim">If your first reel isn&apos;t worth sending to a coach, get a full refund in one click.</span></p>
-      <p className="mt-3 text-sm text-dim">Preview version: checkout isn&apos;t connected yet, so nothing is charged.</p>
-    </section>
+      <p className="mt-2 text-lg text-dim">Free during the preview. No card needed.</p>
+    </div></section>
   );
 }
 
 function Plan({ name, price, was, unit, alt, items, href, cta, top, children }: { name: string; price: string; was?: string; unit: string; alt?: React.ReactNode; items: string[]; href: string; cta: string; top?: boolean; children?: React.ReactNode }) {
   return (
-    <article className={`flex flex-col rounded-md border p-6 sm:p-8 ${top ? "border-accent bg-raise" : "border-line bg-panel"}`}>
-      <div className="flex min-h-7 items-center justify-between gap-3"><h3 className="h2">{name}</h3>
-        {top && <span className="rounded bg-accent px-2 py-1 text-sm leading-none font-semibold">Most Popular</span>}</div>
-      <p className="mt-6 flex items-baseline gap-2"><span className="num text-6xl leading-none">{price}</span>{was && <s className="num text-2xl text-dim">{was}</s>}<span className="text-dim">{unit}</span></p>
-      <p className="mt-2 min-h-6 text-dim">{alt}</p>
-      <ul className="my-6 grid gap-2.5">{items.map((i) => <li key={i} className="border-t border-line pt-2.5">{i}</li>)}</ul>
+    <article className={`flex flex-col rounded-xl p-7 sm:p-9 ${top ? "bg-accent" : "bg-panel"}`}>
+      <div className="flex min-h-8 items-center justify-between gap-3"><h3 className="font-display text-3xl leading-none font-bold">{name}</h3>
+        {top && <span className="rounded-full bg-white px-3 py-1.5 text-sm leading-none font-semibold text-ink">Most Popular</span>}</div>
+      <p className="mt-8 flex items-baseline gap-2.5"><span className="num text-8xl leading-[0.8] font-extrabold">{price}</span>{was && <s className="num text-3xl text-dim">{was}</s>}<span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
+      <p className={`mt-4 min-h-6 ${top ? "text-white" : "text-dim"}`}>{alt}</p>
+      <ul className="my-8 grid gap-3 text-lg">{items.map((i) => <li key={i} className="flex gap-3"><span className={`mt-3 h-1 w-4 shrink-0 ${top ? "bg-white" : "bg-accent-hi"}`} />{i}</li>)}</ul>
       {children}
-      <Link href={href} className={`btn mt-auto ${top ? "btn-go" : ""}`}>{cta}</Link>
+      <Link href={href} className={`btn btn-lg mt-auto ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : ""}`}>{cta}</Link>
     </article>
   );
 }

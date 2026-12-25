@@ -6,9 +6,9 @@ const TYPICAL: Record<Player["squad"], Record<string, number>> = {
   men: { PG: 74, SG: 77, SF: 79, PF: 80, C: 82 }, women: { PG: 67, SG: 70, SF: 72, PF: 74, C: 76 },
 };
 const ALIAS: Record<string, string> = { guard: "SG", "point guard": "PG", "shooting guard": "SG", forward: "SF", "small forward": "SF", "power forward": "PF", center: "C", centre: "C" };
-/** How far below the D1 height each level usually recruits, and the most points level can earn. D1 is capped because spots are scarce. */
+/** How far below the D1 height each level usually recruits, and the most points level can earn. D1 tops out a little lower because spots are scarce. */
 const LEVEL: Record<Division, { drop: number; max: number }> = {
-  D1: { drop: 0, max: 36 }, D2: { drop: 1.5, max: 45 }, NAIA: { drop: 2, max: 45 }, D3: { drop: 2.5, max: 45 }, JUCO: { drop: 2, max: 40 },
+  D1: { drop: 0, max: 42 }, D2: { drop: 1.5, max: 45 }, NAIA: { drop: 2, max: 45 }, D3: { drop: 2.5, max: 45 }, JUCO: { drop: 2, max: 43 },
 };
 const NEXT_DOOR: Record<Region, Region[]> = {
   Northeast: ["Southeast", "Midwest"], Southeast: ["Northeast", "Southwest", "Midwest"], Midwest: ["Northeast", "Southeast", "Southwest"],
@@ -34,7 +34,7 @@ export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "s
     let level = max / 2;
     if (tall && pos) {
       const over = tall - (TYPICAL[p.squad][pos] - drop * (p.squad === "women" ? 0.75 : 1));
-      level = over >= 0 ? max - Math.min(15, over * 4) : Math.max(4, max + over * 8);
+      level = over >= 0 ? max - Math.min(12, over * 2) : Math.max(4, max + over * 8);
       why.push(over >= 0 ? `Good size for ${label}` : over > -2.5 ? `Slightly short for ${label}` : `Undersized for ${label}`);
     }
     let region = 12;
@@ -46,10 +46,24 @@ export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "s
     let grades = 15;
     if (p.gpa != null) {
       const over = p.gpa - TIERS[program.tier as Tier];
-      grades = over >= 0 ? 30 - Math.min(10, over * 8) : Math.max(0, 30 + over * 40);
+      grades = over >= 0 ? 30 - Math.min(8, over * 6) : Math.max(0, 30 + over * 40);
       why.push(over >= 0 ? "GPA in range" : over > -0.3 ? "GPA a little under" : "GPA well under");
     }
     [level, region, grades] = [level, region, grades].map(Math.round);
     return { program, score: level + region + grades, level, region, grades, why };
   }).sort((a, b) => b.score - a.score || a.program.name.localeCompare(b.program.name));
+}
+
+/** The default order: strong scores first, but each division already on the list has to score higher to appear again. Scores don't change. */
+export function mixDivisions(matches: Match[]): Match[] {
+  const left = [...matches], used: Record<string, number> = {}, out: Match[] = [];
+  const worth = (m: Match) => m.score - 7 * (used[m.program.division] ?? 0);
+  // Past this many, plain score order is easier to follow.
+  while (left.length && out.length < 15) {
+    const best = left.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    left.splice(left.indexOf(best), 1);
+    out.push(best);
+    used[best.program.division] = (used[best.program.division] ?? 0) + 1;
+  }
+  return [...out, ...left];
 }

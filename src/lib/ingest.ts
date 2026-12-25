@@ -82,15 +82,15 @@ export function importFrom(gameId: string, input: string) {
         return await finalize(gameId, tmp);
       }
       if (!(await hasTool(YTDLP, "--version")))
-        throw new Error("YouTube links need yt-dlp. Install it with: winget install yt-dlp.yt-dlp, then restart the app.");
-      step(gameId, "Downloading with yt-dlp");
+        throw new Error("YouTube links aren't available here yet. Download the video and upload it instead.");
+      step(gameId, "Downloading the video");
       await exec(YTDLP, ["--no-playlist", "--newline", "--force-overwrites",
         "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/bv*[height<=1080]+ba/b",
         "--merge-output-format", "mp4", "-o", `${tmp}.%(ext)s`, "--", url.href], {
         onOut: (s) => { const m = s.match(/([\d.]+)%/); if (m) step(gameId, `Downloading ${Math.round(Number(m[1]))}%`); },
       });
       const got = (await fsp.readdir(dirs.tmp)).find((f) => f.startsWith(`game-${gameId}.`) && VIDEO_EXT.test(f));
-      if (!got) throw new Error("yt-dlp finished but left no video.");
+      if (!got) throw new Error("That link didn't give us a video.");
       await finalize(gameId, path.join(dirs.tmp, got));
     } finally {
       for (const f of await fsp.readdir(dirs.tmp))

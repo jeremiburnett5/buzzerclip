@@ -11,11 +11,12 @@ export const dirs = {
   games: path.join(DATA_DIR, "games"),
   reels: path.join(DATA_DIR, "reels"),
   live: path.join(DATA_DIR, "live"),
+  photos: path.join(DATA_DIR, "photos"),
   tmp: path.join(DATA_DIR, "tmp"),
 };
 
-/** Deletes the video and poster belonging to a game or reel. */
-export async function removeMedia(kind: "games" | "reels", id: string) {
+/** Deletes the video and poster belonging to a game or reel, or a player's photo. */
+export async function removeMedia(kind: "games" | "reels" | "photos", id: string) {
   for (const x of ["mp4", "jpg"])
     await fs.promises.rm(path.join(/* turbopackIgnore: true */ dirs[kind], `${id}.${x}`), { force: true });
 }
@@ -60,6 +61,12 @@ CREATE TABLE IF NOT EXISTS reels (
   kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', progress REAL NOT NULL DEFAULT 0,
   error TEXT, file TEXT, duration REAL NOT NULL DEFAULT 0, clip_count INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')));
+-- Where each play sits inside a finished reel, so a coach can jump to it. Copied, since tags can change later.
+CREATE TABLE IF NOT EXISTS reel_clips (
+  reel_id TEXT NOT NULL REFERENCES reels(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
+  type TEXT NOT NULL, title TEXT NOT NULL, t REAL NOT NULL, at REAL NOT NULL, PRIMARY KEY (reel_id, idx));
+CREATE TABLE IF NOT EXISTS waitlist (
+  email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   device TEXT NOT NULL DEFAULT '', watched INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
@@ -85,7 +92,10 @@ CREATE TABLE IF NOT EXISTS referrals (
 /** Brings a database made by an earlier version up to date. Safe to run every start. */
 function migrate(d: Database.Database) {
   const have = new Set((d.pragma("table_info(players)") as { name: string }[]).map((c) => c.name));
-  for (const [col, def] of [["slug", "TEXT"], ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["squad", "TEXT NOT NULL DEFAULT 'men'"]])
+  for (const [col, def] of [["slug", "TEXT"], ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["squad", "TEXT NOT NULL DEFAULT 'men'"],
+    // When the photo was last changed, or 0 for none.
+    ["photo", "INTEGER NOT NULL DEFAULT 0"],
+    ...["email", "phone", "instagram", "tiktok", "hs_coach", "hs_coach_contact", "aau_coach", "aau_coach_contact"].map((c) => [c, "TEXT NOT NULL DEFAULT ''"])])
     if (!have.has(col)) d.exec(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
   const set = d.prepare("UPDATE players SET slug=? WHERE id=?");
   for (const p of d.prepare("SELECT id, name FROM players WHERE slug IS NULL").all() as { id: string; name: string }[]) set.run(newSlug(p.name), p.id);

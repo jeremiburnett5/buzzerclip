@@ -3,9 +3,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type Tag } from "@/lib/types";
-import { Err } from "./forms";
-import { Dots, Star } from "./icons";
-import { ReelButtons } from "./reels";
+import { Err, useSubmit } from "./forms";
+import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
 
 const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
 
@@ -17,12 +16,14 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
   const [fPlayer, setFPlayer] = useState(player ?? "");        // "" all, "none" untagged
   const [fType, setFType] = useState<PlayType | "">("");
   const [fStar, setFStar] = useState(false);
-  const [shared, setShared] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [now, setNow] = useState(0);
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(false);
   const queue = useRef<Tag[]>([]);                             // clips still to play; first is current
   const [playing, setPlaying] = useState<string | null>(null);
 
@@ -116,23 +117,33 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
     const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * game.duration;
     video.current!.currentTime = t; setNow(t);
   };
-  const share = async () => {
-    const url = `${location.origin}/p/${sel!.slug}`;
-    try { await navigator.clipboard.writeText(url); setShared(`Copied the link to ${sel!.name}'s page.`); } catch { setShared(url); }
+  const toggle = () => { const v = video.current!; if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  const fullscreen = () => {
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    // iPhones only let the video itself go full screen.
+    if (document.fullscreenEnabled) stage.current!.requestFullscreen().catch(() => {});
+    else (video.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
   };
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <Toolbar players={players} sel={sel} onPick={(id) => setFPlayer(id)} />
       <div className="grid min-w-0 grid-cols-1 gap-4">
-        <section className="overflow-hidden rounded-md border border-line bg-black" aria-label="Film">
-          <video ref={video} src={`/media/game/${game.id}`} controls playsInline preload="metadata" onTimeUpdate={onTime} className="block aspect-video max-h-[max(15rem,calc(100dvh-29.5rem))] w-full bg-black" />
+        <section className="overflow-hidden rounded-lg bg-black" aria-label="Film">
+          <div ref={stage} className="group/stage bg-black [&:fullscreen]:flex [&:fullscreen]:flex-col">
+          <video ref={video} src={`/media/game/${game.id}`} playsInline preload="metadata" aria-label={game.title} onTimeUpdate={onTime} onClick={toggle}
+            onPlay={() => setPaused(false)} onPause={() => setPaused(true)} onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+            className="block aspect-video max-h-[max(15rem,calc(100dvh-34rem))] w-full cursor-pointer bg-black group-[:fullscreen]/stage:aspect-auto group-[:fullscreen]/stage:max-h-none group-[:fullscreen]/stage:min-h-0 group-[:fullscreen]/stage:flex-1" />
 
-          <div className="flex h-10 items-center justify-between gap-4 border-t border-line px-3">
-            <p className="num text-xl">{clock(now)} <span className="text-dim">/ {clock(game.duration)}</span></p>
-            <p className="min-w-0 truncate text-sm text-dim">{cur && <><span className="font-semibold text-chalk">{playType(cur.type).label}</span>{cur.player_id && `, #${byId.get(cur.player_id)?.jersey} ${byId.get(cur.player_id)?.name}`}</>}</p>
+          <div className="flex h-13 items-center gap-1 bg-panel px-2">
+            <button type="button" className={CONTROL} onClick={toggle} aria-label={paused ? "Play" : "Pause"}>{paused ? <Play /> : <Pause />}</button>
+            <p className="num shrink-0 px-2 text-xl">{clock(now)} <span className="text-dim">/ {clock(game.duration)}</span></p>
+            <p className="min-w-0 flex-1 truncate px-2 text-sm text-dim">{cur && <><span className="font-semibold text-chalk">{playType(cur.type).label}</span>{cur.player_id && `, #${byId.get(cur.player_id)?.jersey} ${byId.get(cur.player_id)?.name}`}</>}</p>
+            <button type="button" className={CONTROL} onClick={() => { video.current!.muted = !video.current!.muted; }} aria-label={muted ? "Turn sound on" : "Mute"}><Sound off={muted} /></button>
+            <button type="button" className={CONTROL} onClick={fullscreen} aria-label="Full screen"><Full /></button>
           </div>
 
-          <div className="relative h-24 cursor-pointer touch-none border-y border-line bg-ink select-none" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
+          <div className="relative h-24 cursor-pointer touch-none bg-[#060608] select-none" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
             onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
             {Array.from({ length: Math.floor(game.duration / step) + 1 }, (_, i) => i * step).map((t) => <span key={t} className="pointer-events-none absolute inset-y-0 border-l border-line pl-1.5 text-xs leading-6 text-dim tabular-nums" style={{ left: pct(t) }}>
               {t / game.duration < 0.95 && clock(t)}</span>)}
@@ -142,16 +153,17 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
               style={{ left: pct(t.start), width: pct(t.end - t.start), borderColor: playType(t.type).color, background: `${playType(t.type).color}40` }} />)}
             <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-chalk" style={{ left: pct(now) }} />
           </div>
+          </div>
 
-          <div className="grid gap-2 bg-panel p-2" aria-label="Tag a play">
-            <div className="flex gap-1.5 overflow-x-auto" role="radiogroup" aria-label="Player for the next tag">
+          <div className="grid gap-2 bg-panel p-3" aria-label="Tag a play">
+            <div className="strip" role="radiogroup" aria-label="Player for the next tag">
               {[null, ...players].map((p) => <button key={p?.id ?? "team"} type="button" role="radio" aria-checked={who === (p?.id ?? null)} title={p?.name ?? "No player"}
                 onClick={() => setWho(p?.id ?? null)}
-                className={`num h-10 min-w-10 shrink-0 cursor-pointer rounded border px-2.5 text-lg ${who === (p?.id ?? null) ? "border-chalk bg-chalk text-ink" : "border-line bg-ink hover:border-dim"}`}>{p?.jersey ?? "Team"}</button>)}
+                className={`num h-10 min-w-10 shrink-0 cursor-pointer rounded-md px-2.5 text-lg transition-colors ${who === (p?.id ?? null) ? "bg-chalk text-ink" : "bg-white/7 hover:bg-white/14"}`}>{p?.jersey ?? "Team"}</button>)}
             </div>
             <div className="grid grid-cols-3 gap-1.5 md:grid-cols-9">
               {PLAY_TYPES.map((p) => <button key={p.id} type="button" onClick={() => add(p.id)} style={{ borderBottomColor: p.color }}
-                className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-b-3 border-line bg-ink px-1 text-sm font-semibold whitespace-nowrap hover:bg-raise active:bg-line">
+                className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md border-b-3 bg-white/7 px-1 text-sm font-semibold whitespace-nowrap transition-colors hover:bg-white/14 active:bg-white/20">
                 {p.label}<kbd className="num hidden text-dim md:inline">{p.key}</kbd></button>)}
             </div>
             <p className="min-h-5 text-sm" role="status">{flash || <span className="text-dim">Pick a jersey, then tag right after the play. The clip reaches back a few seconds.</span>}</p>
@@ -168,22 +180,17 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
       </div>
 
       <aside className="panel min-w-0 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col">
-        <div className="grid gap-2.5 border-b border-line p-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by player">
+        <div className="grid grid-cols-1 gap-2.5 border-b border-line p-3">
+          <div className="strip" role="group" aria-label="Filter by player">
             <button className="chip" aria-pressed={!fPlayer} onClick={() => setFPlayer("")}>All</button>
-            {players.filter((p) => p.id === fPlayer || tags.some((t) => t.player_id === p.id)).map((p) => <button key={p.id} className="chip num text-base" title={p.name} aria-label={`#${p.jersey} ${p.name}`} aria-pressed={fPlayer === p.id} onClick={() => { setFPlayer(fPlayer === p.id ? "" : p.id); setShared(""); }}>{p.jersey}</button>)}
+            {players.filter((p) => p.id === fPlayer || tags.some((t) => t.player_id === p.id)).map((p) => <button key={p.id} className="chip num text-base" title={p.name} aria-label={`#${p.jersey} ${p.name}`} aria-pressed={fPlayer === p.id} onClick={() => setFPlayer(fPlayer === p.id ? "" : p.id)}>{p.jersey}</button>)}
             {tags.some((t) => !t.player_id) && <button className="chip" aria-pressed={fPlayer === "none"} onClick={() => setFPlayer(fPlayer === "none" ? "" : "none")}>No player</button>}
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by play">
+          <div className="strip" role="group" aria-label="Filter by play">
             <button className="chip" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} />Starred</button>
             {PLAY_TYPES.filter((p) => p.id === fType || tags.some((t) => t.type === p.id)).map((p) => <button key={p.id} className="chip" aria-pressed={fType === p.id} onClick={() => setFType(fType === p.id ? "" : p.id)}>{p.label}</button>)}
           </div>
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}>Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
-            <button className="btn btn-sm" disabled={!sel} title={sel ? undefined : "Pick a player first"} onClick={share}>Copy recruiting page link</button>
-          </div>
-          {shared && <p className="text-sm break-all text-dim" role="status">{shared}</p>}
-          {sel && <ReelButtons playerId={sel.id} name={sel.name} link />}
+          <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}><Play />Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
         </div>
         <ul className="divide-y divide-line lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {!shown.length && <li className="p-5 text-dim">{tags.length ? "No plays match these filters." : "No plays tagged yet."}</li>}
@@ -223,12 +230,11 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
             );
           })}
         </ul>
-        <div className="border-t border-line p-4 text-sm">
-          {ai == null ? <p className="text-dim">AI play finding is off. Add an <code>ANTHROPIC_API_KEY</code> to turn it on.</p>
-            : <div className="grid gap-2">
-              <button className="btn" disabled={game.ai_status === "running"} onClick={() => act(async () => { await api(`/api/games/${game.id}/detect`, "POST"); setGame({ ...game, ai_status: "running", ai_message: "Starting" }); })}>
-                {game.ai_status === "running" ? game.ai_message : "Find plays with AI"}</button>
-              <p className="text-dim">{game.ai_status === "done" || game.ai_status === "failed" ? game.ai_message : `Sends ${ai} still frames to the AI service, billed to your key.`}</p></div>}
+        <div className="grid gap-2 border-t border-line p-4 text-sm">
+          <button className="btn" disabled={ai == null || game.ai_status === "running"} onClick={() => act(async () => { await api(`/api/games/${game.id}/detect`, "POST"); setGame({ ...game, ai_status: "running", ai_message: "Starting" }); })}>
+            {game.ai_status === "running" ? "Finding plays" : "Auto-detect plays"}</button>
+          <p className="text-dim" role="status">{ai == null ? "Not available yet. Tag plays by hand for now."
+            : game.ai_status !== "idle" && game.ai_message ? game.ai_message : `Sends ${ai} still frames from this game to an AI service. Check the plays it adds.`}</p>
         </div>
       </aside>
     </div>
@@ -240,18 +246,58 @@ function Breakdown({ tags, players, onPick }: { tags: Tag[]; players: Player[]; 
     .map((r) => ({ ...r, tags: tags.filter((t) => (t.player_id ?? "none") === r.id) })).filter((r) => r.tags.length)
     .sort((a, b) => b.tags.length - a.tags.length);
   if (!rows.length) return null;
-  const cell = "num h-11 w-full cursor-pointer text-xl hover:bg-raise";
+  const cell = "num h-12 w-full cursor-pointer text-xl hover:bg-raise";
   return (
-    <section className="panel overflow-x-auto">
-      <h2 className="h2 p-4">Coach breakdown</h2>
-      <table className="w-full min-w-[820px] text-center">
-        <thead><tr className="border-b border-line text-sm text-dim"><th className="px-4 py-2 text-left font-medium">Player</th>
-          {PLAY_TYPES.map((p) => <th key={p.id} className="px-2 font-medium"><span className="mr-1.5 inline-block size-2 rounded-sm" style={{ background: p.color }} />{p.label}</th>)}<th className="px-2 font-medium">All</th></tr></thead>
-        <tbody className="divide-y divide-line">{rows.map((r) => <tr key={r.id}><th className="px-4 text-left font-semibold">{r.name}</th>
+    <section className="panel min-w-0 overflow-hidden">
+      <h2 className="h2 p-5">Coach breakdown</h2>
+      <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-center">
+        <thead><tr className="text-sm text-dim"><th className="sticky left-0 bg-panel px-5 py-2 text-left font-medium">Player</th>
+          {PLAY_TYPES.map((p) => <th key={p.id} className="px-2 font-medium whitespace-nowrap"><span className="mr-1.5 inline-block size-2 rounded-sm" style={{ background: p.color }} />{p.label}</th>)}<th className="px-4 font-medium">All</th></tr></thead>
+        <tbody className="divide-y divide-line">{rows.map((r) => <tr key={r.id}><th className="sticky left-0 max-w-44 truncate bg-panel px-5 text-left font-semibold">{r.name}</th>
           {PLAY_TYPES.map((p) => { const n = r.tags.filter((t) => t.type === p.id).length;
-            return <td key={p.id}>{n ? <button className={cell} aria-label={`Show ${n} ${p.label} for ${r.name}`} onClick={() => onPick(r.id, p.id)}>{n}</button> : <span className="text-dim">0</span>}</td>; })}
+            return <td key={p.id}>{n ? <button className={cell} aria-label={`Show ${n} ${p.label} for ${r.name}`} onClick={() => onPick(r.id, p.id)}>{n}</button> : <span className="text-white/25" aria-label="None">—</span>}</td>; })}
           <td><button className={cell} aria-label={`Show all for ${r.name}`} onClick={() => onPick(r.id, "")}>{r.tags.length}</button></td></tr>)}</tbody>
-      </table>
+      </table></div>
+    </section>
+  );
+}
+
+const CONTROL = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-white/10";
+const ACTIONS = { coach: "Make Coach Reel", social: "Make Social Reel", link: "Copy Recruiting Page Link" } as const;
+const ASK = { coach: "Select a player to cut their reel", social: "Select a player to cut their reel", link: "Select a player to copy their page link" } as const;
+type Action = keyof typeof ACTIONS;
+
+/** Reel and link buttons. They work on the player picked in the filters, or ask for one. */
+function Toolbar({ players, sel, onPick }: { players: Player[]; sel?: Player; onPick: (id: string) => void }) {
+  const { busy, error, go } = useSubmit();
+  const [ask, setAsk] = useState<Action | null>(null);
+  const [said, setSaid] = useState<{ text: string; player: Player } | null>(null);
+  const run = (a: Action, p: Player) => {
+    setAsk(null); setSaid(null);
+    go(async () => {
+      if (a === "link") {
+        const url = `${location.origin}/p/${p.slug}`;
+        try { await navigator.clipboard.writeText(url); setSaid({ text: `Copied the link to ${p.name}'s page.`, player: p }); } catch { setSaid({ text: url, player: p }); }
+        return;
+      }
+      await api(`/api/players/${p.id}/reels`, "POST", { kind: a });
+      setSaid({ text: `Cutting ${p.name}'s ${a} reel.`, player: p });
+    });
+  };
+  return (
+    <section className="panel min-w-0 p-3 lg:col-span-2" aria-label="Reels and sharing">
+      <div className="flex flex-wrap items-center gap-2">
+        {(Object.keys(ACTIONS) as Action[]).map((a) => <button key={a} className={`btn grow sm:grow-0 ${a === "link" ? "" : "btn-go"}`} disabled={busy} aria-expanded={sel ? undefined : ask === a}
+          onClick={() => { if (sel) run(a, sel); else { setSaid(null); setAsk(ask === a ? null : a); } }}>{ACTIONS[a]}</button>)}
+        <p className="min-w-0 px-2 text-sm break-words text-dim empty:hidden max-sm:w-full" role="status">{said ? <>{said.text} <Link className="text-chalk underline" href={`/studio/${said.player.id}`}>Open {said.player.name}&apos;s reels</Link></>
+          : sel ? <>For <span className="font-semibold text-chalk">#{sel.jersey} {sel.name}</span></> : null}</p>
+        <Err>{error}</Err>
+      </div>
+      {ask && !sel && <div className="mt-3 rounded-md bg-raise p-4">
+        <p className="mb-3 font-semibold">{ASK[ask]}</p>
+        {players.length ? <div className="flex flex-wrap gap-2">{players.map((p) => <button key={p.id} className="chip h-11" onClick={() => { onPick(p.id); run(ask, p); }}><span className="num text-xl">{p.jersey}</span>{p.name}</button>)}</div>
+          : <p className="text-dim">Add players to the roster first.</p>}
+      </div>}
     </section>
   );
 }

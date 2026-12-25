@@ -92,10 +92,11 @@ export function startDetect(gameId: string) {
           added++;
         }
       }
-      run("UPDATE games SET ai_status='done', ai_message=? WHERE id=?", `AI found ${added} new ${added === 1 ? "play" : "plays"}. Check each one.`, gameId);
+      run("UPDATE games SET ai_status='done', ai_message=? WHERE id=?", `Found ${added} new ${added === 1 ? "play" : "plays"}. Check each one.`, gameId);
     } catch (e) {
-      const why = e instanceof Anthropic.AuthenticationError ? "The AI key was not accepted."
-        : e instanceof Anthropic.RateLimitError ? "The AI service is busy. Try again shortly." : (e as Error).message.slice(0, 300);
+      const why = e instanceof Anthropic.AuthenticationError ? "Auto-detect isn't available right now."
+        : e instanceof Anthropic.RateLimitError ? "Auto-detect is busy. Try again shortly." : "Auto-detect stopped early.";
+      console.error("[auto-detect]", e);
       run("UPDATE games SET ai_status='failed', ai_message=? WHERE id=?", `${why}${added ? ` ${added} plays were saved.` : ""} You can keep tagging by hand.`, gameId);
     } finally {
       await fsp.rm(dir, { recursive: true, force: true });

@@ -8,16 +8,14 @@ import { Star } from "./icons";
 
 const NAME = { coach: "Coach reel", social: "Social reel" };
 
-export function ReelButtons({ playerId, name, link, tags, onMade }: { playerId: string; name: string; link?: boolean; tags?: string[]; onMade?: () => void }) {
+export function ReelButtons({ playerId, tags, onMade }: { playerId: string; tags: string[]; onMade: () => void }) {
   const { busy, error, go } = useSubmit();
-  const [made, setMade] = useState(false);
-  const make = (kind: ReelKind) => go(async () => { await api(`/api/players/${playerId}/reels`, "POST", { kind, tags }); setMade(true); onMade?.(); });
+  const make = (kind: ReelKind) => go(async () => { await api(`/api/players/${playerId}/reels`, "POST", { kind, tags }); onMade(); });
   return (
     <div className="grid gap-2">
       <div className="grid grid-cols-2 gap-2">
-        <button className="btn btn-go" disabled={busy || tags?.length === 0} onClick={() => make("coach")}>Make coach reel</button>
-        <button className="btn btn-go" disabled={busy || tags?.length === 0} onClick={() => make("social")}>Make social reel</button></div>
-      {link && <p className="text-sm text-dim" role="status">{made ? "Reel started. " : ""}<Link className="text-chalk underline" href={`/studio/${playerId}`}>Open {name}&apos;s reels</Link></p>}
+        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("coach")}>Make Coach Reel</button>
+        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("social")}>Make Social Reel</button></div>
       <Err>{error}</Err>
     </div>
   );
@@ -79,7 +77,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
               <button className="btn btn-sm" onClick={() => setPicked(top.coach)}>Best clips</button>
               <button className="btn btn-sm" onClick={() => setPicked(top.social)}>Best 60 seconds</button>
               <button className="btn btn-sm" onClick={() => setPicked([])}>Clear</button></div>
-            <ReelButtons playerId={playerId} name={name} tags={picked} onMade={load} />
+            <ReelButtons playerId={playerId} tags={picked} onMade={load} />
           </div>
           <ul className="max-h-[480px] divide-y divide-line overflow-y-auto">
             {!clips.length && <li className="p-5 text-dim">Tag some plays for {name} in a game first.</li>}

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OutreachBoard } from "@/components/outreach";
 import { all, one } from "@/lib/db";
-import { inches, matchPrograms, positionCode } from "@/lib/match";
+import { inches, matchPrograms, mixDivisions, positionCode } from "@/lib/match";
 import type { Outreach, Player, Program } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +18,10 @@ export default async function OutreachPage({ params }: PageProps<"/outreach/[pla
     <>
       <Link href={`/athlete/${playerId}`} className="text-sm text-dim hover:text-chalk hover:underline">#{p.jersey} {p.name}</Link>
       <h1 className="h1 mt-1">{p.squad === "women" ? "Women's" : "Men's"} college matches</h1>
-      <p className="mt-3 mb-6 max-w-prose text-dim">Scored on size for position, region and GPA. It can&apos;t judge skill, so treat it as a place to start.</p>
+      <p className="mt-3 mb-6 max-w-prose text-dim">Scored out of 100 on size for the position, region and GPA. The list starts with a mix of divisions. It can&apos;t judge skill, so treat it as a place to start.</p>
       {!!missing.length && <p className="panel mb-4 p-4">Add {missing.join(", ")} for better matches. <Link href={`/teams/${p.team_id}`} className="underline">Edit the profile</Link></p>}
       {!reel && <p className="panel mb-4 p-4">There&apos;s no coach reel yet, so the film link would open an empty page. <Link href={`/studio/${playerId}`} className="underline">Make one first</Link></p>}
-      <OutreachBoard playerId={playerId} matches={matchPrograms(p, all<Program>("SELECT * FROM programs"))} initial={all<Outreach>("SELECT o.* FROM outreach o JOIN programs x ON x.id=o.program_id WHERE o.player_id=? AND x.squad=?", playerId, p.squad)} />
+      <OutreachBoard playerId={playerId} matches={mixDivisions(matchPrograms(p, all<Program>("SELECT * FROM programs")))} initial={all<Outreach>("SELECT o.* FROM outreach o JOIN programs x ON x.id=o.program_id WHERE o.player_id=? AND x.squad=?", playerId, p.squad)} />
     </>
   );
 }

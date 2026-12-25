@@ -27,10 +27,10 @@ export default async function AthletePage({ params }: PageProps<"/athlete/[id]">
         <div className="min-w-0"><h1 className="h1 break-words">{p.name}</h1><p className="mt-2 text-dim tabular-nums">{facts.join(", ")}</p></div></div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid min-w-0 gap-6">
-          <ul className="grid gap-3 sm:grid-cols-3">{next.map((n) => <li key={n.href}><Link href={n.href} className="panel block h-full p-5 hover:border-dim"><span className="h2 block">{n.title}</span><span className="mt-2 block text-dim">{n.text}</span></Link></li>)}</ul>
+          <ul className="grid gap-3 sm:grid-cols-3">{next.map((n) => <li key={n.href}><Link href={n.href} className="panel block h-full p-5 hover:bg-raise"><span className="h2 block">{n.title}</span><span className="mt-2 block text-dim">{n.text}</span></Link></li>)}</ul>
           <section><h2 className="h2 mb-4">Games</h2>
             {!games.length && <p className="max-w-prose text-dim">Add a game to start. The film room opens with #{p.jersey} already picked, so you only tap the plays.</p>}
-            <ul className="grid gap-2">{games.map((g) => <li key={g.id}><Link href={`/games/${g.id}?player=${id}`} className="panel flex items-center justify-between gap-4 p-4 hover:border-dim">
+            <ul className="grid gap-2">{games.map((g) => <li key={g.id}><Link href={`/games/${g.id}?player=${id}`} className="panel flex items-center justify-between gap-4 p-4 hover:bg-raise">
               <span className="min-w-0"><span className="block truncate font-semibold">{g.title}</span><span className="text-sm text-dim tabular-nums">{g.status === "ready" ? `${clock(g.duration)}, ${g.plays} ${g.plays === 1 ? "play" : "plays"} for #${p.jersey}` : "Not ready yet"}</span></span>
               <span className="shrink-0 font-semibold">Tag and cut</span></Link></li>)}</ul></section>
         </div>

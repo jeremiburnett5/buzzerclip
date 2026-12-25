@@ -39,7 +39,7 @@ This is the only version meant for the public. It holds just the made-up demo te
 - `src/lib/reels.ts` picks clips and renders reels
 - `src/lib/programs.ts` is the college list, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
 - `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
-- `data/` holds the database and all video (not in git)
+- `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table
 
 ## Test
 

@@ -22,8 +22,9 @@ const { ffmpeg, probe } = await import("../src/lib/ffmpeg.ts");
 const { addPlayer, readPlayer } = await import("../src/lib/player-input.ts");
 const { createReel } = await import("../src/lib/reels.ts");
 const { draftEmail } = await import("../src/lib/email.ts");
-const { matchPrograms } = await import("../src/lib/match.ts");
+const { matchPrograms, mixDivisions } = await import("../src/lib/match.ts");
 const { playType } = await import("../src/lib/types.ts");
+const { courtFilm } = await import("./court-film.mjs");
 
 const BASE = (env("BASE_URL") || "http://localhost:3100").replace(/\/+$/, "");
 if (!/^https?:\/\/[^\s/]+/.test(BASE)) { console.error(`TAPD_BASE_URL should look like https://tapd.example.com, not "${BASE}".`); process.exit(1); }
@@ -55,25 +56,16 @@ const PLAYS = [
 const player = new Map();
 const game = newId(), LENGTH = 240, src = path.join(dirs.tmp, `seed-${game}`);
 
-/** Draws moving jersey numbers on a court, so the demo needs no real footage. */
 async function drawGame() {
   fs.mkdirSync(src, { recursive: true });
   fs.copyFileSync("assets/fonts/barlow-condensed-700.ttf", path.join(src, "f.ttf"));
-  const line = "0x4a4a52", box = (x, y, w, h) => `drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=${line}:t=3`;
-  const text = (s, size, x, y, extra = "") => `drawtext=fontfile=f.ttf:text='${s}':fontsize=${size}:fontcolor=white:x='${x}':y='${y}'${extra}`;
-  // Play runs toward the right basket, then the left, every 12 seconds.
-  const flow = (i, side) => `${640 + (side ? 40 : -40)}+300*sin(t*0.26)+${[150, 60, -30, 100, -110][i]}*cos(t*${0.31 + i * 0.07}+${i + side})`;
-  const drift = (i, side) => `${[150, 250, 350, 450, 540][i]}+${50 + i * 6}*sin(t*${0.5 + i * 0.09}+${i * 1.7 + side * 2})`;
-  const dots = [[3, 24, 11, 32, 21], [1, 4, 12, 15, 33]].flatMap((five, side) => five.map((n, i) =>
-    text(n, 34, flow(i, side), drift(i, side), `:box=1:boxborderw=10:boxcolor=${side ? "0x3f3f46" : "0x7c3aed"}`)));
-  const calls = PLAYS.map(([t, n, k]) => text(`${playType(k).label.toUpperCase()}  ${n}`, 46, "(w-text_w)/2", 640, `:enable='between(t,${t - 1.5},${t + 1.5})'`));
-  const vf = [box(60, 80, 1160, 540), box(638, 80, 3, 540), box(60, 260, 210, 180), box(1010, 260, 210, 180), box(560, 270, 160, 160), ...dots,
-    text("WOLVES  58     CENTRAL  54", 34, "60", 26), text("SAMPLE FILM", 34, "w-text_w-60", 26, ":alpha=0.6"), ...calls].join(",");
-  await fs.promises.writeFile(path.join(src, "vf.txt"), vf);
-  await ffmpeg(["-f", "lavfi", "-i", `color=c=0x141417:s=1280x720:r=30:d=${LENGTH}`, "-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.05:d=${LENGTH}`,
-    "-/vf", "vf.txt", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p", "-g", "60", "-c:a", "aac", "-ac", "2", "-movflags", "+faststart", "out.mp4"], { cwd: src });
+  const text = (t, size, x, y, extra = "") => `drawtext=fontfile=f.ttf:text='${t}':fontsize=${size}:fontcolor=white:x=${x}:y=${y}${extra}`;
+  const box = (x, w, color) => `drawbox=x=${x}:y=36:w=${w}:h=46:color=${color}:t=fill`;
+  const vf = [box(48, 164, "0x7c3aed"), box(212, 184, "0x18181b"), text("WOLVES  58", 32, 64, 46), text("CENTRAL  54", 32, 230, 46), text("SAMPLE FILM", 24, "w-text_w-48", 48, ":alpha=0.55")].join(",");
+  await courtFilm({ out: "out.mp4", seconds: LENGTH, plays: PLAYS, us: [3, 24, 11, 32, 21], them: [1, 4, 12, 15, 33], font: { name: "f.ttf", dir: src },
+    overlay: ["-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.05:d=${LENGTH}`, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "60", "-c:a", "aac", "-ac", "2", "-shortest", "-movflags", "+faststart"] });
   fs.renameSync(path.join(src, "out.mp4"), path.join(dirs.games, `${game}.mp4`));
-  await ffmpeg(["-ss", "30", "-i", path.join(dirs.games, `${game}.mp4`), "-frames:v", "1", "-update", "1", "-vf", "scale=640:-2", path.join(dirs.games, `${game}.jpg`)]);
+  await ffmpeg(["-ss", "29.6", "-i", path.join(dirs.games, `${game}.mp4`), "-frames:v", "1", "-update", "1", "-vf", "scale=1280:-2", path.join(dirs.games, `${game}.jpg`)]);
 }
 
 try {
@@ -84,6 +76,10 @@ try {
   run("INSERT INTO teams (id,name,sport,season) VALUES (?,?,?,?)", TEAM, "Westside Wolves (Demo)", "Basketball", "2026-27 Varsity");
   for (const [name, jersey, position, grad_year, height, gpa, city, state] of ROSTER)
     player.set(jersey, addPlayer(TEAM, readPlayer({ name, jersey: String(jersey), position, grad_year, height, gpa, city, state,
+      // 555-01xx numbers and example.com addresses can never belong to a real person.
+      email: `${name.toLowerCase().replace(" ", ".")}@example.com`, phone: `(804) 555-01${String(jersey).padStart(2, "0")}`,
+      ...(jersey === 3 && { instagram: "tapd_sample_player", tiktok: "tapd_sample_player" }),
+      hs_coach: "Coach Dana Whitlock (sample)", hs_coach_contact: "d.whitlock@example.com", aau_coach: "Coach Ray Santos (sample)", aau_coach_contact: "(804) 555-0190",
       bio: name === "Marcus Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.6 in honors classes. (Sample player.)" : "" })));
   run(`INSERT INTO games (id,team_id,title,game_date,source,status,file,duration,width,height,has_audio) VALUES (?,?,?,?,'upload','ready',?,?,1280,720,1)`,
     game, TEAM, "vs. Central High", "2026-12-12", `${game}.mp4`, duration);
@@ -105,7 +101,7 @@ try {
   }
 
   for (const [id, statuses] of [[marcus, ["Replied", "Viewed", "Viewed", "Sent", "Matched"]], [jalen, ["Sent", "Matched"]]]) {
-    const p = one("SELECT * FROM players WHERE id=?", id), top = matchPrograms(p, all("SELECT * FROM programs"));
+    const p = one("SELECT * FROM players WHERE id=?", id), top = mixDivisions(matchPrograms(p, all("SELECT * FROM programs")));
     statuses.forEach((status, i) => {
       const oid = newId(), { subject, body } = draftEmail(p, top[i].program, "Westside Wolves", `${BASE}/p/${p.slug}?c=${oid}`, ["three", "finish"]);
       run("INSERT INTO outreach (id,player_id,program_id,status,subject,body) VALUES (?,?,?,?,?,?)", oid, id, top[i].program.id, status, subject, body);

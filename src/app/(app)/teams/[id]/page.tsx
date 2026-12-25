@@ -29,7 +29,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
             {!games.length && <p className="text-dim">No games yet. Upload one, paste a link or record from the sideline.</p>}
             <ul className="grid gap-4 sm:grid-cols-2">
               {games.map((g) => (
-                <li key={g.id}><Link href={`/games/${g.id}`} className="panel block overflow-hidden transition-colors hover:border-dim">
+                <li key={g.id}><Link href={`/games/${g.id}`} className="panel block overflow-hidden transition-colors hover:bg-raise">
                   <div className="aspect-video bg-black">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {g.status === "ready" && <img src={`/media/game/${g.id}?poster`} alt="" className="h-full w-full object-cover" />}

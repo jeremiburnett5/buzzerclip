@@ -17,7 +17,7 @@ export default function Dashboard() {
         {!teams.length && <p className="max-w-prose text-lg text-dim">Create a team, add the roster, then drop in a game. Tag plays as you watch and every player gets a reel.</p>}
         <ul className="grid gap-3 sm:grid-cols-2">
           {teams.map((t) => (
-            <li key={t.id}><Link href={`/teams/${t.id}`} className="panel block p-5 transition-colors hover:border-dim">
+            <li key={t.id}><Link href={`/teams/${t.id}`} className="panel block p-5 transition-colors hover:bg-raise">
               <span className="h2 block break-words">{t.name}</span>
               <span className="mt-2 block text-dim">{[t.sport, t.season].filter(Boolean).join(", ")}</span>
               <span className="mt-4 block text-sm">{t.players} players, {t.games} games</span>

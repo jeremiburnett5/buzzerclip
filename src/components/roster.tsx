@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Player } from "@/lib/types";
-import { DeleteButton, PlayerForm } from "./forms";
+import { DeleteButton, PhotoField, PlayerForm } from "./forms";
 
 export function Roster({ teamId, hoops, players }: { teamId: string; hoops: boolean; players: (Player & { plays: number })[] }) {
   const [edit, setEdit] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function Roster({ teamId, hoops, players }: { teamId: string; hoops: bool
               <button className="btn btn-sm" aria-expanded={edit === p.id} onClick={() => setEdit(edit === p.id ? null : p.id)}>Edit</button>
               <Link href={`/studio/${p.id}`} className="btn btn-sm">Reels</Link>
             </div>
-            {edit === p.id && <div className="grid gap-4 py-4"><PlayerForm player={p} hoops={hoops} onDone={() => setEdit(null)} />
+            {edit === p.id && <div className="grid gap-5 py-4"><PhotoField player={p} /><PlayerForm player={p} hoops={hoops} onDone={() => setEdit(null)} />
               <div><DeleteButton url={`/api/players/${p.id}`} what={`${p.name} and their reels`} /></div></div>}
           </li>
         ))}

@@ -85,7 +85,7 @@ export function Sideline({ game, players, from, player = null }: { game: Game; p
   const start = async () => {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined")
-      return setError("Phones only allow the camera on a secure address. Start the app with npm run dev:phone and open the https link.");
+      return setError("Your phone only allows the camera on a secure (https) address. Open Tapd with its https link and try again.");
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ audio: true,
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });

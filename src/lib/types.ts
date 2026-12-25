@@ -20,7 +20,9 @@ export type Team = { id: string; name: string; sport: string; season: string; cr
 export type Player = {
   id: string; team_id: string; name: string; jersey: string; position: string;
   grad_year: number | null; height: string; gpa: number | null; bio: string;
-  slug: string; city: string; state: string; squad: "men" | "women";
+  slug: string; city: string; state: string; squad: "men" | "women"; photo: number;
+  email: string; phone: string; instagram: string; tiktok: string;
+  hs_coach: string; hs_coach_contact: string; aau_coach: string; aau_coach_contact: string;
 };
 export type Game = {
   id: string; team_id: string; title: string; game_date: string;
@@ -42,6 +44,8 @@ export type Reel = {
   progress: number; error: string | null; file: string | null;
   duration: number; clip_count: number; created_at: string;
 };
+
+export type ReelClip = { reel_id: string; idx: number; type: PlayType; title: string; t: number; at: number };
 
 export type Program = {
   id: string; name: string; division: string; conference: string; state: string; region: string;

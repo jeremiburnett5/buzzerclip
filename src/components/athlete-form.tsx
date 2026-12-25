@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { api } from "@/lib/client";
-import { Err, Field, PlayerFields, useSubmit } from "./forms";
+import { ContactFields, Err, Field, PlayerFields, useSubmit } from "./forms";
 
 export function AthleteForm({ code, focus }: { code: string; focus: boolean }) {
   const router = useRouter();
@@ -23,6 +23,7 @@ export function AthleteForm({ code, focus }: { code: string; focus: boolean }) {
       <PlayerFields strict />
       <Field label="Team" name="team" maxLength={60} placeholder="Westside Wolves" className="col-span-2 sm:col-span-3" />
       <Field label="Promo code (optional)" name="code" maxLength={20} defaultValue={code} autoComplete="off" className="col-span-2 sm:col-span-3" style={{ textTransform: "uppercase" }} />
+      <ContactFields />
       <div className="col-span-full flex flex-wrap items-center gap-4"><button className="btn btn-go" disabled={busy}>Create profile</button><Err>{error}</Err></div>
     </form>
   );

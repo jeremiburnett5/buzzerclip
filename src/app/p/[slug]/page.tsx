@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Avatar } from "@/components/avatar";
+import { CopyLink } from "@/components/copy-link";
 import { Logo, Mark } from "@/components/logo";
 import { PublicReel } from "@/components/public-reel";
 import { all, one } from "@/lib/db";
-import { PLAY_TYPES, type Player, type Reel, type Team } from "@/lib/types";
+import { PLAY_TYPES, type Player, type Reel, type ReelClip, type Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -24,30 +26,54 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const reel = one<Reel>("SELECT * FROM reels WHERE player_id=? AND kind='coach' AND status='ready' ORDER BY created_at DESC", p.id);
   const counts = all<{ type: string; n: number }>("SELECT type, count(*) n FROM tags WHERE player_id=? GROUP BY type", p.id);
   const games = one<{ n: number }>("SELECT count(DISTINCT game_id) n FROM tags WHERE player_id=?", p.id)!.n;
+  const clips = reel ? all<ReelClip>("SELECT * FROM reel_clips WHERE reel_id=? ORDER BY idx", reel.id) : [];
   const facts = [["Position", p.position], ["Height", p.height], ["Class of", p.grad_year], ["GPA", p.gpa?.toFixed(2)], ["Hometown", [p.city, p.state].filter(Boolean).join(", ")]].filter(([, v]) => v);
   const plays = PLAY_TYPES.filter((t) => t.id !== "turnover").map((t) => ({ ...t, n: counts.find((c) => c.type === t.id)?.n ?? 0 })).filter((t) => t.n).sort((a, b) => b.n - a.n);
+  const contact = [
+    p.email && ["Email", p.email, `mailto:${p.email}`], p.phone && ["Phone", p.phone, `tel:${p.phone.replace(/[^\d+]/g, "")}`],
+    p.instagram && ["Instagram", `@${p.instagram}`, `https://www.instagram.com/${p.instagram}/`], p.tiktok && ["TikTok", `@${p.tiktok}`, `https://www.tiktok.com/@${p.tiktok}`],
+  ].filter((x) => !!x);
+  const coaches = [["High school coach", p.hs_coach, p.hs_coach_contact], ["AAU coach", p.aau_coach, p.aau_coach_contact]].filter(([, name, how]) => name || how);
+  // The demo's players are made up, and their social handles belong to nobody.
+  const fake = p.team_id === "demo-team";
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6">
-      <header className="flex h-14 items-center justify-between gap-4"><Logo /><span className="truncate text-sm text-dim">{[team.name, team.season].filter(Boolean).join(", ")}</span></header>
-      <main>
-        <div className="flex flex-col border-t border-line pt-8 pb-8 sm:flex-row sm:items-end sm:gap-10">
-          <span className="num text-[clamp(10rem,30vw,20rem)] leading-[0.74] text-accent" aria-label={`Number ${p.jersey}`}>{p.jersey}</span>
-          <h1 className="mt-8 min-w-0 font-display text-[clamp(3rem,9vw,6.5rem)] leading-[0.86] font-bold break-words uppercase">{p.name}</h1>
+    <>
+      <div className="glow" style={{ "--gx": "20%", "--gy": "30%" } as React.CSSProperties}>
+        <header className="wrap flex h-16 items-center justify-between gap-4"><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</header>
+        <div className="wrap flex flex-col gap-8 pt-8 pb-12 sm:flex-row sm:items-center sm:gap-12 lg:pt-12 lg:pb-16">
+          <Avatar player={p} className="size-40 rounded-2xl text-[8.5rem] sm:size-56 sm:text-[12rem] lg:size-72 lg:text-[15.5rem]" />
+          <div className="min-w-0">
+            <p className="text-lg text-dim">{[p.photo ? `#${p.jersey}` : "", team.name, team.season].filter(Boolean).join(", ")}</p>
+            <h1 className="display mt-3 text-[clamp(3.75rem,9.5vw,8.5rem)] break-words">{p.name}</h1>
+            <div className="mt-7 flex flex-wrap gap-3">
+              {reel && <a className="btn btn-go btn-lg max-sm:grow max-sm:px-4 max-sm:text-base" href={`/media/reel/${reel.id}?download`}>Download Reel</a>}
+              <CopyLink path={`/p/${p.slug}`} className="btn-lg max-sm:grow max-sm:px-4 max-sm:text-base">Copy Profile Link</CopyLink>
+            </div>
+          </div>
         </div>
-        {!!facts.length && <dl className="flex flex-wrap gap-px border-y border-line bg-line">
-          {facts.map(([k, v]) => <div key={k as string} className="grow basis-[calc(50%-1px)] bg-ink py-5 pr-4 even:pl-4 sm:basis-0 sm:px-5 sm:first:pl-0"><dt className="text-sm text-dim">{k}</dt><dd className="num text-3xl whitespace-nowrap sm:text-4xl">{v}</dd></div>)}
+        {!!facts.length && <dl className="wrap grid grid-cols-2 gap-x-6 gap-y-7 pb-16 sm:flex sm:flex-wrap sm:gap-x-16">
+          {facts.map(([k, v]) => <div key={k as string} className={k === "Hometown" ? "col-span-2" : ""}><dt className="text-dim">{k}</dt><dd className="num mt-1 text-4xl leading-none sm:text-5xl">{v}</dd></div>)}
         </dl>}
-        <section className="my-8 overflow-hidden rounded-md border border-line bg-black" aria-label="Coach reel">
-          <PublicReel playerId={p.id} reelId={reel?.id ?? null} preview={"preview" in q} campaign={typeof q.c === "string" ? q.c : undefined} />
-        </section>
-        <div className="grid gap-10 pb-16 lg:grid-cols-2">
-          {!!plays.length && <section><h2 className="h2 mb-5">Tagged plays, {games} {games === 1 ? "game" : "games"}</h2>
-            <ul className="grid gap-3">{plays.map((t) => <li key={t.id} className="grid grid-cols-[5.5rem_1fr_2rem] items-center gap-3"><span className="font-semibold">{t.label}</span>
-              <span className="h-2.5 bg-raise"><span className="block h-full" style={{ width: `${(t.n / plays[0].n) * 100}%`, background: t.color }} /></span><span className="num text-right text-2xl leading-none">{t.n}</span></li>)}</ul></section>}
-          {p.bio && <section><h2 className="h2 mb-5">About</h2><p className="max-w-prose text-lg whitespace-pre-line">{p.bio}</p></section>}
-        </div>
+      </div>
+      <main>
+        <section className="bg-band" aria-label="Coach reel"><div className="wrap py-12 lg:py-20">
+          <PublicReel playerId={p.id} reelId={reel?.id ?? null} clips={clips} preview={"preview" in q} campaign={typeof q.c === "string" ? q.c : undefined} />
+        </div></section>
+        {(!!plays.length || !!p.bio) && <section className="wrap grid gap-16 py-20 lg:grid-cols-2 lg:gap-20 lg:py-24">
+          {p.bio && <div><h2 className="display text-4xl sm:text-5xl">About</h2><p className="mt-6 max-w-prose text-xl leading-relaxed whitespace-pre-line text-chalk/85">{p.bio}</p></div>}
+          {!!plays.length && <div><h2 className="display text-4xl sm:text-5xl">Season so far</h2>
+            <p className="mt-3 text-dim">Plays tagged from {games} {games === 1 ? "game" : "games"}</p>
+            <dl className="mt-7 grid grid-cols-3 gap-x-6 gap-y-7 sm:grid-cols-4">{plays.map((t) => <div key={t.id}><dd className="num text-5xl leading-none">{t.n}</dd><dt className="mt-2 flex items-center gap-2 text-dim"><span className="h-3 w-1 rounded-sm" style={{ background: t.color }} />{t.label}</dt></div>)}</dl></div>}
+        </section>}
+        {(!!contact.length || !!coaches.length) && <section className="bg-band"><div className="wrap grid gap-16 py-20 lg:grid-cols-2 lg:gap-20 lg:py-24">
+          {!!contact.length && <div><h2 className="display text-4xl sm:text-5xl">Contact</h2>
+            <dl className="mt-7 grid gap-5">{contact.map(([k, v, href]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-xl font-semibold break-words">
+              {fake && href.startsWith("https") ? v : <a className="hover:text-accent-hi hover:underline" href={href} {...(href.startsWith("https") && { target: "_blank", rel: "noreferrer" })}>{v}</a>}</dd></div>)}</dl></div>}
+          {!!coaches.length && <div><h2 className="display text-4xl sm:text-5xl">Coach references</h2>
+            <dl className="mt-7 grid gap-5">{coaches.map(([k, name, how]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-xl font-semibold break-words">{name}{how && <span className="block text-lg font-normal text-chalk/85">{how}</span>}</dd></div>)}</dl></div>}
+        </div></section>}
       </main>
-      <footer className="border-t border-line py-6 text-sm text-dim"><Link href="/" className="inline-flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link></footer>
-    </div>
+      <footer className="wrap py-10 text-dim"><Link href="/" className="inline-flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link></footer>
+    </>
   );
 }

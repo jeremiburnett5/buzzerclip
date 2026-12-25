@@ -89,6 +89,28 @@ try {
     const { tags } = await call("/api/games/og"); assert.equal(tags[0].type, "finish"); assert.equal(tags[0].player_id, "op");
     const r = await fetch(`${base}/player/op`); assert.equal(r.status, 200); assert.match(r.url, /\/p\/jose-old-timer-[a-z2-9]{6}$/);
   });
+  await check("contact details and photos are checked and saved", async () => {
+    const me = { name: "Kai Moss", jersey: "8", email: "parent@example.com", phone: "(804) 555-0108", instagram: "https://www.instagram.com/kai.moss/?hl=en", tiktok: "@kaimoss", hs_coach: "Coach Lee", hs_coach_contact: "lee@example.com" };
+    const { id: t } = await call("/api/teams", "POST", { name: "Photo Team", sport: "Basketball" });
+    for (const bad of [{ email: "nope" }, { phone: "call me" }, { instagram: "a b!" }]) await call(`/api/teams/${t}/players`, "POST", { ...me, ...bad }, 400);
+    const { id } = await call(`/api/teams/${t}/players`, "POST", me), row = () => { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); const r = d.prepare("SELECT * FROM players WHERE id=?").get(id); d.close(); return r; };
+    assert.deepEqual([row().instagram, row().tiktok, row().photo], ["kai.moss", "kaimoss", 0]);
+    await call(`/api/players/${id}`, "PATCH", { ...me, aau_coach: "Coach Diaz" }); assert.equal(row().aau_coach, "Coach Diaz"); assert.equal(row().email, "parent@example.com");
+    const page = async () => (await (await fetch(`${base}/p/${row().slug}`)).text()).replace(/<!-- -->/g, "");
+    let html = await page(); for (const s of ["mailto:parent@example.com", "tel:8045550108", "instagram.com/kai.moss", "Coach Lee", "Coach Diaz", "Number 8", "Copy Profile Link"]) assert.ok(html.includes(s), s);
+    ff("-f", "lavfi", "-i", "color=red:s=300x500", "-frames:v", "1", "-metadata", "comment=secret-place", "face.jpg");
+    const put = (body) => fetch(`${base}/api/players/${id}/photo`, { method: "PUT", body });
+    assert.equal((await put("<svg/>")).status, 400); assert.equal((await put(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(500)]))).status, 400); assert.equal(row().photo, 0);
+    assert.equal((await put(fs.readFileSync(path.join(work, "face.jpg")))).status, 200); assert.ok(row().photo > 0);
+    const r = await fetch(`${base}/media/photo/${id}`), jpg = Buffer.from(await r.arrayBuffer()); assert.equal(r.headers.get("content-type"), "image/jpeg"); assert.ok(!jpg.includes("secret-place"));
+    fs.writeFileSync(path.join(work, "saved.jpg"), jpg); const v = probe(path.join(work, "saved.jpg")).streams[0]; assert.deepEqual([v.width, v.height], [900, 900]);
+    html = await page(); assert.ok(html.includes(`/media/photo/${id}`));
+    await call(`/api/players/${id}`, "DELETE"); assert.equal((await fetch(`${base}/media/photo/${id}`)).status, 404); assert.ok(!fs.existsSync(path.join(work, "data/photos", `${id}.jpg`)));
+  });
+  await check("waitlist saves each email once", async () => {
+    await call("/api/waitlist", "POST", { email: " Mom@Example.com " }); await call("/api/waitlist", "POST", { email: "mom@example.com" }); await call("/api/waitlist", "POST", { email: "mom" }, 400);
+    const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); assert.deepEqual(d.prepare("SELECT email FROM waitlist").all(), [{ email: "mom@example.com" }]); d.close();
+  });
   let ana, team, p7, p12, game, tags = {};
   await check("team and roster, with bad input refused", async () => {
     team = (await call("/api/teams", "POST", { name: "Test Wolves", sport: "Basketball", season: "2026-27" })).id;
@@ -134,6 +156,8 @@ try {
       const got = luma(f, at), ref = luma("game.mp4", src);
       assert.ok(Math.abs(got - ref) < 2.5, `reel ${at}s should show game ${src}s: ${got} vs ${ref}`);
     }
+    const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }), cl = d.prepare("SELECT type, t, at FROM reel_clips WHERE reel_id=? ORDER BY idx").all(id); d.close();
+    assert.deepEqual(cl, [{ type: "finish", t: 30, at: 3 }, { type: "big", t: 60, at: 8 }], "each play's place in the reel");
     fs.copyFileSync(f, path.join(work, "coach.mp4"));
   });
   await check("social reel: 9:16, chosen clips in chosen order", async () => {
@@ -176,7 +200,7 @@ try {
     assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60)) < 6, "frame 20 should be the 60s frame");
   });
   await check("player page and view counter", async () => {
-    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/);
+    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/); assert.match(html, /Jump to a play/); assert.match(html, /Download Reel/);
     const v = await call("/api/views", "POST", { player_id: p7 }); await call("/api/views", "POST", { id: v.id, seconds: 12 }); await call("/api/views", "POST", { id: v.id, seconds: 5 });
     const studio = (await (await fetch(`${base}/studio/${p7}`)).text()).replace(/<!-- -->/g, ""); assert.match(studio, /Opened 1 time, reel watched 1 time/); assert.match(studio, /Watched 0:12/);
     assert.equal((await fetch(`${base}/player/nobody`)).status, 404);
@@ -184,6 +208,7 @@ try {
   await check("every main page loads", async () => {
     for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", `/teams/${team}`, `/games/${game}?player=${p7}`, `/studio/${p7}`, `/athlete/${p7}`, `/outreach/${p7}`]) {
       const r = await fetch(base + u), html = await r.text(); assert.equal(r.status, 200, u); assert.doesNotMatch(html, /buzzerclip/i, u);
+      assert.doesNotMatch(html, /API_KEY|yt-dlp|npm run|billed to your key|checkout isn/i, `${u} shows developer wording`);
     }
   });
   await check("promo code: price, one use per profile, bad codes refused", async () => {
@@ -207,6 +232,8 @@ try {
     const women = await page(ana), men = await page(p7);
     assert.match(women, /"id":"wellesley-women"/); assert.match(women, /"id":"vermont-women"/); assert.doesNotMatch(women, /"squad":"men","/); assert.doesNotMatch(women, /"id":"wabash"/);
     assert.match(men, /"id":"wabash"/); assert.doesNotMatch(men, /-women"/);
+    const top = [...men.matchAll(/"division":"(\w+)"/g)].slice(0, 10).map((m) => m[1]); assert.ok(new Set(top).size >= 4, `top matches should mix divisions: ${top}`);
+    assert.match(men, /Draft Email/); assert.doesNotMatch(men, /Viewed: open/);
     await call("/api/outreach", "POST", { player_id: ana, program_id: "vermont" }, 400);
     assert.equal((await call("/api/outreach", "POST", { player_id: ana, program_id: "vermont-women" })).outreach.program_id, "vermont-women");
   });
@@ -229,7 +256,9 @@ try {
       const before = read(), files = () => fs.readdirSync(dir, { recursive: true }).filter((f) => !/-(wal|shm)$/.test(f)).sort().join();
       const [, players, games, tags, reels, , outreach] = JSON.parse(before), had = files(), p = players.find((x) => x.jersey === "3");
       for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
-      assert.match(await (await fetch(`${at}/p/${p.slug}`)).text(), /View-only demo/);
+      assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
+      const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/);
+      assert.ok((await (await fetch(at + "/")).text()).includes(`/p/${p.slug}`), "the home page links to the sample page");
       assert.equal((await fetch(`${at}/media/reel/${reels[0].id}`, { headers: { Range: "bytes=0-99" } })).status, 206);
       // Finds every write route in the code, so one added later is covered too.
       const ids = { games: games[0].id, players: p.id, tags: tags[0].id, reels: reels[0].id, outreach: outreach[0].id, teams: "demo-team" };

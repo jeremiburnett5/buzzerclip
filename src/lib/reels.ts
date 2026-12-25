@@ -8,7 +8,7 @@ import { playType, type Player, type ReelKind, type Tag, type Team } from "./typ
 export type Clip = Tag & { file: string; has_audio: number; gw: number; gh: number; title: string };
 
 const LIMIT = { coach: 240, social: 60 };
-const INTRO = 3;
+export const INTRO = 3;
 
 export function playerClips(playerId: string) {
   return all<Clip>(`SELECT t.*, g.file, g.has_audio, g.width gw, g.height gh, g.title FROM tags t
@@ -95,10 +95,11 @@ async function render(id: string, playerId: string, kind: ReelKind, clips: Clip[
       const name = player.name.toUpperCase();
       const nameSize = fit(name, 170 * u, W * 0.84);
       const text = await new Card(dir, "intro").draw([
-        { text: `#${player.jersey}`, size: 250 * u, x: String(W * 0.08), y: H * 0.16, color: "0x7c3aed" },
-        { text: name, size: nameSize, x: String(W * 0.08), y: Math.round(H * 0.62 - nameSize) },
-        { text: facts, size: fit(facts, 60 * u, W * 0.9), x: String(W * 0.08), y: H * 0.68, color: "0xfafafa", bold: false },
-        { text: `${team.name}  ${team.season}`.toUpperCase(), size: 40 * u, x: String(W * 0.08), y: H * 0.8, color: "0xa1a1aa", bold: false },
+        { text: `#${player.jersey}`, size: 210 * u, x: String(W * 0.08), y: H * 0.06, color: "0x7c3aed" },
+        { text: name, size: nameSize, x: String(W * 0.08), y: Math.round(H * 0.44 - nameSize) },
+        { text: facts, size: fit(facts, 60 * u, W * 0.9), x: String(W * 0.08), y: H * 0.475, color: "0xfafafa", bold: false },
+        // Nothing sits lower than this: on a phone, the player's controls cover the bottom third.
+        { text: `${team.name}  ${team.season}`.toUpperCase(), size: 40 * u, x: String(W * 0.08), y: H * 0.56, color: "0xa1a1aa", bold: false },
         { text: "TAPD", size: 44 * u, x: `w-text_w-${Math.round(W * 0.05)}`, y: H * 0.08, color: "white@0.45" },
       ]);
       await ffmpeg(["-f", "lavfi", "-i", `color=c=0x09090b:s=${W}x${H}:r=30`, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
@@ -142,8 +143,13 @@ async function render(id: string, playerId: string, kind: ReelKind, clips: Clip[
       "-movflags", "+faststart", "out.mp4"], { cwd: dir });
     const p = await probe(path.join(dir, "out.mp4"));
     await fsp.rename(path.join(dir, "out.mp4"), path.join(dirs.reels, file));
-    await ffmpeg(["-ss", kind === "coach" ? "1" : String(p.duration / 3), "-i", path.join(dirs.reels, file), "-frames:v", "1", "-update", "1",
+    await ffmpeg(["-ss", kind === "coach" ? String(Math.min(p.duration - 0.2, INTRO + (clips[0].t - clips[0].start) * 0.8)) : String(p.duration / 3), "-i", path.join(dirs.reels, file), "-frames:v", "1", "-update", "1",
       "-vf", `scale=${kind === "coach" ? 1280 : 640}:-2`, path.join(dirs.reels, `${id}.jpg`)]);
+    let at = kind === "coach" ? INTRO : 0;
+    clips.forEach((c, i) => {
+      run("INSERT INTO reel_clips (reel_id,idx,type,title,t,at) VALUES (?,?,?,?,?,?)", id, i, c.type, c.title, c.t, at);
+      at += Math.max(0.5, c.end - c.start);
+    });
     run("UPDATE reels SET status='ready', progress=1, file=?, duration=? WHERE id=?", file, p.duration, id);
   } catch (e) {
     run("UPDATE reels SET status='failed', error=? WHERE id=?", (e as Error).message, id);

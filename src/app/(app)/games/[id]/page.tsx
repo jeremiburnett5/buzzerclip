@@ -18,10 +18,10 @@ export default async function GamePage({ params, searchParams }: PageProps<"/gam
   const { player } = await searchParams;
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-5 flex items-end justify-between gap-3">
         <div className="min-w-0"><Link href={`/teams/${team.id}`} className="text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
           <h1 className="h1 mt-1 break-words">{game.title}</h1></div>
-        <details className="relative"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
+        <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
           <div className="panel absolute right-0 z-10 mt-1 bg-raise p-2"><DeleteButton url={`/api/games/${id}`} what="game and plays" to={`/teams/${team.id}`} /></div></details>
       </div>
       <Workspace initial={game} initialTags={all<Tag>("SELECT * FROM tags WHERE game_id=? ORDER BY t", id)} players={players}

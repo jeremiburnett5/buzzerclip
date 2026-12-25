@@ -1,44 +1,60 @@
 import Link from "next/link";
-import { Arrow } from "@/components/icons";
+import { DemoNote } from "@/components/demo-note";
+import { HeroReel } from "@/components/hero-reel";
 import { Logo } from "@/components/logo";
 import { Pricing } from "@/components/pricing";
-import { Showcase } from "@/components/showcase";
+import { Pillars } from "@/components/showcase";
+import { Waitlist } from "@/components/waitlist";
+import { sample } from "@/lib/sample";
 
 export const dynamic = "force-dynamic";
 
-const DOORS = [
-  { href: "/athlete", title: "Athlete & Parent", text: "Upload one game, get reels to send and a list of colleges to send them to.", cta: "Build a profile" },
-  { href: "/dashboard", title: "Coach Film Room", text: "Run the whole roster. Record or upload, tag by jersey, break down every player.", cta: "Open the film room" },
-];
-
 export default function Landing() {
+  const s = sample(), page = s.player ? `/p/${s.player.slug}?preview=1` : "/athlete";
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6">
-      <header className="sticky top-0 z-10 -mx-4 border-b border-line bg-ink px-4 sm:-mx-6 sm:px-6">
-        <div className="flex h-14 items-center justify-between gap-4">
+    <>
+      <DemoNote />
+      <header className="sticky top-0 z-20 bg-ink/95">
+        <div className="wrap flex h-16 items-center justify-between gap-4">
           <Link href="/" aria-label="Tapd home"><Logo /></Link>
-          <nav className="flex items-center gap-3 text-sm font-semibold min-[420px]:gap-4 sm:gap-8 sm:text-base">
-            <a href="#film-room" className="hidden py-3 text-dim hover:text-chalk min-[360px]:block">Film Room</a>
-            <a href="#pricing" className="py-3 text-dim hover:text-chalk">Pricing</a>
-            <Link href="/dashboard" className="btn btn-go btn-sm">Open App</Link>
+          <nav className="flex items-center gap-4 text-sm font-semibold sm:gap-8 sm:text-base">
+            <a href="#how" className="hidden py-3 text-chalk/75 hover:text-chalk md:block">How It Works</a>
+            {s.player && <Link href={page} className="hidden py-3 text-chalk/75 hover:text-chalk min-[480px]:block">Sample Page</Link>}
+            <a href="#pricing" className="py-3 text-chalk/75 hover:text-chalk">Pricing</a>
+            <Link href="/dashboard" className="btn btn-go btn-sm sm:h-10">Open App</Link>
           </nav>
         </div>
       </header>
       <main>
-        <section className="py-16 sm:py-24">
-          <h1 className="font-display text-[clamp(3.75rem,13vw,10rem)] leading-[0.86] font-bold uppercase">Tap the play.<br />Send the reel.</h1>
-          <p className="mt-8 max-w-2xl text-xl text-dim">Tapd turns basketball game film into a coach reel, a social reel and a list of colleges that fit.</p>
-          <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2">
-            {DOORS.map((d, i) => <Link key={d.href} href={d.href} className={`group flex min-h-56 flex-col rounded-md border p-6 transition-colors sm:p-8 ${i ? "border-line bg-panel hover:border-dim" : "border-accent bg-accent hover:border-accent-hi"}`}>
-              <h2 className="font-display text-4xl leading-none font-bold">{d.title}</h2>
-              <p className={`mt-3 max-w-md text-lg ${i ? "text-dim" : "text-white"}`}>{d.text}</p>
-              <span className="mt-auto flex items-center gap-2 pt-8 font-semibold">{d.cta}<Arrow /></span></Link>)}
+        <section className="glow overflow-hidden">
+          <div className="wrap grid items-center gap-12 pt-14 pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
+            <div>
+              <h1 className="display text-[clamp(3.5rem,6.6vw,7.25rem)]">From game film to college offers in minutes.</h1>
+              <p className="mt-7 max-w-xl text-xl text-dim">Parents or coaches tap the plays. Tapd cuts the reels.</p>
+              <div className="mt-9 flex flex-wrap gap-3">
+                <Link href="/athlete?new" className="btn btn-go btn-lg">Start Free Preview</Link>
+                {s.player && <Link href={page} className="btn btn-lg">See Live Recruiting Page</Link>}
+              </div>
+            </div>
+            <div className="relative min-w-0">
+              {s.coach && s.player ? <HeroReel reelId={s.coach.id} clips={s.clips} player={s.player.name} />
+                : <div className="grid aspect-video place-items-center rounded-xl bg-panel"><span className="num text-[10rem] leading-none text-accent">3</span></div>}
+              <Link href={s.player ? `/outreach/${s.player.id}` : "/athlete"} className="mt-6 flex items-center gap-5 rounded-xl bg-raise p-5 transition-colors hover:bg-[#25252d] sm:ml-auto sm:max-w-sm">
+                <span className="num text-6xl leading-none text-accent-hi">{s.strong}</span>
+                <span><span className="block text-lg leading-tight font-semibold">College Matches Found</span><span className="mt-1 block text-dim">Scored 85 or higher for this 6&apos;2&quot; point guard</span></span></Link>
+            </div>
           </div>
         </section>
-        <Showcase />
+        <Pillars s={s} page={page} />
+        <section className="bg-accent" aria-labelledby="sports">
+          <div className="wrap flex flex-col justify-between gap-8 py-14 lg:flex-row lg:items-center">
+            <h2 id="sports" className="display text-4xl sm:text-5xl">Live for basketball.<br />Football, soccer &amp; volleyball next.</h2>
+            <Waitlist />
+          </div>
+        </section>
         <Pricing />
       </main>
-      <footer className="flex items-center justify-between gap-4 border-t border-line py-8 text-sm text-dim"><Logo /><span>Built for high school and AAU hoops.</span></footer>
-    </div>
+      <footer className="bg-band"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players and film shown are samples.</span></div></footer>
+    </>
   );
 }

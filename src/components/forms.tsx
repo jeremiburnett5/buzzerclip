@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { STATES } from "@/lib/programs";
+import { Avatar } from "./avatar";
 import { api } from "@/lib/client";
 import { POSITIONS, type Player } from "@/lib/types";
 
@@ -65,6 +66,44 @@ export function PlayerFields({ player, hoops = true, strict }: { player?: Player
   </>;
 }
 
+/** Optional. Everything here is shown to anyone with the recruiting page link. */
+export function ContactFields({ player, open }: { player?: Player; open?: boolean }) {
+  const f = (label: string, name: keyof Player, p: React.InputHTMLAttributes<HTMLInputElement> = {}) => <Field label={label} name={name} maxLength={120} defaultValue={player?.[name] ?? ""} {...p} />;
+  return (
+    <details open={open} className="col-span-full border-t border-line pt-4">
+      <summary className="cursor-pointer font-semibold hover:text-accent-hi">Contact and references for college coaches</summary>
+      <p className="mt-2 mb-4 max-w-prose text-sm text-dim">Shown to anyone with the recruiting page link. If the player is under 18, use a parent&apos;s email and phone. Ask each coach before you list them.</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {f("Email", "email", { type: "email" })}{f("Phone", "phone", { type: "tel", maxLength: 30 })}
+        {f("Instagram", "instagram", { placeholder: "@handle" })}{f("TikTok", "tiktok", { placeholder: "@handle" })}
+        {f("High school coach", "hs_coach", { maxLength: 60 })}{f("Their email or phone", "hs_coach_contact")}
+        {f("AAU coach", "aau_coach", { maxLength: 60 })}{f("Their email or phone", "aau_coach_contact")}
+      </div>
+    </details>
+  );
+}
+
+export function PhotoField({ player }: { player: Player }) {
+  const router = useRouter();
+  const { busy, error, go } = useSubmit();
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar player={player} className="size-20 rounded-lg text-4xl" />
+      <label className={`btn btn-sm focus-within:border-white/60 ${busy ? "opacity-60" : ""}`}>{busy ? "Saving" : player.photo ? "Change photo" : "Add a photo"}
+        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(e) => {
+          const file = e.target.files?.[0]; e.target.value = "";
+          if (file) go(async () => {
+            const r = await fetch(`/api/players/${player.id}/photo`, { method: "PUT", body: file });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "The photo didn't save. Try again.");
+            router.refresh();
+          });
+        }} /></label>
+      {!!player.photo && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => go(async () => { await api(`/api/players/${player.id}/photo`, "DELETE"); router.refresh(); })}>Remove</button>}
+      <Err>{error}</Err>
+    </div>
+  );
+}
+
 export function PlayerForm({ teamId, player, hoops, onDone }: { teamId?: string; player?: Player; hoops?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
@@ -79,6 +118,7 @@ export function PlayerForm({ teamId, player, hoops, onDone }: { teamId?: string;
       });
     }}>
       <PlayerFields player={player} hoops={hoops} />
+      {player && <ContactFields player={player} />}
       {player && <label className="col-span-full"><span className="label">Bio for the recruiting page</span>
         <textarea name="bio" maxLength={600} defaultValue={player.bio} className="field h-24 py-2" /></label>}
       <div className="col-span-full flex flex-wrap items-center gap-4">
@@ -125,8 +165,8 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
       <Field label="Date" name="game_date" type="date" />
       {mode === "upload" && <label><span className="label">Video file</span>
         <input type="file" name="file" accept="video/*,.mkv,.mts,.m2ts" className="field h-auto py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-raise file:px-3 file:py-1.5 file:font-semibold file:text-chalk" /></label>}
-      {mode === "url" && <div><Field label="Video link, YouTube link or file path" name="url" required placeholder="https://" />
-        {!ytdlp && <p className="mt-2 text-sm text-dim">YouTube links need yt-dlp, which isn&apos;t installed. Direct video links and file paths work now.</p>}</div>}
+      {mode === "url" && <div><Field label={ytdlp ? "Video or YouTube link" : "Video link"} name="url" required placeholder="https://" />
+        {!ytdlp && <p className="mt-2 text-sm text-dim">Use a direct link to a video file. YouTube links aren&apos;t available here yet.</p>}</div>}
       {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
       {busy && mode === "upload" && <div className="h-2 overflow-hidden rounded bg-ink" role="progressbar" aria-valuenow={Math.round(sent * 100)} aria-label="Upload">
         <div className="h-full bg-accent" style={{ width: `${sent * 100}%` }} /></div>}
