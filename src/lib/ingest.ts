@@ -1,0 +1,143 @@
+import "server-only";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { all, dirs, one, run } from "./db";
+import { enqueue, exec, ffmpeg, hasTool, probe, YTDLP } from "./ffmpeg";
+import { playType, type Game, type Tag } from "./types";
+
+const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|mts|m2ts|ts)$/i;
+const step = (id: string, s: string) => run("UPDATE games SET step=? WHERE id=?", s, id);
+const X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"];
+
+function job(gameId: string, work: () => Promise<void>) {
+  run("UPDATE games SET status='processing', step='Waiting to start', error=NULL WHERE id=?", gameId);
+  enqueue(async () => {
+    try {
+      await work();
+    } catch (e) {
+      run("UPDATE games SET status='failed', step='', error=? WHERE id=?", (e as Error).message, gameId);
+    }
+  });
+}
+
+/** Makes any input playable and seekable in a browser, then marks the game ready. */
+async function finalize(gameId: string, src: string) {
+  step(gameId, "Checking video");
+  const p = await probe(src);
+  const out = path.join(dirs.games, `${gameId}.mp4`);
+  const partial = path.join(dirs.games, `${gameId}.partial.mp4`);
+  const playable = p.vcodec === "h264" && p.pixFmt === "yuv420p" && (!p.hasAudio || p.acodec === "aac")
+    && /mp4|mov|matroska/.test(p.format);
+  const map = ["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"];
+  if (playable) {
+    step(gameId, "Preparing video");
+    await ffmpeg(["-i", src, ...map, "-c", "copy", "-movflags", "+faststart", partial]);
+  } else {
+    await ffmpeg(["-i", src, ...map, "-vf", "scale='min(1920,iw)':-2", ...X264, "-g", "60",
+      "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart", partial],
+      { duration: p.duration, onProgress: (f) => step(gameId, `Converting video ${Math.round(f * 100)}%`) });
+  }
+  await fsp.rename(partial, out);
+  const q = await probe(out);
+  await ffmpeg(["-ss", String(Math.min(q.duration / 2, 60)), "-i", out, "-frames:v", "1", "-update", "1",
+    "-vf", "scale=640:-2", path.join(dirs.games, `${gameId}.jpg`)]);
+  run(`UPDATE games SET status='ready', step='', error=NULL, file=?, duration=?, width=?, height=?, has_audio=? WHERE id=?`,
+    path.basename(out), q.duration, q.width, q.height, q.hasAudio ? 1 : 0, gameId);
+}
+
+const tmpFor = (id: string) => path.join(dirs.tmp, `game-${id}`);
+
+export async function saveUpload(gameId: string, body: ReadableStream<Uint8Array>) {
+  const tmp = tmpFor(gameId);
+  try {
+    await pipeline(Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(tmp));
+  } catch (e) {
+    await fsp.rm(tmp, { force: true });
+    throw e;
+  }
+  job(gameId, async () => {
+    try { await finalize(gameId, tmp); } finally { await fsp.rm(tmp, { force: true }); }
+  });
+}
+
+export function importFrom(gameId: string, input: string) {
+  job(gameId, async () => {
+    if (!/^https?:\/\//i.test(input)) {
+      const file = path.resolve(/* turbopackIgnore: true */ input.replace(/^file:\/\/\/?/i, "").replace(/^"|"$/g, ""));
+      if (!VIDEO_EXT.test(file)) throw new Error("Paste a web link or the full path to a video file.");
+      if (!fs.existsSync(file)) throw new Error(`No file found at ${file}`);
+      return finalize(gameId, file);
+    }
+    const url = new URL(input);
+    const tmp = tmpFor(gameId);
+    try {
+      if (VIDEO_EXT.test(url.pathname)) {
+        step(gameId, "Downloading");
+        const res = await fetch(url);
+        if (!res.ok || !res.body) throw new Error(`The link answered with ${res.status}.`);
+        await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(tmp));
+        return await finalize(gameId, tmp);
+      }
+      if (!(await hasTool(YTDLP, "--version")))
+        throw new Error("YouTube links need yt-dlp. Install it with: winget install yt-dlp.yt-dlp, then restart the app.");
+      step(gameId, "Downloading with yt-dlp");
+      await exec(YTDLP, ["--no-playlist", "--newline", "--force-overwrites",
+        "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/bv*[height<=1080]+ba/b",
+        "--merge-output-format", "mp4", "-o", `${tmp}.%(ext)s`, "--", url.href], {
+        onOut: (s) => { const m = s.match(/([\d.]+)%/); if (m) step(gameId, `Downloading ${Math.round(Number(m[1]))}%`); },
+      });
+      const got = (await fsp.readdir(dirs.tmp)).find((f) => f.startsWith(`game-${gameId}.`) && VIDEO_EXT.test(f));
+      if (!got) throw new Error("yt-dlp finished but left no video.");
+      await finalize(gameId, path.join(dirs.tmp, got));
+    } finally {
+      for (const f of await fsp.readdir(dirs.tmp))
+        if (f.startsWith(`game-${gameId}`)) await fsp.rm(path.join(dirs.tmp, f), { force: true });
+    }
+  });
+}
+
+/** Joins live chunks and moves each live tag from wall-clock time onto the joined video. */
+export function finishLive(gameId: string) {
+  const segs = all<{ idx: number; started: number; file: string }>(
+    "SELECT * FROM segments WHERE game_id=? ORDER BY started", gameId);
+  if (!segs.length) throw new Error("No video was recorded.");
+  job(gameId, async () => {
+    const dir = path.join(dirs.live, gameId);
+    const sizes = await Promise.all(segs.map((s) => probe(path.join(dir, s.file)).catch(() => null)));
+    const good = segs.map((s, i) => ({ ...s, p: sizes[i] })).filter((s) => s.p);
+    if (!good.length) throw new Error("None of the recorded chunks could be read.");
+    const { width, height } = good[0].p!;
+    const [W, H] = width >= height ? [1280, 720] : [720, 1280];
+    const map: { started: number; offset: number; dur: number }[] = [];
+    let offset = 0;
+    for (const [i, s] of good.entries()) {
+      step(gameId, `Joining chunk ${i + 1} of ${good.length}`);
+      const out = path.join(dir, `n${i}.mov`);
+      const pic = path.join(dir, `v${i}.mp4`);
+      await ffmpeg(["-i", path.join(dir, s.file), "-map", "0:v:0", "-an",
+        "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:-1:-1,setsar=1,fps=30:start_time=0`, ...X264, "-g", "60", pic]);
+      // Browser recordings carry no duration, so measure the converted picture and fit the sound to it.
+      const dur = (await probe(pic)).duration;
+      await ffmpeg(["-i", pic, ...(s.p!.hasAudio ? ["-i", path.join(dir, s.file)] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]),
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", "aresample=async=1:first_pts=0,apad", "-t", dur.toFixed(3),
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", out]);
+      map.push({ started: s.started, offset, dur });
+      offset += dur;
+    }
+    await fsp.writeFile(path.join(dir, "list.txt"), good.map((_, i) => `file 'n${i}.mov'`).join("\n"));
+    await ffmpeg(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "joined.mp4"], { cwd: dir });
+    await finalize(gameId, path.join(dir, "joined.mp4"));
+    const total = one<Game>("SELECT * FROM games WHERE id=?", gameId)!.duration;
+    for (const tag of all<Tag>("SELECT * FROM tags WHERE game_id=? AND source='live'", gameId)) {
+      const s = map.findLast((m) => m.started <= tag.t) ?? map[0];
+      const t = s.offset + Math.min(Math.max(0, tag.t - s.started), s.dur);
+      const k = playType(tag.type);
+      run("UPDATE tags SET t=?, start=?, end=? WHERE id=?", t, Math.max(0, t - k.pre), Math.min(total, t + k.post), tag.id);
+    }
+    run("DELETE FROM segments WHERE game_id=?", gameId);
+    await fsp.rm(dir, { recursive: true, force: true });
+  });
+}

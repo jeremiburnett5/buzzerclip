@@ -1,0 +1,136 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api } from "@/lib/client";
+import type { Player } from "@/lib/types";
+
+export function useSubmit() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const go = async (work: () => Promise<void>) => {
+    setBusy(true); setError("");
+    try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  return { busy, error, go, setError };
+}
+
+export const Err = ({ children }: { children: string }) =>
+  children ? <p role="alert" className="text-sm text-[#ff8fa6]">{children}</p> : null;
+
+export function Field({ label, className = "", ...p }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return <label className={className}><span className="label">{label}</span><input className="field" {...p} /></label>;
+}
+
+export function TeamForm() {
+  const router = useRouter();
+  const { busy, error, go } = useSubmit();
+  return (
+    <form className="panel grid gap-4 p-5" onSubmit={(e) => {
+      e.preventDefault();
+      const b = Object.fromEntries(new FormData(e.currentTarget));
+      go(async () => { const { id } = await api<{ id: string }>("/api/teams", "POST", b); router.push(`/teams/${id}`); });
+    }}>
+      <h2 className="h2">New team</h2>
+      <Field label="Team name" name="name" required maxLength={60} placeholder="Westside Wolves" />
+      <label><span className="label">Sport</span>
+        <select name="sport" className="field">
+          {["Basketball", "Football", "Soccer", "Volleyball", "Lacrosse", "Hockey", "Baseball", "Softball"].map((s) => <option key={s}>{s}</option>)}
+        </select>
+      </label>
+      <Field label="Season" name="season" maxLength={40} placeholder="2026-27 Varsity" />
+      <Err>{error}</Err>
+      <button className="btn btn-go" disabled={busy}>Create team</button>
+    </form>
+  );
+}
+
+export function PlayerForm({ teamId, player, onDone }: { teamId?: string; player?: Player; onDone?: () => void }) {
+  const router = useRouter();
+  const { busy, error, go } = useSubmit();
+  return (
+    <form className="grid grid-cols-2 gap-4 sm:grid-cols-6" onSubmit={(e) => {
+      e.preventDefault();
+      const f = e.currentTarget, b = Object.fromEntries(new FormData(f));
+      go(async () => {
+        if (player) await api(`/api/players/${player.id}`, "PATCH", b);
+        else { await api(`/api/teams/${teamId}/players`, "POST", b); f.reset(); (f.elements.namedItem("name") as HTMLInputElement).focus(); }
+        router.refresh(); onDone?.();
+      });
+    }}>
+      <Field label="Name" name="name" required maxLength={60} defaultValue={player?.name} className="col-span-2 sm:col-span-4" />
+      <Field label="Jersey #" name="jersey" required inputMode="numeric" maxLength={2} defaultValue={player?.jersey} />
+      <Field label="Position" name="position" maxLength={30} defaultValue={player?.position} />
+      <Field label="Grad year" name="grad_year" inputMode="numeric" maxLength={4} placeholder="2027" defaultValue={player?.grad_year ?? ""} className="sm:col-span-2" />
+      <Field label="Height" name="height" maxLength={12} placeholder={`6'2"`} defaultValue={player?.height} className="sm:col-span-2" />
+      <Field label="GPA" name="gpa" inputMode="decimal" maxLength={4} placeholder="3.80" defaultValue={player?.gpa ?? ""} className="sm:col-span-2" />
+      {player && <label className="col-span-full"><span className="label">Bio for the recruiting page</span>
+        <textarea name="bio" maxLength={600} defaultValue={player.bio} className="field h-24 py-2" /></label>}
+      <div className="col-span-full flex flex-wrap items-center gap-4">
+        <button className="btn btn-go" disabled={busy}>{player ? "Save player" : "Add player"}</button><Err>{error}</Err>
+      </div>
+    </form>
+  );
+}
+
+export function GameForm({ teamId, ytdlp }: { teamId: string; ytdlp: boolean }) {
+  const router = useRouter();
+  const { busy, error, go } = useSubmit();
+  const [mode, setMode] = useState<"upload" | "url" | "live">("upload");
+  const [sent, setSent] = useState(0);
+  const modes = { upload: "Upload video", url: "Paste a link", live: "Record live" };
+  return (
+    <form className="panel grid gap-4 p-5" onSubmit={(e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget), file = f.get("file") as File | null;
+      go(async () => {
+        if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
+        const { id } = await api<{ id: string }>("/api/games", "POST",
+          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url") });
+        if (mode === "upload") await new Promise<void>((ok, no) => {
+          const x = new XMLHttpRequest();
+          x.open("PUT", `/api/games/${id}/file`);
+          x.upload.onprogress = (p) => setSent(p.loaded / p.total);
+          x.onload = () => x.status < 300 ? ok() : no(new Error("The upload failed. Try again."));
+          x.onerror = () => no(new Error("The upload was interrupted."));
+          x.send(file);
+        });
+        router.push(mode === "live" ? `/live/${id}` : `/games/${id}`);
+      });
+    }}>
+      <h2 className="h2">Add a game</h2>
+      <div className="grid grid-cols-3 gap-1 rounded-md bg-ink p-1" role="radiogroup" aria-label="How to add the game">
+        {(Object.keys(modes) as (keyof typeof modes)[]).map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} disabled={busy} onClick={() => setMode(m)}
+            className={`min-h-11 cursor-pointer rounded px-2 text-sm font-semibold ${mode === m ? "bg-raise text-chalk" : "text-dim hover:text-chalk"}`}>{modes[m]}</button>
+        ))}
+      </div>
+      <Field label="Game" name="title" required maxLength={80} placeholder="vs. Central High" />
+      <Field label="Date" name="game_date" type="date" />
+      {mode === "upload" && <label><span className="label">Video file</span>
+        <input type="file" name="file" accept="video/*,.mkv,.mts,.m2ts" className="field h-auto py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-raise file:px-3 file:py-1.5 file:font-semibold file:text-chalk" /></label>}
+      {mode === "url" && <div><Field label="Video link, YouTube link or file path" name="url" required placeholder="https://" />
+        {!ytdlp && <p className="mt-2 text-sm text-dim">YouTube links need yt-dlp, which isn&apos;t installed. Direct video links and file paths work now.</p>}</div>}
+      {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
+      {busy && mode === "upload" && <div className="h-2 overflow-hidden rounded bg-ink" role="progressbar" aria-valuenow={Math.round(sent * 100)} aria-label="Upload">
+        <div className="h-full bg-buzz" style={{ width: `${sent * 100}%` }} /></div>}
+      <Err>{error}</Err>
+      <button className="btn btn-go" disabled={busy}>
+        {busy ? (mode === "upload" ? `Uploading ${Math.round(sent * 100)}%` : "Starting") : mode === "live" ? "Open camera" : "Add game"}</button>
+    </form>
+  );
+}
+
+/** Two clicks instead of a browser dialog. */
+export function DeleteButton({ url, what, to }: { url: string; what: string; to?: string }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const { busy, error, go } = useSubmit();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" disabled={busy} className={`btn btn-sm ${sure ? "border-[#ff6b8a] text-[#ff8fa6]" : ""}`} onBlur={() => setSure(false)}
+        onClick={() => sure ? go(async () => { await api(url, "DELETE"); if (to) router.push(to); router.refresh(); }) : setSure(true)}>
+        {sure ? `Delete ${what} for good` : "Delete"}</button>
+      <Err>{error}</Err>
+    </span>
+  );
+}

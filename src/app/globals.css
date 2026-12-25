@@ -1,26 +1,31 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: #0b0e13;
+  --color-panel: #141a22;
+  --color-raise: #1d2530;
+  --color-line: #2a3442;
+  --color-chalk: #eef2f6;
+  --color-dim: #9aa7b7;
+  --color-buzz: #ff5a1f;
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root { color-scheme: dark; }
+body { background: var(--color-ink); color: var(--color-chalk); font-family: var(--font-sans); }
+:focus-visible { outline: 2px solid var(--color-buzz); outline-offset: 2px; }
+
+@layer components {
+  .h1 { @apply font-display text-4xl leading-none font-bold sm:text-5xl; }
+  .h2 { @apply font-display text-2xl leading-none font-bold; }
+  .panel { @apply rounded-lg border border-line bg-panel; }
+  .field { @apply h-11 w-full rounded-md border border-line bg-ink px-3 text-base text-chalk placeholder:text-dim; }
+  .label { @apply mb-1.5 block text-sm font-medium text-dim; }
+  .btn { @apply inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-line bg-raise px-4 font-semibold whitespace-nowrap text-chalk transition-colors hover:border-dim disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-go { @apply border-buzz bg-buzz text-ink hover:border-white hover:bg-[#ff7440]; }
+  .btn-sm { @apply h-9 px-3 text-sm; }
+  .num { @apply font-display font-bold tabular-nums; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
