@@ -119,6 +119,8 @@ export function db() {
   d.prepare("UPDATE games SET status='failed', error=? WHERE status='processing'").run(msg);
   d.prepare("UPDATE games SET ai_status='failed', ai_message=? WHERE ai_status='running'").run(msg);
   d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
+  // The public demo (scripts/demo-server.mjs) must never change its data.
+  if (env("DEMO")) d.pragma("query_only = ON");
   return (g.__tapd = d);
 }
 

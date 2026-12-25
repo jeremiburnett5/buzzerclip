@@ -1,0 +1,8 @@
+# Render reads this to set up the free, view-only demo.
+services:
+  - type: web
+    name: tapd-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /athlete
+    autoDeployTrigger: commit

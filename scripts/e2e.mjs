@@ -61,6 +61,10 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
   env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
+// A folder with someone's own team in it, which the public demo must refuse.
+fs.mkdirSync(path.join(work, "real"));
+const real = new Database(path.join(work, "real/tapd.db")); real.exec("CREATE TABLE teams (id TEXT); INSERT INTO teams VALUES ('mine')"); real.close();
+
 // The seed uses its own folder and takes a while, so it runs alongside the other checks.
 const seed = async () => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo"), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
 const seeded = seed(); seeded.catch(() => {});
@@ -212,6 +216,37 @@ try {
     assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 60);
     assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
     assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
+  });
+  await check("public demo: pages and video open, every write is refused", async () => {
+    const dir = path.join(work, "demo"), at = "http://localhost:3197", own = { ...process.env, TAPD_DEMO: "1", PORT: "3197", RENDER_EXTERNAL_URL: "https://tapd-test.example.com" };
+    // It must not start on a folder holding real teams.
+    await assert.rejects(promisify(execFile)(process.execPath, ["scripts/demo-server.mjs"], { cwd: root, env: { ...own, TAPD_DATA_DIR: path.join(work, "real") } }), /aren't the demo/);
+    const demo = spawn(process.execPath, ["scripts/demo-server.mjs"], { cwd: root, env: { ...own, TAPD_DATA_DIR: dir } });
+    let out = ""; demo.stdout.on("data", (x) => (out += x)); demo.stderr.on("data", (x) => (out += x));
+    try {
+      await until(async () => out, (o) => o.includes("View-only demo on"), "demo server");
+      const read = () => { const d = new Database(path.join(dir, "tapd.db"), { readonly: true }); const r = JSON.stringify(["teams", "players", "games", "tags", "reels", "views", "outreach", "promo_codes", "referrals"].map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())); d.close(); return r; };
+      const before = read(), files = () => fs.readdirSync(dir, { recursive: true }).filter((f) => !/-(wal|shm)$/.test(f)).sort().join();
+      const [, players, games, tags, reels, , outreach] = JSON.parse(before), had = files(), p = players.find((x) => x.jersey === "3");
+      for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
+      assert.match(await (await fetch(`${at}/p/${p.slug}`)).text(), /View-only demo/);
+      assert.equal((await fetch(`${at}/media/reel/${reels[0].id}`, { headers: { Range: "bytes=0-99" } })).status, 206);
+      // Finds every write route in the code, so one added later is covered too.
+      const ids = { games: games[0].id, players: p.id, tags: tags[0].id, reels: reels[0].id, outreach: outreach[0].id, teams: "demo-team" };
+      let tried = 0;
+      for (const f of fs.readdirSync(path.join(root, "src/app"), { recursive: true }).map((x) => x.replaceAll("\\", "/")).filter((x) => x.endsWith("route.ts"))) {
+        const url = "/" + f.replace("/route.ts", "").replace(/(\w+)\/\[id\]/, (_, k) => `${k}/${ids[k]}`);
+        for (const [, method] of fs.readFileSync(path.join(root, "src/app", f), "utf8").matchAll(/export async function (POST|PUT|PATCH|DELETE)/g)) {
+          if (url === "/api/promo" || url === "/api/views") continue;
+          assert.equal((await fetch(at + url, { method, body: "{}" })).status, 403, `${method} ${url}`); tried++;
+        }
+      }
+      assert.ok(tried >= 15, `only ${tried} write routes found`);
+      assert.equal((await fetch(at + "/dashboard", { method: "POST", body: "x" })).status, 403);
+      assert.deepEqual(await (await fetch(at + "/api/views", { method: "POST", body: JSON.stringify({ player_id: p.id }) })).json(), { id: null });
+      assert.equal((await (await fetch(at + "/api/promo", { method: "POST", body: '{"code":"HILL3"}' })).json()).price, 7);
+      assert.equal(read(), before); assert.equal(files(), had);
+    } finally { demo.kill(); }
   });
   await check("deleting a game removes its files", async () => {
     await call(`/api/games/${game}`, "DELETE"); assert.ok(!fs.existsSync(path.join(work, "data/games", `${game}.mp4`)));

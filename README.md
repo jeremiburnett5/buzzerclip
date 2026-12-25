@@ -4,14 +4,14 @@ Turns basketball game film into a coach reel (16:9), a social reel (9:16) and a 
 
 ## Run it
 
-Needs Node 20.9 or newer and FFmpeg on your PATH.
+Needs Node 22.18 or newer and FFmpeg on your PATH.
 
-    npm install
+    npm install --ignore-scripts
     npm run dev
 
 Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at `/dashboard`.
 
-**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute and needs Node 22.18 or newer. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
+**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
 
 
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.
@@ -28,6 +28,10 @@ Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at
 ## Before you put this online
 
 There is no login yet. Anyone who can reach the app can see and change everything, and import by file path or link. Keep it on your own computer or trusted wifi until accounts exist. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
+
+### The view-only demo
+
+This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. `Dockerfile` builds it with fresh demo data and `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
 
 ## Where things are
 

@@ -1,0 +1,10 @@
+# Your own video, database and keys must never reach the public demo.
+data
+.testdata
+.env*
+.git
+.next
+.claude
+node_modules
+*.pem
+certificates
