@@ -9,6 +9,8 @@ export function PublicReel({ playerId, reelId, clips, preview, campaign }: { cli
   const video = useRef<HTMLVideoElement>(null);
   const [now, setNow] = useState(0);
   const groups = useMemo(() => PLAY_TYPES.map((t) => ({ ...t, clips: clips.filter((c) => c.type === t.id) })).filter((g) => g.clips.length), [clips]);
+  // The opponent only helps once there is more than one game.
+  const games = new Set(clips.map((c) => c.title)).size > 1;
   const view = useRef<Promise<string | null> | null>(null);
   const seen = useRef({ total: 0, last: 0, sent: 0 });
 
@@ -50,7 +52,7 @@ export function PublicReel({ playerId, reelId, clips, preview, campaign }: { cli
           <h3 className="flex items-center gap-3 pb-3"><span className="h-6 w-1.5 rounded-sm" style={{ background: g.color }} /><span className="h2">{g.label}</span><span className="num text-2xl leading-none text-dim">{g.clips.length}</span></h3>
           <ul className="grid gap-1.5">{g.clips.map((c) => <li key={c.idx}><button onClick={() => jump(c)} aria-current={cur?.idx === c.idx || undefined}
             className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-4 text-left transition-colors hover:bg-white/10 aria-[current]:bg-accent">
-            <Play /><span className="min-w-0 flex-1 truncate font-semibold">{c.title}</span><span className="stat text-white/75">{clock(c.at)}</span></button></li>)}</ul>
+            <Play /><span className="shrink-0 font-semibold">{g.label} <span aria-hidden className="mx-1 text-white/50">·</span> <span className="stat">{clock(c.at)}</span></span>{games && <span className="min-w-0 flex-1 truncate text-right text-sm text-white/75">{c.title}</span>}</button></li>)}</ul>
         </section>)}</div>
       </div>}
     </>

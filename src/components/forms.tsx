@@ -83,21 +83,36 @@ export function ContactFields({ player, open }: { player?: Player; open?: boolea
   );
 }
 
+/** A label that opens the photo picker and saves the choice. */
+function PhotoPicker({ id, className, busy, go, children }: { id: string; className: string; children: React.ReactNode } & Pick<ReturnType<typeof useSubmit>, "busy" | "go">) {
+  const router = useRouter();
+  return (
+      <label className={`${className} ${busy ? "opacity-60" : ""}`}>{busy ? "Saving" : children}
+        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(e) => {
+          const file = e.target.files?.[0]; e.target.value = "";
+          if (file) go(async () => {
+            const r = await fetch(`/api/players/${id}/photo`, { method: "PUT", body: file });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "The photo didn't save. Try again.");
+            router.refresh();
+          });
+        }} /></label>
+  );
+}
+
+/** The empty headshot spot on the preview of a recruiting page. The link sent to coaches leaves it out. */
+export function PhotoSlot({ id, className }: { id: string; className: string }) {
+  const { busy, error, go } = useSubmit();
+  return <div className="grid max-w-60 gap-2"><PhotoPicker id={id} busy={busy} go={go} className={`relative grid cursor-pointer place-content-center border-2 border-dashed border-white/25 p-3 text-center font-semibold transition-colors focus-within:border-white/60 hover:border-white/50 hover:bg-white/5 ${className}`}>
+    <span>Add a photo<span className="mt-1 block text-sm font-normal text-dim">Only shows in preview</span></span></PhotoPicker><Err>{error}</Err></div>;
+}
+
 export function PhotoField({ player }: { player: Player }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
   return (
     <div className="flex flex-wrap items-center gap-4">
       <Avatar player={player} className="size-20 rounded-lg text-4xl" />
-      <label className={`btn btn-sm focus-within:border-white/60 ${busy ? "opacity-60" : ""}`}>{busy ? "Saving" : player.photo ? "Change photo" : "Add a photo"}
-        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(e) => {
-          const file = e.target.files?.[0]; e.target.value = "";
-          if (file) go(async () => {
-            const r = await fetch(`/api/players/${player.id}/photo`, { method: "PUT", body: file });
-            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "The photo didn't save. Try again.");
-            router.refresh();
-          });
-        }} /></label>
+      <PhotoPicker id={player.id} busy={busy} go={go} className="btn btn-sm focus-within:border-white/60">{player.photo ? "Change photo" : "Add a photo"}</PhotoPicker>
       {!!player.photo && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => go(async () => { await api(`/api/players/${player.id}/photo`, "DELETE"); router.refresh(); })}>Remove</button>}
       <Err>{error}</Err>
     </div>

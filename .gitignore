@@ -41,6 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Real footage for the demo. Kept off GitHub, since it can show real players.
+/public/demo/
+
 # Tapd local data (video, database)
 /data/
 /.testdata/

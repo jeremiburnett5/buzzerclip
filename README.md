@@ -11,7 +11,7 @@ Needs Node 22.18 or newer and FFmpeg on your PATH.
 
 Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at `/dashboard`.
 
-**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
+**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. To use real footage instead of the drawn game, put a wide clip at `public/demo/game.mp4` and, if you like, a tall one at `public/demo/social.mp4`, then rebuild the demo. That folder stays off GitHub. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
 
 
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.

@@ -38,9 +38,14 @@ export function createReel(playerId: string, kind: ReelKind, tagIds?: string[]) 
     ? tagIds.map((id) => clips.find((c) => c.id === id)).filter((c): c is Clip => !!c)
     : pickTop(clips, kind);
   if (!chosen.length) throw new Error("Tag at least one play for this player first. Turnovers are left out unless starred.");
+  return queueReel(playerId, kind, chosen);
+}
+
+/** Queues a reel from an exact list of clips. */
+export function queueReel(playerId: string, kind: ReelKind, clips: Clip[]) {
   const id = newId();
-  run("INSERT INTO reels (id, player_id, kind, clip_count) VALUES (?,?,?,?)", id, playerId, kind, chosen.length);
-  enqueue(() => render(id, playerId, kind, chosen));
+  run("INSERT INTO reels (id, player_id, kind, clip_count) VALUES (?,?,?,?)", id, playerId, kind, clips.length);
+  enqueue(() => render(id, playerId, kind, clips));
   return id;
 }
 

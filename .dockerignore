@@ -1,5 +1,6 @@
 # Your own video, database and keys must never reach the public demo.
 data
+public/demo
 .testdata
 .env*
 .git

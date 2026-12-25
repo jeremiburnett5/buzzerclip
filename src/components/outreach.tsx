@@ -76,13 +76,13 @@ function Editor({ o, email, sample, onSaved }: { o: Outreach; email: string; sam
   return (
     <div className="grid gap-4 border-t border-line p-4 lg:grid-cols-[minmax(0,1fr)_260px]">
       <div className="grid gap-3">
-        {sample && <p className="text-sm"><span className="mr-2 font-semibold">Sample contact.</span><span className="text-dim">The coach name and {email} are made up. Put in the real coach from the school&apos;s staff page.</span></p>}
+        {sample && <p className="text-sm"><span className="mr-2 font-semibold">Sample contact.</span><span className="text-dim">The coach name and {email} are made up. Swap in the real coach from the school&apos;s staff page before you send.</span></p>}
         <label><span className="label">Subject</span><input className="field" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
         <label><span className="label flex justify-between"><span>Email</span><span className={`tabular-nums ${long ? "text-bad" : ""}`}>{n} of {MAX_WORDS} words</span></span>
           <textarea className="field h-64 py-2.5 leading-relaxed" value={body} onChange={(e) => setBody(e.target.value)} /></label>
         {local && <p className="text-sm text-dim">The film link only opens on this computer or wifi until Tapd is online.</p>}
         <div className="flex flex-wrap items-center gap-2">
-          <a className="btn btn-go" href={`mailto:${sample ? "" : email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`} onClick={() => setOpened(true)}>Open in Gmail / Mail</a>
+          <a className="btn btn-go" href={`mailto:${encodeURIComponent(email).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`} onClick={() => setOpened(true)}>Open in Gmail / Mail</a>
           <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(`${subject}\n\n${body}`); setSaid("Email copied."); setOpened(true); } catch { setSaid("Copying is blocked here. Select the text instead."); } }}>Copy Email</button>
           {dirty && <button className="btn" disabled={busy || long} onClick={() => go(async () => { await save({ subject, body }); setSaid("Changes saved."); })}>Save changes</button>}
           {opened && o.status === "Matched" && <button className="btn" disabled={busy} onClick={() => go(async () => { await save({ status: "Sent" }); setSaid("Marked as sent."); })}>I sent it</button>}

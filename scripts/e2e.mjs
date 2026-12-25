@@ -66,8 +66,12 @@ fs.mkdirSync(path.join(work, "real"));
 const real = new Database(path.join(work, "real/tapd.db")); real.exec("CREATE TABLE teams (id TEXT); INSERT INTO teams VALUES ('mine')"); real.close();
 
 // The seed uses its own folder and takes a while, so it runs alongside the other checks.
-const seed = async () => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo"), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
+const seed = async (to = "demo", clips = "none") => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, to), TAPD_DEMO_FILM: path.join(work, clips), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
 const seeded = seed(); seeded.catch(() => {});
+// Stand-ins for real footage: a plain red wide clip, silent and shorter than some plays, and a plain blue tall one.
+fs.mkdirSync(path.join(work, "clips"));
+ff("-f", "lavfi", "-i", "color=red:s=1920x1080:r=25:d=7.8", "-pix_fmt", "yuv420p", "clips/game.mp4"); ff("-f", "lavfi", "-i", "color=blue:s=720x1280:r=30:d=12", "-pix_fmt", "yuv420p", "clips/social.mp4");
+const filmed = seed("filmed", "clips"); filmed.catch(() => {});
 
 try {
   film("game.mp4", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac");
@@ -243,6 +247,18 @@ try {
     assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 60);
     assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
     assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
+  });
+  await check("demo seed uses real footage when it is there", async () => {
+    assert.match(await filmed, /Using the real footage/);
+    const at = path.join(work, "filmed"), d = new Database(path.join(at, "tapd.db"), { readonly: true }), g = d.prepare("SELECT * FROM games").get();
+    assert.ok(Math.abs(g.duration - 240) < 0.2, `${g.duration}s`);
+    // Average color of a patch: where the drawn game has its score and stamp, and mid-frame.
+    const color = (f, t, crop) => [...ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=rgb24`, "-f", "rawvideo", "-")];
+    for (const crop of ["400:60:40:30", "200:40:1060:40", "600:300:300:200"]) for (const t of [1, 100, 230]) { const [r, , b] = color(path.join(at, "games", g.file), t, crop); assert.ok(r > 230 && b < 25, `stamp at ${crop}, ${t}s`); }
+    const reel = (k) => path.join(at, "reels", d.prepare("SELECT r.file FROM reels r JOIN players p ON p.id=r.player_id WHERE p.jersey='3' AND kind=?").get(k).file);
+    assert.ok(color(reel("coach"), 5, "300:300:400:200")[0] > 230); const [r, , b] = color(reel("social"), 5, "200:200:100:900"); assert.ok(b > 230 && r < 25);
+    const pass = Math.floor(7.8 * 30 - 1) / 30; for (const t of d.prepare("SELECT * FROM tags").all()) assert.equal(Math.floor(t.start / pass), Math.floor(t.end / pass), `${t.type} at ${t.t} crosses a repeat`);
+    d.close();
   });
   await check("public demo: pages and video open, every write is refused", async () => {
     const dir = path.join(work, "demo"), at = "http://localhost:3197", own = { ...process.env, TAPD_DEMO: "1", PORT: "3197", RENDER_EXTERNAL_URL: "https://tapd-test.example.com" };

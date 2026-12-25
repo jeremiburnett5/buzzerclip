@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CopyLink } from "@/components/copy-link";
+import { PhotoSlot } from "@/components/forms";
 import { Logo, Mark } from "@/components/logo";
 import { PublicReel } from "@/components/public-reel";
 import { all, one } from "@/lib/db";
@@ -36,14 +37,18 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const coaches = [["High school coach", p.hs_coach, p.hs_coach_contact], ["AAU coach", p.aau_coach, p.aau_coach_contact]].filter(([, name, how]) => name || how);
   // The demo's players are made up, and their social handles belong to nobody.
   const fake = p.team_id === "demo-team";
+  const two = !!p.photo || "preview" in q;
   return (
     <>
       <div className="glow" style={{ "--gx": "20%", "--gy": "30%" } as React.CSSProperties}>
         <header className="wrap flex h-16 items-center justify-between gap-4"><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</header>
         <div className="wrap flex flex-col gap-8 pt-8 pb-12 sm:flex-row sm:items-center sm:gap-12 lg:pt-12 lg:pb-16">
-          <Avatar player={p} className="size-40 rounded-2xl text-[8.5rem] sm:size-56 sm:text-[12rem] lg:size-72 lg:text-[15.5rem]" />
+          <div className="flex shrink-0 gap-3 sm:gap-4">
+            <Avatar player={{ ...p, photo: 0 }} className={two ? "size-36 rounded-2xl text-[7.5rem] sm:size-44 sm:text-[9.5rem] xl:size-60 xl:text-[13rem]" : "size-40 rounded-2xl text-[8.5rem] sm:size-56 sm:text-[12rem] lg:size-72 lg:text-[15.5rem]"} />
+            {p.photo ? <Avatar player={p} className="size-36 rounded-2xl sm:size-44 xl:size-60" /> : two && <PhotoSlot id={p.id} className="size-36 rounded-2xl sm:size-44 xl:size-60" />}
+          </div>
           <div className="min-w-0">
-            <p className="text-lg text-dim">{[p.photo ? `#${p.jersey}` : "", team.name, team.season].filter(Boolean).join(", ")}</p>
+            <p className="text-lg text-dim">{[team.name, team.season].filter(Boolean).join(", ")}</p>
             <h1 className="display mt-3 text-[clamp(3.75rem,9.5vw,8.5rem)] break-words">{p.name}</h1>
             <div className="mt-7 flex flex-wrap gap-3">
               {reel && <a className="btn btn-go btn-lg max-sm:grow max-sm:px-4 max-sm:text-base" href={`/media/reel/${reel.id}?download`}>Download Reel</a>}

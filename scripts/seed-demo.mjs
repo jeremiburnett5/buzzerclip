@@ -1,6 +1,8 @@
 // Fills the app with a sample team, game, reels, college outreach and promo codes.
 // Run: npm run seed            (does nothing if the demo is already there)
 //      npm run seed -- --reset (rebuilds the demo team only; your own teams are untouched)
+// Real footage: put public/demo/game.mp4 (wide) and, if you like, public/demo/social.mp4 (tall) in place first.
+// Without them, a sample game is drawn.
 // Needs Node 22.18 or newer, which can load the app's TypeScript directly.
 import { registerHooks } from "node:module";
 import fs from "node:fs";
@@ -20,7 +22,7 @@ const { all, dirs, newId, one, removeMedia, run } = await import("../src/lib/db.
 const { env } = await import("../src/lib/env.ts");
 const { ffmpeg, probe } = await import("../src/lib/ffmpeg.ts");
 const { addPlayer, readPlayer } = await import("../src/lib/player-input.ts");
-const { createReel } = await import("../src/lib/reels.ts");
+const { createReel, pickTop, playerClips, queueReel } = await import("../src/lib/reels.ts");
 const { draftEmail } = await import("../src/lib/email.ts");
 const { matchPrograms, mixDivisions } = await import("../src/lib/match.ts");
 const { playType } = await import("../src/lib/types.ts");
@@ -53,11 +55,51 @@ const PLAYS = [
   [192, 5, "three", 1], [201, 32, "rebound"], [209, 11, "three", 1], [218, 44, "block"], [226, 3, "big", 1], [233, 21, "defense"],
 ];
 
+// Real footage to use in place of the drawn game. The tests point this at their own folder.
+const FILM = path.resolve(env("DEMO_FILM") || "public/demo");
+const film = (name) => { const f = path.join(FILM, name); return fs.existsSync(f) ? f : null; };
+const realGame = film("game.mp4"), realSocial = film("social.mp4");
+
 const player = new Map();
 const game = newId(), LENGTH = 240, src = path.join(dirs.tmp, `seed-${game}`);
 
+/** Fits real footage to the sample game: 720p, no stamps, repeated until it is long enough. Returns one pass's length. */
+async function loadFootage(file) {
+  const p = await probe(file), out = path.join(dirs.games, `${game}.mp4`);
+  // Trimmed to whole frames, so every pass starts exactly where the tags expect.
+  const pass = Math.min(LENGTH, Math.floor(p.duration * 30 - 1) / 30), once = path.join(src, "once.mp4");
+  const enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-g", "60"];
+  await ffmpeg(["-i", file, ...(p.hasAudio ? [] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]), "-map", "0:v:0", "-map", p.hasAudio ? "0:a:0" : "1:a:0", "-t", String(pass),
+    "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1,fps=30", "-af", "aresample=48000,apad", "-map_metadata", "-1", ...enc, "-c:a", "aac", "-ac", "2", "-movflags", "+faststart", once]);
+  if (pass >= LENGTH) fs.renameSync(once, out);
+  else await ffmpeg(["-stream_loop", "-1", "-i", once, "-t", String(LENGTH), "-vf", "fps=30", ...enc, "-c:a", "aac", "-movflags", "+faststart", out]);
+  return pass;
+}
+
+/** When a play happens and what its clip covers. With repeated footage, a clip stays inside one pass so it never jumps mid-play. */
+function place(t, { pre, post }, pass) {
+  const whole = (at) => ({ t: at, start: Math.max(0, at - pre), end: Math.min(LENGTH, at + post) }), clip = whole(t);
+  if (pass >= LENGTH) return clip;
+  // A clip longer than the footage gets one full pass.
+  if (pre + post + 0.2 > pass) { const n = Math.floor(t / pass); return { t, start: n * pass + 0.05, end: Math.min(LENGTH, (n + 1) * pass - 0.05) }; }
+  const seam = Math.ceil(clip.start / pass + 1e-6) * pass;
+  if (clip.end <= seam) return clip;
+  const later = seam + pre + 0.1, sooner = seam - post - 0.1;
+  return whole(later + post > LENGTH || t - sooner <= later - t ? sooner : later);
+}
+
+/** The social reel's clips, taken from the tall footage one after another. */
+function tallClips(id, file, { duration, hasAudio }) {
+  let at = 0;
+  return pickTop(playerClips(id), "social").map((c) => {
+    const len = Math.min(c.end - c.start, duration);
+    if (at + len > duration) at = 0;
+    const start = at; at += len;
+    return { ...c, file: path.relative(dirs.games, file), has_audio: hasAudio ? 1 : 0, start, end: start + len };
+  });
+}
+
 async function drawGame() {
-  fs.mkdirSync(src, { recursive: true });
   fs.copyFileSync("assets/fonts/barlow-condensed-700.ttf", path.join(src, "f.ttf"));
   const text = (t, size, x, y, extra = "") => `drawtext=fontfile=f.ttf:text='${t}':fontsize=${size}:fontcolor=white:x=${x}:y=${y}${extra}`;
   const box = (x, w, color) => `drawbox=x=${x}:y=36:w=${w}:h=46:color=${color}:t=fill`;
@@ -65,12 +107,14 @@ async function drawGame() {
   await courtFilm({ out: "out.mp4", seconds: LENGTH, plays: PLAYS, us: [3, 24, 11, 32, 21], them: [1, 4, 12, 15, 33], font: { name: "f.ttf", dir: src },
     overlay: ["-f", "lavfi", "-i", `anoisesrc=color=brown:amplitude=0.05:d=${LENGTH}`, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-g", "60", "-c:a", "aac", "-ac", "2", "-shortest", "-movflags", "+faststart"] });
   fs.renameSync(path.join(src, "out.mp4"), path.join(dirs.games, `${game}.mp4`));
-  await ffmpeg(["-ss", "29.6", "-i", path.join(dirs.games, `${game}.mp4`), "-frames:v", "1", "-update", "1", "-vf", "scale=1280:-2", path.join(dirs.games, `${game}.jpg`)]);
 }
 
 try {
-  console.log("Drawing a sample game");
-  await drawGame();
+  fs.mkdirSync(src, { recursive: true });
+  console.log(realGame ? "Using the real footage in game.mp4" : "Drawing a sample game");
+  const pass = realGame ? await loadFootage(realGame) : LENGTH;
+  if (!realGame) await drawGame();
+  await ffmpeg(["-ss", "29.6", "-i", path.join(dirs.games, `${game}.mp4`), "-frames:v", "1", "-update", "1", "-vf", "scale=1280:-2", path.join(dirs.games, `${game}.jpg`)]);
   const { duration } = await probe(path.join(dirs.games, `${game}.mp4`));
 
   run("INSERT INTO teams (id,name,sport,season) VALUES (?,?,?,?)", TEAM, "Westside Wolves (Demo)", "Basketball", "2026-27 Varsity");
@@ -83,15 +127,15 @@ try {
       bio: name === "Marcus Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.6 in honors classes. (Sample player.)" : "" })));
   run(`INSERT INTO games (id,team_id,title,game_date,source,status,file,duration,width,height,has_audio) VALUES (?,?,?,?,'upload','ready',?,?,1280,720,1)`,
     game, TEAM, "vs. Central High", "2026-12-12", `${game}.mp4`, duration);
-  for (const [t, jersey, type, star] of PLAYS) {
-    const k = playType(type);
-    run("INSERT INTO tags (id,game_id,player_id,type,t,start,end,starred) VALUES (?,?,?,?,?,?,?,?)", newId(), game, player.get(jersey), type, t, Math.max(0, t - k.pre), Math.min(duration, t + k.post), star ? 1 : 0);
+  for (const [when, jersey, type, star] of PLAYS) {
+    const { t, start, end } = place(when, playType(type), pass);
+    run("INSERT INTO tags (id,game_id,player_id,type,t,start,end,starred) VALUES (?,?,?,?,?,?,?,?)", newId(), game, player.get(jersey), type, t, start, Math.min(duration, end), star ? 1 : 0);
   }
 
   console.log("Cutting reels");
   const marcus = player.get(3), jalen = player.get(24);
   const reels = [...player.values()].filter((id) => one("SELECT id FROM tags WHERE player_id=? AND type<>'turnover'", id)).map((id) => createReel(id, "coach"));
-  reels.push(createReel(marcus, "social"));
+  reels.push(realSocial ? queueReel(marcus, "social", tallClips(marcus, realSocial, await probe(realSocial))) : createReel(marcus, "social"));
   for (;;) {
     const rows = reels.map((id) => one("SELECT status, error FROM reels WHERE id=?", id));
     const bad = rows.find((r) => r.status === "failed");

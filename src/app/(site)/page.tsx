@@ -29,7 +29,7 @@ export default function Landing() {
         <section className="glow overflow-hidden">
           <div className="wrap grid items-center gap-12 pt-14 pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
             <div>
-              <h1 className="display text-[clamp(3.5rem,6.6vw,7.25rem)]">From game film to college offers in minutes.</h1>
+              <h1 className="display text-[clamp(3.5rem,6.6vw,7.25rem)]">From game film to college coaches in minutes.</h1>
               <p className="mt-7 max-w-xl text-xl text-dim">Parents or coaches tap the plays. Tapd cuts the reels.</p>
               <div className="mt-9 flex flex-wrap gap-3">
                 <Link href="/athlete?new" className="btn btn-go btn-lg">Start Free Preview</Link>

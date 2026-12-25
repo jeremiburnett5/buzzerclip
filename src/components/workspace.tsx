@@ -181,12 +181,12 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
 
       <aside className="panel min-w-0 lg:sticky lg:top-4 lg:flex lg:max-h-[calc(100dvh-2rem)] lg:flex-col">
         <div className="grid grid-cols-1 gap-2.5 border-b border-line p-3">
-          <div className="strip" role="group" aria-label="Filter by player">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by player">
             <button className="chip" aria-pressed={!fPlayer} onClick={() => setFPlayer("")}>All</button>
             {players.filter((p) => p.id === fPlayer || tags.some((t) => t.player_id === p.id)).map((p) => <button key={p.id} className="chip num text-base" title={p.name} aria-label={`#${p.jersey} ${p.name}`} aria-pressed={fPlayer === p.id} onClick={() => setFPlayer(fPlayer === p.id ? "" : p.id)}>{p.jersey}</button>)}
             {tags.some((t) => !t.player_id) && <button className="chip" aria-pressed={fPlayer === "none"} onClick={() => setFPlayer(fPlayer === "none" ? "" : "none")}>No player</button>}
           </div>
-          <div className="strip" role="group" aria-label="Filter by play">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by play">
             <button className="chip" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} />Starred</button>
             {PLAY_TYPES.filter((p) => p.id === fType || tags.some((t) => t.type === p.id)).map((p) => <button key={p.id} className="chip" aria-pressed={fType === p.id} onClick={() => setFType(fType === p.id ? "" : p.id)}>{p.label}</button>)}
           </div>
