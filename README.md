@@ -11,7 +11,7 @@ Needs Node 20.9 or newer and FFmpeg on your PATH.
 
 Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at `/dashboard`.
 
-**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute and needs Node 22.18 or newer. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only.
+**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute and needs Node 22.18 or newer. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
 
 
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.
@@ -21,7 +21,7 @@ Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at
 ## What is not real yet
 
 - **Payments.** The prices and refund guarantee are text. Promo codes are counted when a profile is created, not when someone pays.
-- **College contacts.** Schools are real; coach names and emails are made up and marked as samples. Conferences, divisions and academic tiers are a starter list to check.
+- **College contacts.** Schools are real, with separate men's and women's programs; coach names and emails are made up and marked as samples. Conferences, divisions and academic tiers are a starter list to check.
 - **Match scores** use height for position, region and GPA. They say nothing about skill.
 - **Email.** Tapd writes it; you send it. "Viewed" means someone opened that email's film link, which could be anyone with the link.
 

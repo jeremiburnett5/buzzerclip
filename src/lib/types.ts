@@ -45,7 +45,7 @@ export type Reel = {
 
 export type Program = {
   id: string; name: string; division: string; conference: string; state: string; region: string;
-  tier: string; coach_name: string; coach_email: string; is_sample: number;
+  squad: "men" | "women"; tier: string; coach_name: string; coach_email: string; is_sample: number;
 };
 export const OUTREACH = ["Matched", "Sent", "Viewed", "Replied"] as const;
 export type OutreachStatus = (typeof OUTREACH)[number];

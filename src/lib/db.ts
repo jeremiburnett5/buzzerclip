@@ -92,9 +92,14 @@ function migrate(d: Database.Database) {
   d.exec("CREATE UNIQUE INDEX IF NOT EXISTS players_slug ON players(slug)");
   // "Score" was split into 3PT and Finish.
   d.exec("UPDATE tags SET type='finish' WHERE type='score'");
-  const add = d.prepare(`INSERT OR IGNORE INTO programs (id,name,division,conference,state,region,tier,coach_name,coach_email)
-    VALUES (@id,@name,@division,@conference,@state,@region,@tier,@coach_name,@coach_email)`);
+  const split = (d.pragma("table_info(programs)") as { name: string }[]).every((c) => c.name !== "squad");
+  if (split) d.exec("ALTER TABLE programs ADD COLUMN squad TEXT NOT NULL DEFAULT 'men'");
+  const add = d.prepare(`INSERT OR IGNORE INTO programs (id,name,squad,division,conference,state,region,tier,coach_name,coach_email)
+    VALUES (@id,@name,@squad,@division,@conference,@state,@region,@tier,@coach_name,@coach_email)`);
   PROGRAMS.forEach((p) => add.run(p));
+  // Emails started before the split move to the same school's women's team.
+  if (split) d.exec(`UPDATE outreach SET program_id=program_id||'-women' WHERE player_id IN (SELECT id FROM players WHERE squad='women')
+    AND program_id||'-women' IN (SELECT id FROM programs)`);
 }
 
 const g = globalThis as unknown as { __tapd?: Database.Database };

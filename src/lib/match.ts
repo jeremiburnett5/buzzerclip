@@ -1,8 +1,10 @@
 import { regionOf, TIERS, type Division, type Region, type Tier } from "./programs";
 import type { Player, Program } from "./types";
 
-/** Typical men's height in inches by position at D1. Women's is set 6 inches lower. */
-const TYPICAL: Record<string, number> = { PG: 74, SG: 77, SF: 79, PF: 80, C: 82 };
+/** Typical D1 height in inches by position. Rough estimates for ranking. */
+const TYPICAL: Record<Player["squad"], Record<string, number>> = {
+  men: { PG: 74, SG: 77, SF: 79, PF: 80, C: 82 }, women: { PG: 67, SG: 70, SF: 72, PF: 74, C: 76 },
+};
 const ALIAS: Record<string, string> = { guard: "SG", "point guard": "PG", "shooting guard": "SG", forward: "SF", "small forward": "SF", "power forward": "PF", center: "C", centre: "C" };
 /** How far below the D1 height each level usually recruits, and the most points level can earn. D1 is capped because spots are scarce. */
 const LEVEL: Record<Division, { drop: number; max: number }> = {
@@ -18,20 +20,20 @@ export function inches(height: string) {
   const m = height.match(/^\s*(\d)\s*(?:'|’|ft|-|\s)\s*(\d{1,2})?/);
   return m ? Number(m[1]) * 12 + Number(m[2] ?? 0) : null;
 }
-export const positionCode = (p: string) => { const k = p.trim().toUpperCase(); return TYPICAL[k] ? k : ALIAS[p.trim().toLowerCase()] ?? null; };
+export const positionCode = (p: string) => { const k = p.trim().toUpperCase(); return TYPICAL.men[k] ? k : ALIAS[p.trim().toLowerCase()] ?? null; };
 
 export type Match = { program: Program; score: number; level: number; region: number; grades: number; why: string[] };
 
-/** Ranks programs by height for position, distance and GPA. It can't see skill, so it's a list to start from, not an evaluation. */
+/** Ranks the men's or women's programs, whichever the player is after, by height for position, distance and GPA. It can't see skill, so it's a list to start from, not an evaluation. */
 export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "state" | "squad">, programs: Program[]): Match[] {
   const tall = inches(p.height), pos = positionCode(p.position), home = regionOf(p.state);
-  return programs.map((program) => {
+  return programs.filter((x) => x.squad === p.squad).map((program) => {
     const why: string[] = [];
     const { drop, max } = LEVEL[program.division as Division];
     const label = `${program.division === "NAIA" ? "an" : "a"} ${program.division} ${pos}`;
     let level = max / 2;
     if (tall && pos) {
-      const over = tall - (TYPICAL[pos] - (p.squad === "women" ? 6 : 0) - drop);
+      const over = tall - (TYPICAL[p.squad][pos] - drop * (p.squad === "women" ? 0.75 : 1));
       level = over >= 0 ? max - Math.min(15, over * 4) : Math.max(4, max + over * 8);
       why.push(over >= 0 ? `Good size for ${label}` : over > -2.5 ? `Slightly short for ${label}` : `Undersized for ${label}`);
     }

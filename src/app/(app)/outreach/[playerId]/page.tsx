@@ -17,11 +17,11 @@ export default async function OutreachPage({ params }: PageProps<"/outreach/[pla
   return (
     <>
       <Link href={`/athlete/${playerId}`} className="text-sm text-dim hover:text-chalk hover:underline">#{p.jersey} {p.name}</Link>
-      <h1 className="h1 mt-1">College matches</h1>
+      <h1 className="h1 mt-1">{p.squad === "women" ? "Women's" : "Men's"} college matches</h1>
       <p className="mt-3 mb-6 max-w-prose text-dim">Scored on size for position, region and GPA. It can&apos;t judge skill, so treat it as a place to start.</p>
       {!!missing.length && <p className="panel mb-4 p-4">Add {missing.join(", ")} for better matches. <Link href={`/teams/${p.team_id}`} className="underline">Edit the profile</Link></p>}
       {!reel && <p className="panel mb-4 p-4">There&apos;s no coach reel yet, so the film link would open an empty page. <Link href={`/studio/${playerId}`} className="underline">Make one first</Link></p>}
-      <OutreachBoard playerId={playerId} matches={matchPrograms(p, all<Program>("SELECT * FROM programs"))} initial={all<Outreach>("SELECT * FROM outreach WHERE player_id=?", playerId)} />
+      <OutreachBoard playerId={playerId} matches={matchPrograms(p, all<Program>("SELECT * FROM programs"))} initial={all<Outreach>("SELECT o.* FROM outreach o JOIN programs x ON x.id=o.program_id WHERE o.player_id=? AND x.squad=?", playerId, p.squad)} />
     </>
   );
 }

@@ -9,6 +9,7 @@ export async function POST(req: Request) {
   const p = one<Player>("SELECT * FROM players WHERE id=?", str(b.player_id, 40));
   const program = one<Program>("SELECT * FROM programs WHERE id=?", str(b.program_id, 80));
   if (!p || !program) return fail("Player or program not found.", 404);
+  if (program.squad !== p.squad) return fail(`${program.name} here is the ${program.squad}'s team. Check the player's profile.`);
   const get = () => one<Outreach>("SELECT * FROM outreach WHERE player_id=? AND program_id=?", p.id, program.id);
   if (!get()) {
     const id = newId();

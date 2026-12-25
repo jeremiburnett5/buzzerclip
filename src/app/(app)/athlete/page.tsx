@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Athletes" };
 
 export default async function AthletePicker({ searchParams }: PageProps<"/athlete">) {
-  const { code } = await searchParams;
+  const q = await searchParams, { code } = q;
   const players = all<Player & { team: string; plays: number }>(`SELECT p.*, t.name team, (SELECT count(*) FROM tags WHERE player_id=p.id) plays
     FROM players p JOIN teams t ON t.id=p.team_id WHERE t.sport='Basketball' ORDER BY p.name`);
   return (
@@ -15,7 +15,7 @@ export default async function AthletePicker({ searchParams }: PageProps<"/athlet
       <section>
         <h1 className="h1">Get your film in front of coaches</h1>
         <p className="mt-3 mb-8 max-w-prose text-lg text-dim">Set up the player once. Then add a game, cut both reels and see which colleges fit.</p>
-        <AthleteForm code={typeof code === "string" ? code.slice(0, 20) : ""} />
+        <AthleteForm code={typeof code === "string" ? code.slice(0, 20) : ""} focus={"new" in q} />
       </section>
       <section className="panel">
         <h2 className="h2 p-5">Pick a player</h2>

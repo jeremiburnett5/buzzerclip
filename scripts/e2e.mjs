@@ -62,7 +62,7 @@ const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "star
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
 // The seed uses its own folder and takes a while, so it runs alongside the other checks.
-const seed = async () => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo") } })).stdout;
+const seed = async () => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo"), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
 const seeded = seed(); seeded.catch(() => {});
 
 try {
@@ -85,7 +85,7 @@ try {
     const { tags } = await call("/api/games/og"); assert.equal(tags[0].type, "finish"); assert.equal(tags[0].player_id, "op");
     const r = await fetch(`${base}/player/op`); assert.equal(r.status, 200); assert.match(r.url, /\/p\/jose-old-timer-[a-z2-9]{6}$/);
   });
-  let team, p7, p12, game, tags = {};
+  let ana, team, p7, p12, game, tags = {};
   await check("team and roster, with bad input refused", async () => {
     team = (await call("/api/teams", "POST", { name: "Test Wolves", sport: "Basketball", season: "2026-27" })).id;
     await call("/api/teams", "POST", { name: " " }, 400);
@@ -172,7 +172,7 @@ try {
     assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60)) < 6, "frame 20 should be the 60s frame");
   });
   await check("player page and view counter", async () => {
-    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.match(html, /3\.80/); assert.match(html, /noindex/);
+    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/);
     const v = await call("/api/views", "POST", { player_id: p7 }); await call("/api/views", "POST", { id: v.id, seconds: 12 }); await call("/api/views", "POST", { id: v.id, seconds: 5 });
     const studio = (await (await fetch(`${base}/studio/${p7}`)).text()).replace(/<!-- -->/g, ""); assert.match(studio, /Opened 1 time, reel watched 1 time/); assert.match(studio, /Watched 0:12/);
     assert.equal((await fetch(`${base}/player/nobody`)).status, 404);
@@ -187,7 +187,7 @@ try {
     assert.equal((await call("/api/promo", "POST", { code: " Hill3 " })).price, 7); await call("/api/promo", "POST", { code: "NOPE" }, 404);
     const me = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
     await call("/api/athletes", "POST", { ...me, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...me, state: "ZZ" }, 400);
-    await call("/api/athletes", "POST", { ...me, code: "HILL3" });
+    ana = (await call("/api/athletes", "POST", { ...me, code: "HILL3" })).id;
     const html = (await (await fetch(`${base}/ambassadors`)).text()).replace(/<!-- -->/g, ""); assert.match(html, /HILL3<\/td>.*?text-2xl">1<\/td>/s);
   });
   await check("outreach: short email, film first, status follows the film link", async () => {
@@ -198,10 +198,19 @@ try {
     await call(`/api/outreach/${o.id}`, "PATCH", { status: "Sent" }); await call("/api/views", "POST", { player_id: p7, campaign: o.id });
     assert.equal((await call("/api/outreach", "POST", { player_id: p7, program_id: o.program_id })).outreach.status, "Viewed");
   });
+  await check("women's profiles match women's programs only", async () => {
+    const page = async (id) => (await (await fetch(`${base}/outreach/${id}`)).text()).replaceAll('\\"', '"');
+    const women = await page(ana), men = await page(p7);
+    assert.match(women, /"id":"wellesley-women"/); assert.match(women, /"id":"vermont-women"/); assert.doesNotMatch(women, /"squad":"men","/); assert.doesNotMatch(women, /"id":"wabash"/);
+    assert.match(men, /"id":"wabash"/); assert.doesNotMatch(men, /-women"/);
+    await call("/api/outreach", "POST", { player_id: ana, program_id: "vermont" }, 400);
+    assert.equal((await call("/api/outreach", "POST", { player_id: ana, program_id: "vermont-women" })).outreach.program_id, "vermont-women");
+  });
   await check("demo seed fills an empty database and won't duplicate", async () => {
     assert.match(await seeded, /Demo ready/); assert.match(await seed(), /already here/);
     const d = new Database(path.join(work, "demo/tapd.db"), { readonly: true }), n = (t) => d.prepare(`SELECT count(*) n FROM ${t}`).get().n;
-    assert.equal(n("players"), 10); assert.ok(n("programs") >= 60); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
+    assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 60);
+    assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
     assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
   });
   await check("deleting a game removes its files", async () => {

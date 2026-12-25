@@ -178,9 +178,9 @@ export function Workspace({ initial, initialTags, players, ai, player = null }:
             <button className="chip" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} />Starred</button>
             {PLAY_TYPES.filter((p) => p.id === fType || tags.some((t) => t.type === p.id)).map((p) => <button key={p.id} className="chip" aria-pressed={fType === p.id} onClick={() => setFType(fType === p.id ? "" : p.id)}>{p.label}</button>)}
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[1fr_auto] gap-2">
             <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}>Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
-            <button className="btn btn-sm" disabled={!sel} title={sel ? undefined : "Pick a player first"} onClick={share}>Share player clips</button>
+            <button className="btn btn-sm" disabled={!sel} title={sel ? undefined : "Pick a player first"} onClick={share}>Copy recruiting page link</button>
           </div>
           {shared && <p className="text-sm break-all text-dim" role="status">{shared}</p>}
           {sel && <ReelButtons playerId={sel.id} name={sel.name} link />}

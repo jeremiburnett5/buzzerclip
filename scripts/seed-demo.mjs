@@ -17,6 +17,7 @@ registerHooks({
 process.chdir(path.resolve(import.meta.dirname, ".."));
 
 const { all, dirs, newId, one, removeMedia, run } = await import("../src/lib/db.ts");
+const { env } = await import("../src/lib/env.ts");
 const { ffmpeg, probe } = await import("../src/lib/ffmpeg.ts");
 const { addPlayer, readPlayer } = await import("../src/lib/player-input.ts");
 const { createReel } = await import("../src/lib/reels.ts");
@@ -24,6 +25,8 @@ const { draftEmail } = await import("../src/lib/email.ts");
 const { matchPrograms } = await import("../src/lib/match.ts");
 const { playType } = await import("../src/lib/types.ts");
 
+const BASE = (env("BASE_URL") || "http://localhost:3100").replace(/\/+$/, "");
+if (!/^https?:\/\/[^\s/]+/.test(BASE)) { console.error(`TAPD_BASE_URL should look like https://tapd.example.com, not "${BASE}".`); process.exit(1); }
 const TEAM = "demo-team", CODES = ["HILL3", "OKORO24", "WOLVES"];
 if (one("SELECT id FROM teams WHERE id=?", TEAM)) {
   if (!process.argv.includes("--reset")) { console.log("The demo team is already here. To rebuild it: npm run seed -- --reset"); process.exit(0); }
@@ -104,7 +107,7 @@ try {
   for (const [id, statuses] of [[marcus, ["Replied", "Viewed", "Viewed", "Sent", "Matched"]], [jalen, ["Sent", "Matched"]]]) {
     const p = one("SELECT * FROM players WHERE id=?", id), top = matchPrograms(p, all("SELECT * FROM programs"));
     statuses.forEach((status, i) => {
-      const oid = newId(), { subject, body } = draftEmail(p, top[i].program, "Westside Wolves", `http://localhost:3100/p/${p.slug}?c=${oid}`, ["three", "finish"]);
+      const oid = newId(), { subject, body } = draftEmail(p, top[i].program, "Westside Wolves", `${BASE}/p/${p.slug}?c=${oid}`, ["three", "finish"]);
       run("INSERT INTO outreach (id,player_id,program_id,status,subject,body) VALUES (?,?,?,?,?,?)", oid, id, top[i].program.id, status, subject, body);
     });
   }
@@ -115,11 +118,11 @@ try {
     for (let i = 0; i < uses; i++) run("INSERT INTO referrals (id,code,price,created_at) VALUES (?,?,7,datetime('now',?))", newId(), code, `-${i * 2 + 1} days`);
   }
   const { slug } = one("SELECT slug FROM players WHERE id=?", marcus);
-  console.log(`\nDemo ready: ${ROSTER.length} players, ${PLAYS.length} plays, ${reels.length} reels, ${one("SELECT count(*) n FROM programs").n} colleges.
+  console.log(`\nDemo ready: ${ROSTER.length} players, ${PLAYS.length} plays, ${reels.length} reels, ${one("SELECT count(*) n FROM programs WHERE squad='men'").n} men's and ${one("SELECT count(*) n FROM programs WHERE squad='women'").n} women's programs.
 Start the app with npm run dev, then open:
-  http://localhost:3100/games/${game}
-  http://localhost:3100/p/${slug}
-  http://localhost:3100/outreach/${marcus}`);
+  ${BASE}/games/${game}
+  ${BASE}/p/${slug}
+  ${BASE}/outreach/${marcus}`);
 } catch (e) {
   await removeMedia("games", game);
   run("DELETE FROM teams WHERE id=?", TEAM);

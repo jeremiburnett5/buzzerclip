@@ -24,7 +24,6 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const reel = one<Reel>("SELECT * FROM reels WHERE player_id=? AND kind='coach' AND status='ready' ORDER BY created_at DESC", p.id);
   const counts = all<{ type: string; n: number }>("SELECT type, count(*) n FROM tags WHERE player_id=? GROUP BY type", p.id);
   const games = one<{ n: number }>("SELECT count(DISTINCT game_id) n FROM tags WHERE player_id=?", p.id)!.n;
-  const views = one<{ n: number }>("SELECT count(*) n FROM views WHERE player_id=?", p.id)!.n;
   const facts = [["Position", p.position], ["Height", p.height], ["Class of", p.grad_year], ["GPA", p.gpa?.toFixed(2)], ["Hometown", [p.city, p.state].filter(Boolean).join(", ")]].filter(([, v]) => v);
   const plays = PLAY_TYPES.filter((t) => t.id !== "turnover").map((t) => ({ ...t, n: counts.find((c) => c.type === t.id)?.n ?? 0 })).filter((t) => t.n).sort((a, b) => b.n - a.n);
   return (
@@ -48,7 +47,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
           {p.bio && <section><h2 className="h2 mb-5">About</h2><p className="max-w-prose text-lg whitespace-pre-line">{p.bio}</p></section>}
         </div>
       </main>
-      <footer className="flex items-center justify-between border-t border-line py-6 text-sm text-dim"><Link href="/" className="flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link><span className="tabular-nums">{views} {views === 1 ? "view" : "views"}</span></footer>
+      <footer className="border-t border-line py-6 text-sm text-dim"><Link href="/" className="inline-flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link></footer>
     </div>
   );
 }

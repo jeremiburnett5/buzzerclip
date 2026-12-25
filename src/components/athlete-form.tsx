@@ -1,13 +1,20 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { api } from "@/lib/client";
 import { Err, Field, PlayerFields, useSubmit } from "./forms";
 
-export function AthleteForm({ code }: { code: string }) {
+export function AthleteForm({ code, focus }: { code: string; focus: boolean }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    form.current?.scrollIntoView({ block: "start" });
+    form.current?.querySelector<HTMLInputElement>("[name=name]")?.focus({ preventScroll: true });
+  }, [focus]);
   return (
-    <form className="panel grid grid-cols-2 gap-4 p-5 sm:grid-cols-6 sm:p-6" onSubmit={(e) => {
+    <form ref={form} className="panel grid grid-cols-2 gap-4 p-5 sm:grid-cols-6 sm:p-6" onSubmit={(e) => {
       e.preventDefault();
       const b = Object.fromEntries(new FormData(e.currentTarget));
       go(async () => { const { id } = await api<{ id: string }>("/api/athletes", "POST", b); router.push(`/athlete/${id}`); });

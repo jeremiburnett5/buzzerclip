@@ -43,6 +43,18 @@ const LIST: Record<Division, [name: string, conference: string, state: string, t
   ],
 };
 
+// Schools that only have one of the two teams. Everything in LIST has both.
+const ONLY: Record<"men" | "women", [name: string, division: Division, conference: string, state: string, tier: Tier][]> = {
+  men: [
+    ["VMI", "D1", "Southern", "VA", "Standard"], ["Morehouse", "D2", "SIAC", "GA", "Strong"],
+    ["Hampden-Sydney", "D3", "ODAC", "VA", "Strong"], ["Wabash", "D3", "North Coast", "IN", "Strong"],
+  ],
+  women: [
+    ["Smith", "D3", "NEWMAC", "MA", "Elite"], ["Wellesley", "D3", "NEWMAC", "MA", "Elite"], ["Mount Holyoke", "D3", "NEWMAC", "MA", "Elite"],
+    ["Bryn Mawr", "D3", "Centennial", "PA", "Elite"], ["Agnes Scott", "D3", "Collegiate Conference of the South", "GA", "Strong"], ["Meredith", "D3", "USA South", "NC", "Standard"],
+  ],
+};
+
 const REGIONS = {
   Northeast: "CT DE MA MD ME NH NJ NY PA RI VT DC", Southeast: "AL AR FL GA KY LA MS NC SC TN VA WV",
   Midwest: "IA IL IN KS MI MN MO ND NE OH SD WI", Southwest: "AZ NM OK TX", West: "AK CA CO HI ID MT NV OR UT WA WY",
@@ -53,8 +65,11 @@ export const STATES = Object.values(REGIONS).join(" ").split(" ").sort();
 
 const COACHES = ["Rivera", "Okafor", "Lindqvist", "Tran", "Whitfield", "Moreau", "Castellano", "Adeyemi", "Novak", "Pruitt", "Yamada", "Delacroix", "Haskins", "Bergstrom", "Iyer", "Fontaine"];
 
-export const PROGRAMS = (Object.keys(LIST) as Division[]).flatMap((division) => LIST[division].map(([name, conference, state, tier], i) => {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return { id: slug, name, division, conference, state, region: regionOf(state)!, tier,
-    coach_name: `Coach ${COACHES[i % COACHES.length]}`, coach_email: `sample+${slug}@example.com` };
+/** One row per team, so a school with both appears once for men and once for women, each with its own contact. */
+export const PROGRAMS = (["men", "women"] as const).flatMap((squad) => [
+  ...DIVISIONS.flatMap((d) => LIST[d].map(([name, conference, state, tier]) => ({ name, division: d, conference, state, tier }))),
+  ...ONLY[squad].map(([name, division, conference, state, tier]) => ({ name, division, conference, state, tier })),
+].map((p, i) => {
+  const slug = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + (squad === "women" ? "-women" : "");
+  return { ...p, id: slug, squad, region: regionOf(p.state)!, coach_name: `Coach ${COACHES[(i + (squad === "women" ? 7 : 0)) % COACHES.length]}`, coach_email: `sample+${slug}@example.com` };
 }));
