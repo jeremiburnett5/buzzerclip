@@ -274,7 +274,11 @@ try {
       for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/);
-      assert.ok((await (await fetch(at + "/")).text()).includes(`/p/${p.slug}`), "the home page links to the sample page");
+      const home = await (await fetch(at + "/")).text(); assert.doesNotMatch(home, /<video/);
+      for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
+      const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.equal(shots.length, 5);
+      assert.match(pub, /\/media\/photo\//);
+      for (const u of [...shots, `/media/photo/${p.id}`]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); assert.equal(r.headers.get("content-type"), "image/jpeg"); assert.ok((await r.arrayBuffer()).byteLength > 20_000, u); }
       assert.equal((await fetch(`${at}/media/reel/${reels[0].id}`, { headers: { Range: "bytes=0-99" } })).status, 206);
       // Finds every write route in the code, so one added later is covered too.
       const ids = { games: games[0].id, players: p.id, tags: tags[0].id, reels: reels[0].id, outreach: outreach[0].id, teams: "demo-team" };

@@ -62,3 +62,14 @@ Their licenses are in those folders. They guide Claude Code and are not part of 
 ## Fonts
 
 Barlow Condensed, Geist and JetBrains Mono, all under the SIL Open Font License 1.1.
+
+## Photos
+
+The photos in `public/images/` are from Pexels, used under the Pexels License (https://www.pexels.com/license/).
+The people in them have no connection to Tapd, and the sample player is made up.
+
+- `hero-dunk.jpg`: https://www.pexels.com/photo/34014534/
+- `film-room.jpg`: https://www.pexels.com/photo/30053813/
+- `game-action.jpg`: https://www.pexels.com/photo/30986365/
+- `athlete-portrait.jpg`: https://www.pexels.com/photo/3764203/
+- `social-action.jpg`: https://www.pexels.com/photo/31788951/

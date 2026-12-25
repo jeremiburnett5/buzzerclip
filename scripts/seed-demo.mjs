@@ -35,13 +35,14 @@ if (one("SELECT id FROM teams WHERE id=?", TEAM)) {
   if (!process.argv.includes("--reset")) { console.log("The demo team is already here. To rebuild it: npm run seed -- --reset"); process.exit(0); }
   for (const g of all("SELECT id FROM games WHERE team_id=?", TEAM)) await removeMedia("games", g.id);
   for (const r of all("SELECT r.id FROM reels r JOIN players p ON p.id=r.player_id WHERE p.team_id=?", TEAM)) await removeMedia("reels", r.id);
+  for (const p of all("SELECT id FROM players WHERE team_id=?", TEAM)) await removeMedia("photos", p.id);
   run("DELETE FROM teams WHERE id=?", TEAM);
   for (const c of CODES) run("DELETE FROM promo_codes WHERE code=? AND owner LIKE '%(sample)'", c);
 }
 
 // Name, jersey, position, grad year, height, GPA, city, state. All invented.
 const ROSTER = [
-  ["Marcus Hill", 3, "PG", 2027, `6'2"`, 3.6, "Richmond", "VA"], ["Jalen Okoro", 24, "SF", 2027, `6'6"`, 3.2, "Norfolk", "VA"],
+  ["Marcus Hill", 3, "PG", 2027, `6'2"`, 3.8, "Richmond", "VA"], ["Jalen Okoro", 24, "SF", 2027, `6'6"`, 3.2, "Norfolk", "VA"],
   ["Eli Navarro", 11, "SG", 2028, `6'3"`, 3.9, "Richmond", "VA"], ["Theo Brandt", 32, "C", 2027, `6'9"`, 3.4, "Hampton", "VA"],
   ["Devin Price", 5, "PG", 2028, `5'11"`, 3.1, "Petersburg", "VA"], ["Isaiah Cole", 21, "PF", 2027, `6'7"`, 2.8, "Newport News", "VA"],
   ["Sam Whitaker", 14, "SG", 2029, `6'1"`, 3.7, "Richmond", "VA"], ["Andre Fields", 0, "SF", 2028, `6'5"`, 3.0, "Chesapeake", "VA"],
@@ -124,7 +125,10 @@ try {
       email: `${name.toLowerCase().replace(" ", ".")}@example.com`, phone: `(804) 555-01${String(jersey).padStart(2, "0")}`,
       ...(jersey === 3 && { instagram: "tapd_sample_player", tiktok: "tapd_sample_player" }),
       hs_coach: "Coach Dana Whitlock (sample)", hs_coach_contact: "d.whitlock@example.com", aau_coach: "Coach Ray Santos (sample)", aau_coach_contact: "(804) 555-0190",
-      bio: name === "Marcus Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.6 in honors classes. (Sample player.)" : "" })));
+      bio: name === "Marcus Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.8 in honors classes. (Sample player.)" : "" })));
+  // A stock photo stands in for the sample player. It is full length, so this crops to head and shoulders.
+  await ffmpeg(["-i", "public/images/athlete-portrait.jpg", "-frames:v", "1", "-update", "1", "-map_metadata", "-1", "-vf", "crop=600:600:290:360", "-q:v", "2", path.join(dirs.photos, `${player.get(3)}.jpg`)]);
+  run("UPDATE players SET photo=? WHERE id=?", Date.now(), player.get(3));
   run(`INSERT INTO games (id,team_id,title,game_date,source,status,file,duration,width,height,has_audio) VALUES (?,?,?,?,'upload','ready',?,?,1280,720,1)`,
     game, TEAM, "vs. Central High", "2026-12-12", `${game}.mp4`, duration);
   for (const [when, jersey, type, star] of PLAYS) {
@@ -165,6 +169,7 @@ Start the app with npm run dev, then open:
   ${BASE}/outreach/${marcus}`);
 } catch (e) {
   await removeMedia("games", game);
+  if (player.has(3)) await removeMedia("photos", player.get(3));
   run("DELETE FROM teams WHERE id=?", TEAM);
   console.error("The demo could not be made:", e.message);
   process.exitCode = 1;

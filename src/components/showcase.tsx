@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { sample } from "@/lib/sample";
-import { clock, playType } from "@/lib/types";
+import { playType } from "@/lib/types";
 import { Arrow } from "./icons";
 import { CountUp, Fill, Reveal } from "./motion";
+import { Photo, PlayTags } from "./photo";
 
 type Sample = ReturnType<typeof sample>;
 
@@ -22,42 +23,36 @@ function Pillar({ title, text, points, cta, href, flip, band, id, children }: { 
   );
 }
 
-const Still = ({ src, className }: { src?: string; className: string }) =>
-  // eslint-disable-next-line @next/next/no-img-element
-  src ? <img src={src} alt="" loading="lazy" className={`bg-black object-cover ${className}`} /> : <div className={`bg-raise ${className}`} />;
+const Format = ({ name, size }: { name: string; size: string }) => <p className="leading-tight font-semibold sm:text-lg">{name}<span className="stat block text-sm text-chalk/80">{size}</span></p>;
 
 export function Pillars({ s, page }: { s: Sample; page: string }) {
-  const p = s.player, length = s.game?.duration || 240, social = s.social && `/media/reel/${s.social.id}`;
+  const length = s.game?.duration || 240;
   return (
     <>
       <Pillar band id="how" title="A coach reel and a social reel from the same taps" cta="Start a profile" href="/athlete?new"
         text="Tap a jersey, tap the play. Tapd reaches back a few seconds, clips it and builds both videos."
         points={["16:9 for college coaches, with an intro card", "9:16 for Instagram and TikTok, up to 60 seconds", "Star the best plays to put them first"]}>
-        <div className="relative pb-10 pl-0 sm:pr-24">
-          <div className="relative overflow-hidden rounded-xl bg-ink">
-            <div className="flex aspect-video flex-col justify-center border-l-6 border-accent px-[7%]">
-              <span className="num text-[clamp(3rem,9vw,7rem)] leading-[0.85] text-accent-hi">#{p?.jersey ?? 3}</span>
-              <span className="display mt-2 text-[clamp(2rem,5vw,4rem)]">{p?.name ?? "Marcus Hill"}</span>
-              <span className="stat mt-3 text-[clamp(0.7rem,1.4vw,1.125rem)] text-dim">PG, class of 2027, 6&apos;2&quot;, 3.60 GPA</span></div></div>
-          <div className="absolute right-3 -bottom-2 w-[30%] max-w-56 overflow-hidden rounded-xl bg-black shadow-2xl shadow-black sm:right-0">
-            {social ? <video src={social} poster={`${social}?poster`} muted loop playsInline autoPlay preload="none" aria-label="Sample social reel" className="block aspect-[9/16] w-full object-cover" /> : <Still className="aspect-[9/16] w-full" />}</div>
+        <div className="relative pb-24 sm:pr-24 sm:pb-20">
+          <Photo name="game-action" alt="A player dunking over two defenders" at="50% 15%" className="flex aspect-video items-end p-4 sm:p-6">
+            <Format name="Coach reel" size="16:9" /></Photo>
+          <Photo name="social-action" alt="A player dribbling in front of a crowd" at="58% 50%" className="absolute! right-0 bottom-0 flex aspect-[9/16] w-[38%] max-w-60 items-end p-4 shadow-2xl shadow-black sm:w-[32%]">
+            <Format name="Social reel" size="9:16" /></Photo>
         </div>
       </Pillar>
 
-      <Pillar flip title="The film room coaches already know" cta="Open the film room" href="/dashboard"
+      <Pillar flip title="The film room coaches already know" cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard"}
         text="Timeline, jersey filters and one-key tagging. The whole roster gets reels, and a full year costs $799."
         points={["Upload a game or record from the sideline", "Tag with keys 1 to 9", "Every play broken down by player"]}>
-        <div className="overflow-hidden rounded-xl bg-panel shadow-2xl shadow-black">
-          <Still src={s.game && `/media/game/${s.game.id}?poster`} className="aspect-video w-full" />
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-panel shadow-2xl shadow-black">
+          <Photo name="film-room" alt="A player finishing at the rim in an indoor gym" at="50% 30%" className="flex aspect-[4/3] items-end rounded-b-none border-0 p-5 sm:aspect-video"><PlayTags ids={["finish"]} on="finish" /></Photo>
           <div className="relative h-14 bg-ink" aria-hidden="true">
-            {s.tags.map((t) => <span key={t.id} className="absolute inset-y-2.5 min-w-1 rounded-sm" style={{ left: `${(t.start / length) * 100}%`, width: `${((t.end - t.start) / length) * 100}%`, background: `${playType(t.type).color}55`, borderLeft: `3px solid ${playType(t.type).color}` }} />)}
-            <span className="absolute inset-y-0 left-[12.5%] w-0.5 bg-chalk" /></div>
+            {s.tags.map((t) => <span key={t.id} className="absolute inset-y-2.5 min-w-1 rounded-sm" style={{ left: `${(t.start / length) * 100}%`, width: `${((t.end - t.start) / length) * 100}%`, background: `${playType(t.type).color}55`, borderLeft: `3px solid ${playType(t.type).color}` }} />)}</div>
           <ul className="grid sm:grid-cols-2">{s.tags.slice(2, 8).map((t) => <li key={t.id} className="flex h-12 items-center gap-3 px-5">
-            <span className="h-5 w-1 rounded-sm" style={{ background: playType(t.type).color }} /><span className="num w-7 text-xl">{t.jersey}</span><span className="flex-1 font-semibold">{playType(t.type).label}</span><span className="stat text-dim">{clock(t.t)}</span></li>)}</ul>
+            <span className="h-5 w-1 rounded-sm" style={{ background: playType(t.type).color }} /><span className="num w-7 text-xl">{t.jersey}</span><span className="flex-1 font-semibold">{playType(t.type).label}</span></li>)}</ul>
         </div>
       </Pillar>
 
-      <Pillar band title="College programs that fit, with the email written" cta="See a sample recruiting page" href={page}
+      <Pillar band title="College programs that fit, with the email written" cta="View Sample Recruiting Page" href={page}
         text="Every program gets a score for height at the position, region and academics. Then Tapd drafts the note."
         points={["D1, D2, D3, NAIA and JUCO, men's and women's", "Under 75 words, film link first", "See when your film gets opened"]}>
         <ol className="overflow-hidden rounded-xl bg-panel shadow-2xl shadow-black">

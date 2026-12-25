@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DemoNote } from "@/components/demo-note";
-import { HeroReel } from "@/components/hero-reel";
 import { Logo } from "@/components/logo";
+import { Photo, PlayTags } from "@/components/photo";
 import { Pricing } from "@/components/pricing";
 import { Pillars } from "@/components/showcase";
 import { Waitlist } from "@/components/waitlist";
@@ -33,15 +33,21 @@ export default function Landing() {
               <p className="mt-7 max-w-xl text-xl text-dim">Parents or coaches tap the plays. Tapd cuts the reels.</p>
               <div className="mt-9 flex flex-wrap gap-3">
                 <Link href="/athlete?new" className="btn btn-go btn-lg">Start Free Preview</Link>
-                {s.player && <Link href={page} className="btn btn-lg">See Live Recruiting Page</Link>}
+                {s.player && <Link href={page} className="btn btn-lg">View Sample Recruiting Page</Link>}
               </div>
             </div>
-            <div className="relative min-w-0">
-              {s.coach && s.player ? <HeroReel reelId={s.coach.id} clips={s.clips} player={s.player.name} />
-                : <div className="grid aspect-video place-items-center rounded-xl bg-panel"><span className="num text-[10rem] leading-none text-accent">3</span></div>}
-              <Link href={s.player ? `/outreach/${s.player.id}` : "/athlete"} className="mt-6 flex items-center gap-5 rounded-xl bg-raise p-5 transition-colors hover:bg-[#25252d] sm:ml-auto sm:max-w-sm">
-                <span className="num text-6xl leading-none text-accent-hi">{s.strong}</span>
-                <span><span className="block text-lg leading-tight font-semibold">College Matches Found</span><span className="mt-1 block text-dim">Scored 85 or higher for this 6&apos;2&quot; point guard</span></span></Link>
+            <div className="min-w-0">
+              <Photo eager name="hero-dunk" alt="A player hanging from the rim after a dunk" at="50% 9%" className="flex aspect-[4/5] items-end p-4 pb-16 shadow-2xl shadow-black sm:aspect-[5/4] sm:p-6 sm:pb-20">
+                <PlayTags ids={["three", "steal", "finish", "assist"]} on="finish" />
+              </Photo>
+              <Link href={page} className="relative z-10 mx-3 -mt-12 flex items-center gap-4 rounded-2xl border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-colors hover:bg-[#25252d] sm:mr-6 sm:ml-auto sm:max-w-lg sm:gap-5 sm:p-4">
+                <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-24 shrink-0 rounded-xl sm:size-28" zoom />
+                <span className="min-w-0">
+                  <span className="block text-xl leading-tight font-semibold">{s.player?.name ?? "Marcus Hill"}</span>
+                  <span className="stat mt-1 block text-sm text-dim">{s.looks.height} {s.looks.position} · {s.looks.gpa} GPA</span>
+                  <span className="mt-3 flex flex-wrap gap-1.5">{s.top.slice(0, 3).map((m, i) => <span key={m.program.id} className={`h-7 items-center gap-1.5 rounded-full bg-white/8 px-2.5 text-xs whitespace-nowrap sm:text-sm ${i > 1 ? "hidden sm:inline-flex" : "inline-flex"}`}>{m.program.name}<span className="stat text-accent-hi">{m.score}</span></span>)}</span>
+                </span>
+              </Link>
             </div>
           </div>
         </section>
@@ -54,7 +60,7 @@ export default function Landing() {
         </section>
         <Pricing />
       </main>
-      <footer className="bg-band"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players and film shown are samples.</span></div></footer>
+      <footer className="bg-band"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players shown are samples. Photos from Pexels.</span></div></footer>
     </>
   );
 }
