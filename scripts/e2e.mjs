@@ -175,17 +175,46 @@ try {
     assert.equal(r.clip_count, 2, "starred score and big play; turnover and overlapping score left out");
     const f = path.join(work, "data/reels", r.file), j = probe(f), v = j.streams.find((s) => s.codec_type === "video"), a = j.streams.find((s) => s.codec_type === "audio");
     assert.deepEqual([v.width, v.height, a.codec_name], [1280, 720, "aac"]);
-    assert.ok(Math.abs(r.duration - (3 + 5 + 10)) < 0.2, `length ${r.duration}`);
+    assert.ok(Math.abs(r.duration - (2.5 + 5 + 10)) < 0.1, `length ${r.duration}`);
     assert.ok(Math.abs(v.duration - a.duration) < 0.1, `sound drift ${v.duration} ${a.duration}`);
-    for (const [at, src] of [[3.5, 26.5], [7.5, 30.5], [8.5, 53.5], [17.5, 62.5]]) {
+    for (const [at, src] of [[3, 26.5], [7, 30.5], [8, 53.5], [17, 62.5]]) {
       const got = luma(f, at), ref = luma("game.mp4", src);
       assert.ok(Math.abs(got - ref) < 2.5, `reel ${at}s should show game ${src}s: ${got} vs ${ref}`);
     }
     const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }), cl = d.prepare("SELECT type, t, at FROM reel_clips WHERE reel_id=? ORDER BY idx").all(id); d.close();
-    assert.deepEqual(cl, [{ type: "finish", t: 30, at: 3 }, { type: "big", t: 60, at: 8 }], "each play's place in the reel");
+    assert.deepEqual(cl, [{ type: "finish", t: 30, at: 2.5 }, { type: "big", t: 60, at: 7.5 }], "each play's place in the reel");
     fs.copyFileSync(f, path.join(work, "coach.mp4"));
   });
-  await check("social reel: 9:16, chosen clips in chosen order", async () => {
+  await check("reel builder lists every play, starred first, with sensible picks", async () => {
+    const { clips, picks } = await call(`/api/players/${p7}/clips?kind=coach`);
+    assert.deepEqual(picks, [tags.score.id, tags.big.id]); assert.deepEqual(clips.slice(0, 2).map((c) => c.id), picks);
+    assert.deepEqual(clips.slice(2).map((c) => c.id).sort(), [tags.dup.id, tags.to.id].sort()); assert.ok(Math.abs(clips[0].length - 100) < 0.5); assert.ok(!("file" in clips[0]));
+    await call("/api/players/nope/clips", "GET", undefined, 404);
+  });
+  await check("social reels: both framings, custom order and trims, tags untouched", async () => {
+    const url = `/api/players/${p7}/reels`, before = (await call(`/api/games/${game}`)).tags;
+    // Big play cut to 58-61, then the score widened past the start it was tagged with.
+    const clips = [{ id: tags.big.id, start: 58, end: 61 }, { id: tags.score.id, start: 24, end: 31.02 }];
+    const ids = []; for (const framing of ["full", "zoomed"]) ids.push((await call(url, "POST", { kind: "social", framing, clips })).id);
+    const band = (f, t, crop) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=gray`, "-f", "rawvideo", "-"); return b[0]; };
+    for (const [i, id] of ids.entries()) {
+      const r = await reelDone(p7, id); assert.equal(r.status, "ready", r.error); assert.equal(r.clip_count, 2);
+      const f = path.join(work, "data/reels", r.file), s = probe(f).streams, v = s.find((x) => x.codec_type === "video"), a = s.find((x) => x.codec_type === "audio");
+      assert.deepEqual([v.width, v.height, v.codec_name, v.pix_fmt, a.codec_name], [1080, 1920, "h264", "yuv420p", "aac"]);
+      assert.ok(Math.abs(r.duration - 10.02) < 0.1, `length ${r.duration}`); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound drift");
+      ff("-v", "error", "-xerror", "-i", f, "-f", "null", "-");
+      // Mid-frame shows the trimmed source moment. Only Full Court is darker above and below the film.
+      for (const [at, src] of [[1, 59], [2.8, 60.8], [3.5, 24.5], [9.5, 30.5]]) { const got = band(f, at, "600:300:240:810"), ref = luma("game.mp4", src); assert.ok(Math.abs(got - ref) < 3, `${at}s should show ${src}s: ${got} vs ${ref}`); }
+      const edge = band(f, 1, "600:60:240:560"), mid = band(f, 1, "600:300:240:810"); if (i) assert.ok(Math.abs(edge - mid) < 3, "zoomed fills the frame"); else assert.ok(mid - edge > 20, `full court has a darker backdrop: ${mid} ${edge}`);
+      assert.ok(band(f, 1, "4:4:60:320") < 250 && [...ff("-ss", "1", "-i", f, "-frames:v", "1", "-vf", "crop=900:120:90:280,format=gray", "-f", "rawvideo", "-")].some((x) => x > 230), "the play label is drawn");
+    }
+    assert.deepEqual((await call(`/api/games/${game}`)).tags, before);
+    const { id: out } = await call(url, "POST", { kind: "social", clips: [{ id: tags.big.id, start: -5, end: 2 }, { id: tags.score.id, start: 98, end: 9999 }] });
+    const far = await reelDone(p7, out); assert.equal(far.status, "ready", far.error); assert.ok(Math.abs(far.duration - 4) < 0.15, `times outside the film are pulled in: ${far.duration}`);
+    const bad = [{ clips: [] }, { clips: [null] }, { clips: [{ id: "nope" }] }, { clips: [{ id: tags.big.id, start: "x" }] }, { clips: [{ id: tags.big.id, start: 60, end: 60.5 }] }, { framing: "wide" }];
+    for (const b of bad) await call(url, "POST", { kind: "social", ...b }, 400);
+  });
+  await check("social reel from a plain list of plays", async () => {
     const { id } = await call(`/api/players/${p7}/reels`, "POST", { kind: "social", tags: [tags.big.id, tags.score.id] });
     const r = await reelDone(p7, id); assert.equal(r.status, "ready", r.error);
     const f = path.join(work, "data/reels", r.file), v = probe(f).streams.find((s) => s.codec_type === "video");
