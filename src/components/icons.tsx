@@ -4,6 +4,7 @@ export const Star = ({ on }: { on?: boolean }) =>
   <svg {...svg} fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><path d="m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" /></svg>;
 export const Dots = () => <svg {...svg} fill="currentColor"><circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" /></svg>;
 export const Arrow = () => <svg {...svg} fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5" /></svg>;
+export const Up = () => <svg {...svg} fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M8 13.5v-11M3 7.5l5-5 5 5" /></svg>;
 export const Play = () => <svg {...svg} fill="currentColor"><path d="M4 2.2v11.6L13.6 8z" /></svg>;
 export const Bolt = () => <svg {...svg} fill="currentColor"><path d="M9.2 1 3 9.2h4L6.4 15 13 6.6H8.7z" /></svg>;
 export const Pause = () => <svg {...svg} fill="currentColor"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" /></svg>;

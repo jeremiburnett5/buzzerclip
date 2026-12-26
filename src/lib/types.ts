@@ -38,6 +38,12 @@ export type Tag = {
   source: "manual" | "live" | "ai"; created_at: string;
 };
 export type ReelKind = "coach" | "social";
+/** How wide film fits a vertical reel: all of it over a blurred copy, or cropped to fill the screen. */
+export type Framing = "full" | "zoomed";
+/** Seconds of athlete intro card at the start of a coach reel. */
+export const INTRO = 2.5;
+/** A tagged play as the reel builder lists it. `length` is how long its game film runs. */
+export type BuilderClip = Pick<Tag, "id" | "game_id" | "type" | "t" | "start" | "end" | "starred"> & { title: string; length: number };
 export type Reel = {
   id: string; player_id: string; kind: ReelKind;
   status: "queued" | "rendering" | "ready" | "failed";

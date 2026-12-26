@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type Tag } from "@/lib/types";
-import { Err, useSubmit } from "./forms";
+import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
+import { Err } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
+import { ReelBuilder } from "./reel-builder";
 
 const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
 // The plays people tag most come first. Keys 1–9 stay the same.
@@ -90,7 +91,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
   useEffect(() => {
     if (game.status !== "ready") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input,select,textarea")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input,select,textarea") || document.querySelector("dialog[open]")) return;
       const v = video.current!;
       const k = PLAY_TYPES.find((p) => p.key === e.key);
       if (k) { if (!e.repeat) add(k.id); }
@@ -141,7 +142,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
 
   return (
     <div data-studio>
-    {bar(<Export key={who ?? "team"} players={players} tags={tags} initial={who ?? ""} open={sheet} />)}
+    {bar(<Export key={who ?? "team"} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -290,36 +291,36 @@ function Breakdown({ tags, players, onPick }: { tags: Tag[]; players: Player[]; 
 
 const CONTROL = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-white/10";
 
-/** Cuts reels for one player, starting with the jersey picked for tagging. In the header on desktop; opens from the bottom bar on phones. */
-function Export({ players, tags, initial, open }: { players: Player[]; tags: Tag[]; initial: string; open: boolean }) {
-  const { busy, error, go } = useSubmit();
+/** Opens the reel builder for one player, starting with the jersey picked for tagging. In the header on desktop; opens from the bottom bar on phones. */
+function Export({ players, tags, initial, open, onBuild }: { players: Player[]; tags: Tag[]; initial: string; open: boolean; onBuild: () => void }) {
+  const [building, setBuilding] = useState<ReelKind | null>(null);
   const [id, setId] = useState(initial);
   const [said, setSaid] = useState("");
   const [made, setMade] = useState(false);
   const p = players.find((x) => x.id === id), plays = tags.filter((t) => t.player_id === id).length;
-  const make = (kind: "coach" | "social") => go(async () => {
-    setSaid(""); setMade(false);
-    await api(`/api/players/${id}/reels`, "POST", { kind });
-    setSaid(`Cutting ${p!.name}'s ${kind} reel.`); setMade(true);
-  });
+  const build = (kind: ReelKind) => { setSaid(""); setMade(false); setBuilding(kind); onBuild(); };
   const small = "md:h-9 md:px-3 md:text-sm";
   return (
+    <>
     <section aria-labelledby="export-title" className={`grid min-w-0 gap-3 max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(3.8rem+env(safe-area-inset-bottom))] max-md:z-30 max-md:rounded-t-lg max-md:border-t max-md:border-white/15 max-md:bg-panel max-md:p-4 max-md:shadow-[0_-1rem_3rem_#000] md:relative md:flex md:flex-wrap md:items-center md:gap-2 md:max-xl:order-last md:max-xl:basis-full ${open ? "" : "max-md:hidden"}`}>
       <div className="flex items-center gap-4"><h2 id="export-title" className="h2 md:sr-only">Export reels</h2>
         <select aria-label="Player to cut reels for" className="field min-w-0 flex-1 md:h-9 md:w-44 md:py-0 md:text-sm" value={id} onChange={(e) => { setId(e.target.value); setSaid(""); setMade(false); }}>
           <option value="">Choose a player</option>{players.map((x) => <option key={x.id} value={x.id}>#{x.jersey} {x.name}</option>)}</select></div>
       <div className="grid gap-2 md:flex md:flex-wrap">
-        <button className={`btn btn-go ${small}`} disabled={busy || !p} onClick={() => make("coach")}>Make 16:9 Coach Reel</button>
-        <button className={`btn btn-go ${small}`} disabled={busy || !p} onClick={() => make("social")}>Make 9:16 Social Reel</button>
+        <button className={`btn btn-go ${small}`} disabled={!p} onClick={() => build("coach")}>Make 16:9 Coach Reel</button>
+        <button className={`btn btn-go ${small}`} disabled={!p} onClick={() => build("social")}>Make 9:16 Social Reel</button>
         <button className={`btn ${small}`} disabled={!p} onClick={async () => {
           const url = `${location.origin}/p/${p!.slug}`; setMade(false);
           try { await navigator.clipboard.writeText(url); setSaid(`Copied the link to ${p!.name}'s page.`); } catch { setSaid(url); }
         }}>Copy Recruiting Page Link</button></div>
-      <p className="text-sm text-dim md:hidden">{!players.length ? "Add players to the roster first." : !p ? "Choose a player to cut their reels." : plays ? `${plays} ${plays === 1 ? "play" : "plays"} tagged for #${p.jersey} in this game. Reels use their best plays from every game.` : `No plays tagged for #${p.jersey} in this game yet.`}</p>
+      <p className="text-sm text-dim md:hidden">{!players.length ? "Add players to the roster first." : !p ? "Choose a player to cut their reels." : plays ? `${plays} ${plays === 1 ? "play" : "plays"} tagged for #${p.jersey} in this game. You pick the clips next.` : `No plays tagged for #${p.jersey} in this game yet.`}</p>
       {/* Desktop: a note that drops below the buttons, so the film doesn't move. */}
       <div className="flex items-center gap-3 text-sm empty:hidden md:absolute md:top-full md:right-0 md:mt-2 md:max-w-full md:rounded-md md:border md:border-line md:bg-raise md:py-1 md:pr-1 md:pl-4 md:shadow-lg">
-        {(said || error) && <><div className="min-w-0 flex-1 break-words"><span role="status">{said} {made && <Link className="underline" href={`/studio/${id}`}>See the reel</Link>}</span><Err>{error}</Err></div>
-          {said && !error && <button type="button" className="h-9 cursor-pointer px-3 text-dim hover:text-chalk max-md:hidden" onClick={() => { setSaid(""); setMade(false); }}>Close</button>}</>}</div>
+        {said && <><div className="min-w-0 flex-1 break-words"><span role="status">{said} {made && <Link className="underline" href={`/studio/${id}`}>See the reel</Link>}</span></div>
+          <button type="button" className="h-9 cursor-pointer px-3 text-dim hover:text-chalk max-md:hidden" onClick={() => { setSaid(""); setMade(false); }}>Close</button></>}</div>
     </section>
+    {/* Outside the section, which is hidden on phones until it's opened. */}
+    {building && p && <ReelBuilder key={building} player={p} kind={building} onClose={() => setBuilding(null)} onMade={() => { setSaid(`Cutting ${p.name}'s ${building} reel.`); setMade(true); }} />}
+    </>
   );
 }
