@@ -17,15 +17,11 @@ export default async function GamePage({ params, searchParams }: PageProps<"/gam
   const players = all<Player>("SELECT * FROM players WHERE team_id=? ORDER BY CAST(jersey AS INTEGER)", team.id);
   const { player } = await searchParams;
   return (
-    <>
-      <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
-        <div className="min-w-0"><Link href={`/teams/${team.id}`} className="text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
-          <h1 className="truncate text-xl leading-tight font-bold tracking-[-0.02em] sm:text-2xl">{game.title}</h1></div>
-        <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
-          <div className="panel absolute right-0 z-10 mt-1 bg-raise p-2"><DeleteButton url={`/api/games/${id}`} what="game and plays" to={`/teams/${team.id}`} /></div></details>
-      </div>
-      <Workspace initial={game} initialTags={all<Tag>("SELECT * FROM tags WHERE game_id=? ORDER BY t", id)} players={players}
+      <Workspace heading={<><Link href={`/teams/${team.id}`} className="text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
+          <h1 className="truncate text-xl leading-tight font-bold tracking-[-0.02em] sm:text-2xl">{game.title}</h1></>}
+        menu={<details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
+          <div className="panel absolute right-0 z-10 mt-1 bg-raise p-2"><DeleteButton url={`/api/games/${id}`} what="game and plays" to={`/teams/${team.id}`} /></div></details>}
+        initial={game} initialTags={all<Tag>("SELECT * FROM tags WHERE game_id=? ORDER BY t", id)} players={players}
         player={(players.find((p) => p.id === player) ?? (players.length === 1 ? players[0] : undefined))?.id} ai={aiEnabled() ? aiFrames(game.duration) : null} />
-    </>
   );
 }

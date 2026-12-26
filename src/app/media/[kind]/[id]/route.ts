@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { dirs, one } from "@/lib/db";
 import { fail, sendFile } from "@/lib/http";
@@ -12,6 +13,9 @@ export async function GET(req: Request, ctx: RouteContext<"/media/[kind]/[id]">)
     : one<{ id: string; name: string }>("SELECT r.id, p.name||' '||r.kind||' reel' name FROM reels r JOIN players p ON p.id=r.player_id WHERE r.id=? AND r.file IS NOT NULL", id);
   if (!row) return fail("Not found", 404);
   const dir = kind === "game" ? dirs.games : dirs.reels;
-  if (q.has("poster")) return sendFile(req, path.join(dir, `${row.id}.jpg`), "image/jpeg");
+  if (q.has("poster")) {
+    const own = path.join(dir, `${row.id}.jpg`);
+    return sendFile(req, kind === "game" && !fs.existsSync(own) ? path.join(process.cwd(), "public/images/film-room.jpg") : own, "image/jpeg");
+  }
   return sendFile(req, path.join(dir, `${row.id}.mp4`), "video/mp4", q.has("download") ? `${row.name}.mp4` : undefined);
 }
