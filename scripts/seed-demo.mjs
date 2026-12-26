@@ -159,7 +159,7 @@ try {
     run("INSERT INTO views (id,player_id,device,watched,seconds,created_at) VALUES (?,?,?,?,?,datetime('now',?))", newId(), marcus, device, seconds ? 1 : 0, seconds, ago);
   for (const [code, owner, id, uses] of [[CODES[0], "Marcus Hill (sample)", marcus, 4], [CODES[1], "Jalen Okoro (sample)", jalen, 2], [CODES[2], "Westside boosters (sample)", null, 0]]) {
     run("INSERT OR IGNORE INTO promo_codes (code,owner,player_id) VALUES (?,?,?)", code, owner, id);
-    for (let i = 0; i < uses; i++) run("INSERT INTO referrals (id,code,price,created_at) VALUES (?,?,7,datetime('now',?))", newId(), code, `-${i * 2 + 1} days`);
+    for (let i = 0; i < uses; i++) run("INSERT INTO ambassador_referrals (id,code,plan,amount,createdAt) VALUES (?,?,'first_game',700,datetime('now',?))", newId(), code, `-${i * 2 + 1} days`);
   }
   const { slug } = one("SELECT slug FROM players WHERE id=?", marcus);
   console.log(`\nDemo ready: ${ROSTER.length} players, ${PLAYS.length} plays, ${reels.length} reels, ${one("SELECT count(*) n FROM programs WHERE squad='men'").n} men's and ${one("SELECT count(*) n FROM programs WHERE squad='women'").n} women's programs.

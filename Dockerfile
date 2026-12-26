@@ -8,12 +8,12 @@ RUN npm ci --ignore-scripts
 COPY . .
 # The demo branch carries ready-made sample data, so its links stay the same. Without it, a fresh sample is drawn.
 RUN if [ -d demo-data ]; then rm -rf data && mv demo-data data && mkdir -p data/live data/tmp; else npm run seed; fi
-ENV TAPD_DEMO=1 NEXT_TELEMETRY_DISABLED=1
+ENV TAPD_DEMO=1 READ_ONLY_DEMO=true NEXT_TELEMETRY_DISABLED=1
 RUN npm run build && npm prune --omit=dev --ignore-scripts && rm -rf .next/cache
 
 FROM node:24-trixie-slim
 WORKDIR /app
-ENV NODE_ENV=production TAPD_DEMO=1 NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production TAPD_DEMO=1 READ_ONLY_DEMO=true NEXT_TELEMETRY_DISABLED=1
 COPY --from=build --chown=node:node /app ./
 USER node
 CMD ["node", "scripts/demo-server.mjs"]

@@ -1,15 +1,22 @@
-import { all, one } from "@/lib/db";
+import { deny } from "@/lib/access";
+import { currentUser } from "@/lib/auth";
+import { NeedsPlan, spendPass } from "@/lib/billing";
+import { all } from "@/lib/db";
 import { fail } from "@/lib/http";
+import { unlimited } from "@/lib/plans";
 import { createReel, type Cut } from "@/lib/reels";
 import type { Reel } from "@/lib/types";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/players/[id]/reels">) {
-  return Response.json({ reels: all<Reel>("SELECT * FROM reels WHERE player_id=? ORDER BY created_at DESC", (await ctx.params).id) });
+  const { id } = await ctx.params, no = await deny("player", id, "read");
+  if (no) return no;
+  return Response.json({ reels: all<Reel>("SELECT * FROM reels WHERE player_id=? ORDER BY created_at DESC", id) });
 }
 
 export async function POST(req: Request, ctx: RouteContext<"/api/players/[id]/reels">) {
   const { id } = await ctx.params;
-  if (!one("SELECT id FROM players WHERE id=?", id)) return fail("Player not found.", 404);
+  const no = await deny("player", id);
+  if (no) return no;
   const b = await req.json().catch(() => ({}));
   if (b.kind !== "coach" && b.kind !== "social") return fail("Unknown reel type.");
   if (b.framing != null && b.framing !== "full" && b.framing !== "zoomed") return fail("Unknown framing.");
@@ -22,8 +29,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/players/[id]/re
     cuts = b.clips.map((c: Cut) => ({ id: c.id, start: c.start, end: c.end }));
   } else if (Array.isArray(b.tags)) cuts = b.tags.slice(0, 60).map((x: unknown) => ({ id: String(x) }));
   try {
-    return Response.json({ id: createReel(id, b.kind, cuts, b.framing ?? "full") });
+    const user = (await currentUser())!;
+    return Response.json({ id: createReel(id, b.kind, cuts, b.framing ?? "full", unlimited(user) ? undefined : (games) => spendPass(user, games)) });
   } catch (e) {
+    if (e instanceof NeedsPlan) return fail(e.message, 402, "upgrade");
     return fail((e as Error).message);
   }
 }

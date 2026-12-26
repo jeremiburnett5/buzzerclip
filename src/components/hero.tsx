@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Depth } from "./motion";
 import { Photo } from "./photo";
 import { Punch } from "./punch";
-import { ROLES, Segmented, useRole, type Role } from "./role";
+import { ROLES, Segmented, useRole, useStart, type Role } from "./role";
 
 /** Holds both versions in the same spot and fades between them, so nothing below moves. The hidden one can't be read out or tabbed to. */
 function Swap({ children, className = "" }: { children: (role: Role, on: boolean) => React.ReactNode; className?: string }) {
@@ -14,14 +14,14 @@ function Swap({ children, className = "" }: { children: (role: Role, on: boolean
 type Props = { page: string; film: string; plays: number; score?: number; matches: string; name: string; line: string };
 
 export function Hero({ page, film, plays, score, matches, name, line }: Props) {
-  const { role, pick } = useRole();
+  const { role, pick } = useRole(), start = useStart();
   const copy = {
     player: { eyebrow: "While other players wait days for film, yours is already in a coach's inbox.", title: "From game film to college coaches in minutes.",
       text: "**Your coach doesn't need Hudl.** Upload any game, tap the plays, and leave with a 16:9 coach reel, 9:16 social cut, live recruiting page, and matched college programs __in minutes__.",
-      go: ["Build My First Reel Now", "/athlete?new"], more: ["View Sample Recruiting Page", page] },
+      go: ["Build My First Reel Now", start("player")], more: ["View Sample Recruiting Page", page], price: "Start for $9 (1 game) · $9.92/mo all season" },
     coach: { eyebrow: "Less than half the price of Hudl. Zero sales calls.", title: "The full team film room for $699 a year.",
       text: "Full-program film room for __$699/year__—**less than half of Hudl**, with __zero sales calls__. Upload any game or record live, tag with keys 1–9, and deliver reels to every player automatically.",
-      go: ["Open Coach Film Room", "/dashboard?role=coach"], more: ["Compare Tapd vs. Hudl", "#compare"] },
+      go: ["Open Coach Film Room", start("coach")], more: ["Compare Tapd vs. Hudl", "#compare"], price: "Single team $349/yr · Full program $699/yr · Less than half of Hudl" },
   };
   const badge = "block rounded-lg bg-accent px-4 py-3 shadow-xl shadow-black transition-[translate,background-color] duration-300 ease-out group-hover:-translate-y-1.5 hover:bg-accent-hi";
   return (
@@ -36,7 +36,8 @@ export function Hero({ page, film, plays, score, matches, name, line }: Props) {
             <div className="mt-7 flex flex-wrap gap-3 md:mt-8 sm:flex-nowrap lg:flex-wrap xl:flex-nowrap">
               <Link href={c.go[1]} className="btn btn-go btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.go[0]}</Link>
               <Link href={c.more[1]} className="btn btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.more[0]}</Link>
-            </div></>; }}</Swap>
+            </div>
+            <p className="mt-5 text-[0.8125rem] leading-6 tracking-[-0.01em] text-chalk/75 tabular-nums sm:text-sm lg:whitespace-nowrap">{c.price} · <a href="#pricing" className="font-semibold whitespace-nowrap text-chalk underline-offset-4 hover:underline">See plans →</a></p></>; }}</Swap>
         </div>
         <div className="group relative isolate min-w-0 pb-16 sm:px-8 sm:pb-14">
           <div aria-hidden className="absolute -inset-x-10 inset-y-0 -z-10 bg-[radial-gradient(closest-side,rgba(124,58,237,0.16),transparent)]" />

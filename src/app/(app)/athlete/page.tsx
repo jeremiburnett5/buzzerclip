@@ -1,16 +1,24 @@
 import Link from "next/link";
 import { AthleteForm } from "@/components/athlete-form";
+import { redirect } from "next/navigation";
+import { listing } from "@/lib/access";
+import { currentUser } from "@/lib/auth";
 import { all } from "@/lib/db";
+import { demo } from "@/lib/env";
+import { authUrl } from "@/lib/plans";
 import type { Player } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Athletes" };
 
 export default async function AthletePicker({ searchParams }: PageProps<"/athlete">) {
-  const q = await searchParams, { code } = q;
+  const q = await searchParams, { code } = q, fresh = "new" in q;
+  // Someone who came to start a reel most likely has no account yet.
+  if (fresh && !demo() && !(await currentUser())) redirect(authUrl("signup", { role: "player", next: "/athlete?new", code: typeof code === "string" ? code.slice(0, 20) : undefined }));
+  const { where, owner } = await listing("/athlete");
   const players = all<Player & { team: string; plays: number }>(`SELECT p.*, t.name team, (SELECT count(*) FROM tags WHERE player_id=p.id) plays
-    FROM players p JOIN teams t ON t.id=p.team_id WHERE t.sport='Basketball' ORDER BY p.name`);
-  if ("new" in q || !players.length) return (
+    FROM players p JOIN teams t ON t.id=p.team_id WHERE ${where} AND t.sport='Basketball' ORDER BY p.name`, owner);
+  if (fresh || !players.length) return (
     <div className="mx-auto max-w-2xl">
       <AthleteForm code={typeof code === "string" ? code.slice(0, 20) : ""} />
       {!!players.length && <p className="mt-5 text-sm text-dim">Already set up? <Link href="/athlete" className="text-chalk underline">Pick your player</Link></p>}

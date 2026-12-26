@@ -1,9 +1,12 @@
+import { deny } from "@/lib/access";
 import { one, run } from "@/lib/db";
 import { fail, str } from "@/lib/http";
 import { isPlayType, type Game, type Tag } from "@/lib/types";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/tags/[id]">) {
-  const tag = one<Tag>("SELECT * FROM tags WHERE id=?", (await ctx.params).id);
+  const { id } = await ctx.params, no = await deny("tag", id);
+  if (no) return no;
+  const tag = one<Tag>("SELECT * FROM tags WHERE id=?", id);
   if (!tag) return fail("Play not found.", 404);
   const g = one<Game>("SELECT * FROM games WHERE id=?", tag.game_id)!;
   const b = await req.json();
@@ -25,6 +28,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/tags/[id]">) {
 }
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/tags/[id]">) {
-  run("DELETE FROM tags WHERE id=?", (await ctx.params).id);
+  const { id } = await ctx.params, no = await deny("tag", id);
+  if (no) return no;
+  run("DELETE FROM tags WHERE id=?", id);
   return Response.json({ ok: true });
 }

@@ -1,9 +1,12 @@
+import { deny } from "@/lib/access";
 import { newId, one, run } from "@/lib/db";
 import { fail, str } from "@/lib/http";
 import { isPlayType, playType, type Game, type Tag } from "@/lib/types";
 
 export async function POST(req: Request, ctx: RouteContext<"/api/games/[id]/tags">) {
-  const g = one<Game>("SELECT * FROM games WHERE id=?", (await ctx.params).id);
+  const { id: gameId } = await ctx.params, no = await deny("game", gameId);
+  if (no) return no;
+  const g = one<Game>("SELECT * FROM games WHERE id=?", gameId);
   if (!g) return fail("Game not found.", 404);
   const b = await req.json();
   const t = Number(b.t);

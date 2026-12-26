@@ -45,8 +45,8 @@ export function builderClips(playerId: string, kind: ReelKind): { clips: Builder
   };
 }
 
-/** Trims belong to this reel only. The tagged play keeps its own start and end. */
-export function createReel(playerId: string, kind: ReelKind, cuts?: Cut[], framing: Framing = "full") {
+/** Trims belong to this reel only. The tagged play keeps its own start and end. `allow` gets the games used and can throw to stop it. */
+export function createReel(playerId: string, kind: ReelKind, cuts?: Cut[], framing: Framing = "full", allow?: (games: string[]) => void) {
   const clips = playerClips(playerId);
   const chosen = !cuts?.length ? pickTop(clips, kind) : cuts.filter((x, i) => cuts.findIndex((y) => y.id === x.id) === i).map((x) => {
     const c = clips.find((y) => y.id === x.id);
@@ -58,6 +58,7 @@ export function createReel(playerId: string, kind: ReelKind, cuts?: Cut[], frami
   });
   if (!chosen.length) throw new Error("Tag at least one play for this player first. Turnovers are left out unless starred.");
   if (chosen.reduce((n, c) => n + c.end - c.start, 0) > LONGEST) throw new Error("A reel can be up to 10 minutes long. Take out or shorten some plays.");
+  allow?.([...new Set(chosen.map((c) => c.game_id))]);
   return queueReel(playerId, kind, chosen, framing);
 }
 

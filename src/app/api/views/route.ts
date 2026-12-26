@@ -1,8 +1,10 @@
 import { newId, one, run } from "@/lib/db";
+import { demo } from "@/lib/env";
 import { fail, str } from "@/lib/http";
 
 /** First call logs an open and returns an id. Later calls with that id report seconds watched. */
 export async function POST(req: Request) {
+  if (demo()) return Response.json({ id: null });
   const b = await req.json();
   if (b.id) {
     const s = Math.min(36000, Number(b.seconds) || 0);

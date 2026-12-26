@@ -3,17 +3,19 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
+import { useAccount } from "./account-ui";
 import { BoxScore } from "./box-score";
 import { Err } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
 import { ReelBuilder } from "./reel-builder";
+import { PAGE_CLOSED } from "./reels";
 
 const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
 // The plays people tag most come first. Keys 1–9 stay the same.
 const BUTTONS = (["three", "finish", "steal", "assist", "block", "rebound", "big", "defense", "turnover"] as const).map(playType);
 
-export function Workspace({ initial, initialTags, players, ai, player = null, heading, menu }:
-  { initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode }) {
+export function Workspace({ initial, initialTags, players, ai, player = null, heading, menu, sample }:
+  { initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
   const [game, setGame] = useState(initial);
   const [tags, setTags] = useState(initialTags);
   const [who, setWho] = useState(player);                     // player the next tag goes to
@@ -112,7 +114,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
   const share = async () => {
     const url = `${location.origin}/games/${game.id}`;
     if (navigator.maxTouchPoints > 0 && navigator.share) try { await navigator.share({ title: game.title, url }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
-    try { await navigator.clipboard.writeText(url); setShared("Film link copied. Anyone who opens it can watch and tag."); } catch { setShared(url); }
+    try { await navigator.clipboard.writeText(url); setShared(sample ? "Film link copied." : "Film link copied. It opens on any device signed in to your account."); } catch { setShared(url); }
   };
   const score = () => { video.current?.pause(); setBox(true); };
   const shut = (e: React.MouseEvent) => { e.currentTarget.closest("details")!.open = false; };
@@ -163,7 +165,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
 
   return (
     <div data-studio>
-    {bar(<Export key={who ?? "team"} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {bar(<Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -313,11 +315,11 @@ function Breakdown({ tags, players, onPick }: { tags: Tag[]; players: Player[]; 
 const CONTROL = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-white/10";
 
 /** Opens the reel builder for one player, starting with the jersey picked for tagging. In the header on desktop; opens from the bottom bar on phones. */
-function Export({ players, tags, initial, open, onBuild }: { players: Player[]; tags: Tag[]; initial: string; open: boolean; onBuild: () => void }) {
+function Export({ players, tags, initial, open, onBuild, sample }: { sample: boolean; players: Player[]; tags: Tag[]; initial: string; open: boolean; onBuild: () => void }) {
   const [building, setBuilding] = useState<ReelKind | null>(null);
   const [id, setId] = useState(initial);
   const [said, setSaid] = useState("");
-  const [made, setMade] = useState(false);
+  const [made, setMade] = useState(false), { live, upgrade } = useAccount();
   const p = players.find((x) => x.id === id), plays = tags.filter((t) => t.player_id === id).length;
   const build = (kind: ReelKind) => { setSaid(""); setMade(false); setBuilding(kind); onBuild(); };
   const small = "md:h-9 md:px-3 md:text-sm";
@@ -331,6 +333,7 @@ function Export({ players, tags, initial, open, onBuild }: { players: Player[]; 
         <button className={`btn btn-go ${small}`} disabled={!p} onClick={() => build("coach")}>Make 16:9 Coach Reel</button>
         <button className={`btn btn-go ${small}`} disabled={!p} onClick={() => build("social")}>Make 9:16 Social Reel</button>
         <button className={`btn ${small}`} disabled={!p} onClick={async () => {
+          if (!live && !sample) return upgrade(PAGE_CLOSED);
           const url = `${location.origin}/p/${p!.slug}`; setMade(false);
           try { await navigator.clipboard.writeText(url); setSaid(`Copied the link to ${p!.name}'s page.`); } catch { setSaid(url); }
         }}>Copy Recruiting Page Link</button></div>

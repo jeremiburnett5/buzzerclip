@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WithAccount } from "@/components/account";
 import { DemoNote } from "@/components/demo-note";
 import { Audience } from "@/components/audience";
 import { Breakdown } from "@/components/breakdown";
@@ -18,15 +19,15 @@ export default function Landing() {
   const s = sample(), page = s.player ? `/p/${s.player.slug}?preview=1` : "/athlete";
   const film = s.game ? `/games/${s.game.id}` : "/dashboard?role=coach";
   return (
-    <RoleProvider>
+    <WithAccount><RoleProvider>
       <DemoNote />
       <header className="sticky top-0 z-20 bg-ink/95">
         <div className="wrap flex h-16 items-center justify-between gap-4">
           <Link href="/" aria-label="Tapd home"><Logo /></Link>
           <nav className="flex items-center gap-4 text-sm font-semibold sm:gap-8 sm:text-base">
             <a href="#how" className="hidden py-3 text-chalk/75 hover:text-chalk md:block">How It Works</a>
-            {s.player && <Link href={page} className="hidden py-3 text-chalk/75 hover:text-chalk min-[480px]:block">Sample Page</Link>}
-            <a href="#pricing" className="py-3 text-chalk/75 hover:text-chalk">Pricing</a>
+            {s.player && <Link href={page} className="hidden py-3 whitespace-nowrap text-chalk/75 hover:text-chalk sm:block">Sample Page</Link>}
+            <a href="#pricing" className="hidden py-3 text-chalk/75 hover:text-chalk min-[480px]:block">Pricing</a>
             <OpenApp />
           </nav>
         </div>
@@ -47,6 +48,6 @@ export default function Landing() {
         </section>
       </main>
       <footer className="border-t border-white/10 bg-ink"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players shown are samples. Photos from Pexels.</span></div></footer>
-    </RoleProvider>
+    </RoleProvider></WithAccount>
   );
 }

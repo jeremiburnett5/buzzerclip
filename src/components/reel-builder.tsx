@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, INTRO, playType, type BuilderClip, type Framing, type Player, type ReelKind } from "@/lib/types";
+import { useGate } from "./account-ui";
 import { Err, useSubmit } from "./forms";
 import { Star, Up } from "./icons";
 
@@ -14,14 +15,15 @@ export function ReelBuilder({ player, kind, onClose, onMade }: { player: Player;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [framing, setFraming] = useState<Framing>("full");
   const [said, setSaid] = useState("");
-  const { busy, error, go, setError } = useSubmit();
+  const { busy, error, go, setError } = useSubmit(), gate = useGate();
+  const [pass, setPass] = useState<{ passes: number; unlocked: string[] }>({ passes: 0, unlocked: [] });
   const name = kind === "coach" ? "16:9 Coach Reel" : "9:16 Social Reel";
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     let live = true;
-    api<{ clips: BuilderClip[]; picks: string[] }>(`/api/players/${player.id}/clips?kind=${kind}`)
-      .then((r) => { if (live) setRows(r.clips.map((c) => ({ ...c, on: r.picks.includes(c.id) }))); }, (e: Error) => { if (live) setError(e.message); });
+    api<{ clips: BuilderClip[]; picks: string[]; passes: number; unlocked: string[] }>(`/api/players/${player.id}/clips?kind=${kind}`)
+      .then((r) => { if (live) { setPass(r); setRows(r.clips.map((c) => ({ ...c, on: r.picks.includes(c.id) }))); } }, (e: Error) => { if (live) setError(e.message); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.id, kind]);
@@ -39,10 +41,11 @@ export function ReelBuilder({ player, kind, onClose, onMade }: { player: Player;
     // Moving a row in the page can drop keyboard focus.
     requestAnimationFrame(() => button.focus());
   };
-  const make = () => go(async () => {
+  const locked = [...new Map(on.filter((r) => !pass.unlocked.includes(r.game_id)).map((r) => [r.game_id, r.title])).values()];
+  const make = () => go(() => gate(async () => {
     await api(`/api/players/${player.id}/reels`, "POST", { kind, ...(kind === "social" && { framing }), clips: on.map(({ id, start, end }) => ({ id, start, end })) });
     onMade(); close();
-  });
+  }));
   // Browsers can hold back the dialog's own close event, so buttons don't wait for it. Escape still uses it.
   const close = () => { dialog.current?.close(); onClose(); };
 
@@ -92,6 +95,7 @@ export function ReelBuilder({ player, kind, onClose, onMade }: { player: Player;
       <footer className="grid gap-3 border-t border-line p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
         <p className="flex flex-wrap justify-between gap-x-4 text-sm"><span className="font-semibold tabular-nums" role="status">{on.length} {on.length === 1 ? "clip" : "clips"} · ~{clock(Math.round(total))}</span>
           {kind === "coach" && <span className="text-dim">Includes a {INTRO}s intro card</span>}</p>
+        {!!locked.length && locked.length <= pass.passes && <p className="text-sm text-dim">This uses your First-Game Pass on {locked.join(" and ")}. More reels from {locked.length === 1 ? "that game" : "those games"} are included.</p>}
         <Err>{error}</Err>
         <button type="button" className="btn btn-go w-full" disabled={busy || !on.length} onClick={make}>Export {name}</button>
       </footer>

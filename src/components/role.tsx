@@ -1,9 +1,12 @@
 "use client";
 import Link from "next/link";
+import { authUrl } from "@/lib/plans";
+import { AccountMenu, useAccount } from "./account-ui";
 import { createContext, useContext, useState } from "react";
 import { Slide } from "./motion";
 
-export type Role = "player" | "coach";
+import type { Role } from "@/lib/plans";
+export type { Role };
 export const ROLES = [["player", "Player / Parent"], ["coach", "Coach / Team"]] as const;
 const Picked = createContext<{ picked: Role | null; pick: (r: Role) => void }>({ picked: null, pick: () => {} });
 
@@ -29,8 +32,19 @@ export function Segmented<T extends string>({ label, options, value, onPick, cla
   );
 }
 
-/** Opens the side the visitor picked. */
+/** The top right corner of the homepage. */
 export function OpenApp() {
-  const { picked } = useRole();
-  return <Link href={picked ? `/dashboard?role=${picked}` : "/dashboard"} className="btn btn-go btn-sm sm:h-10">Open App</Link>;
+  const { picked } = useRole(), { user, demo } = useAccount();
+  return <div className="flex items-center gap-3 sm:gap-4">
+    {(user || demo) && <Link href={picked ? `/dashboard?role=${picked}` : "/dashboard"} className={`btn btn-sm sm:h-10 ${user ? "btn-go" : "max-sm:hidden"}`}>Open App</Link>}
+    <AccountMenu role={picked} /></div>;
+}
+
+/** Where "start" buttons lead: into the app, or to a new account first. */
+export function useStart() {
+  const { user, demo } = useAccount();
+  return (role: Role) => {
+    const next = role === "coach" ? "/dashboard?role=coach" : "/athlete?new";
+    return user || demo ? next : authUrl("signup", { role, next });
+  };
 }

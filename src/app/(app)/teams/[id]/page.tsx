@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { GameForm } from "@/components/forms";
 import { Roster } from "@/components/roster";
 import { aiEnabled } from "@/lib/ai";
+import { SampleNote } from "@/components/account";
+import { view } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { clock, type Game, type Player, type Team } from "@/lib/types";
@@ -12,7 +14,7 @@ export const dynamic = "force-dynamic";
 const STATUS = { waiting: "Waiting for video", processing: "Processing", failed: "Needs attention", recording: "Recording not finished", ready: "" };
 
 export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
-  const { id } = await params;
+  const { id } = await params, { sample } = await view("team", id, `/teams/${id}`);
   const team = one<Team>("SELECT * FROM teams WHERE id=?", id);
   if (!team) notFound();
   const players = all<Player & { plays: number }>(
@@ -21,6 +23,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
     "SELECT g.*, (SELECT count(*) FROM tags WHERE game_id=g.id) plays FROM games g WHERE team_id=? ORDER BY created_at DESC", id);
   return (
     <>
+      {sample && <SampleNote />}
       <h1 className="h1 break-words">{team.name}</h1>
       <p className="mt-2 mb-8 text-dim">{[team.sport, team.season].filter(Boolean).join(", ")}</p>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -41,9 +44,9 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
               ))}
             </ul>
           </section>
-          <Roster teamId={id} hoops={team.sport === "Basketball"} players={players} reads={aiEnabled()} />
+          <Roster teamId={id} locked={sample} hoops={team.sport === "Basketball"} players={players} reads={aiEnabled()} />
         </div>
-        <GameForm teamId={id} ytdlp={await hasTool(YTDLP, "--version")} />
+        {!sample && <GameForm teamId={id} ytdlp={await hasTool(YTDLP, "--version")} />}
       </div>
     </>
   );

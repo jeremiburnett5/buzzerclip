@@ -61,6 +61,8 @@ export type Program = {
   head_coach_name: string | null; head_coach_title: string | null; head_coach_email: string | null;
   recruiting_coach_name: string | null; recruiting_coach_title: string | null; recruiting_coach_email: string | null;
   questionnaire_url: string | null; source_url: string | null; last_verified_at: string | null; last_checked_at: string | null;
+  /** The school publishes an email, but this account's plan doesn't include it. */
+  locked?: boolean;
 };
 export const OUTREACH = ["Matched", "Sent", "Viewed", "Replied"] as const;
 export type OutreachStatus = (typeof OUTREACH)[number];

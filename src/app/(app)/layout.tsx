@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { WithAccount } from "@/components/account";
 import { AppNav } from "@/components/app-nav";
 import { DemoNote } from "@/components/demo-note";
 import { Mark } from "@/components/logo";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return (
+  return (<WithAccount>
     <div className="group/app flex min-h-dvh flex-col max-md:has-data-bottom-bar:pb-16">
       <DemoNote />
       <header className="border-b border-line bg-ink">
@@ -21,5 +22,5 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <Link href="/ambassadors" className="py-2 hover:text-chalk">Ambassador codes</Link></div>
       </footer>
     </div>
-  );
+  </WithAccount>);
 }

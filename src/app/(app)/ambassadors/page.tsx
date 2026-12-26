@@ -1,19 +1,21 @@
 import { CodeForm } from "@/components/ambassadors";
+import { listing } from "@/lib/access";
 import { all } from "@/lib/db";
 import type { PromoCode } from "@/lib/promo";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ambassador codes" };
 
-export default function Ambassadors() {
-  const codes = all<PromoCode & { uses: number; last: string | null }>(`SELECT c.*, count(r.id) uses, max(r.created_at) last
-    FROM promo_codes c LEFT JOIN referrals r ON r.code=c.code GROUP BY c.code ORDER BY uses DESC, c.created_at DESC`);
-  const players = all<{ id: string; name: string; jersey: string }>("SELECT id, name, jersey FROM players ORDER BY name");
+export default async function Ambassadors() {
+  const { user, where, owner } = await listing("/ambassadors");
+  const codes = all<PromoCode & { uses: number; last: string | null }>(`SELECT c.*, count(r.id) uses, max(r.createdAt) last
+    FROM promo_codes c LEFT JOIN ambassador_referrals r ON r.code=c.code WHERE c.userId IS ? GROUP BY c.code ORDER BY uses DESC, c.created_at DESC`, user?.id ?? null);
+  const players = all<{ id: string; name: string; jersey: string }>(`SELECT p.id, p.name, p.jersey FROM players p JOIN teams t ON t.id=p.team_id WHERE ${where} ORDER BY p.name`, owner);
   return (
     <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section>
         <h1 className="h1">Ambassador codes</h1>
-        <p className="mt-3 mb-8 max-w-prose text-dim">Each code drops the First-Game Pass from $9 to $7. A use is counted when someone creates a profile with it.</p>
+        <p className="mt-3 mb-8 max-w-prose text-dim">Each code drops the First-Game Pass from $9 to $7. A use is counted when someone pays with it.</p>
         {codes.length ? <div className="panel overflow-x-auto"><table className="w-full text-left">
           <thead><tr className="border-b border-line text-sm text-dim">{["Code", "Player", "Last used", "Uses"].map((h, i) => <th key={h} className={`px-4 py-3 font-medium ${i === 2 ? "hidden sm:table-cell" : ""} ${i === 3 ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">{codes.map((c) => <tr key={c.code}><td className="num px-4 py-3 text-xl">{c.code}</td><td className="px-4">{c.owner}</td>

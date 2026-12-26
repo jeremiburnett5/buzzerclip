@@ -1,27 +1,17 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
-import { api } from "@/lib/client";
-import { Err, useSubmit } from "./forms";
+import type { Interval, PaidPlan } from "@/lib/plans";
+import { Problem, PromoField, useCheckout, type Applied } from "./checkout";
 import { Punch } from "./punch";
 import { ROLES, Segmented, useRole } from "./role";
 
 export function Pricing() {
-  const [applied, setApplied] = useState<{ code: string; owner: string } | null>(null);
+  const [applied, setApplied] = useState<Applied>(null);
   const [billing, setBilling] = useState<"monthly" | "yearly">("yearly"), yearly = billing === "yearly";
   const { role, pick } = useRole();
-  const { busy, error, go } = useSubmit();
-  const promo = <form className="mb-4" onSubmit={(e) => {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code"));
-    setApplied(null);
-    go(async () => setApplied(await api("/api/promo", "POST", { code })));
-  }}>
-    <label className="label" htmlFor="promo">$7 with a player promo code</label>
-    <div className="flex gap-2"><input id="promo" name="code" required maxLength={20} autoComplete="off" autoCapitalize="characters" className="field uppercase placeholder:normal-case" placeholder="Code" />
-      <button className="btn" disabled={busy}>Apply</button></div>
-    <div className="mt-2 min-h-5" role="status"><Err>{error}</Err>{applied && <p className="text-sm">{applied.code} from {applied.owner} takes $2 off.</p>}</div>
-  </form>;
+  const { busy, problem, start } = useCheckout();
+  const every: Interval = yearly ? "year" : "month";
+  const buy = (plan: PaidPlan) => ({ busy: busy === plan, onBuy: () => start(plan, every, { code: plan === "first_game" ? applied?.code : undefined }) });
   const player = role === "player";
   return (
     <section id="pricing" className="bg-ink"><div className="wrap py-14 md:py-24 lg:py-28"><div className="mx-auto max-w-4xl">
@@ -34,24 +24,25 @@ export function Pricing() {
       </div>
       {/* Both sets stay in the page, so a promo code isn't lost when someone looks at the other one. */}
       <div hidden={!player} className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" href={`/athlete?new${applied ? `&code=${applied.code}` : ""}`} cta={`Start First Game — ${applied ? "$7" : "$9"}`}
-          items={["One game, tagged and cut", "16:9 coach reel + 9:16 social cut", "Live recruiting page"]}>{promo}</Plan>
-        <Plan top name="Athlete All-Season" price={yearly ? "$9.92" : "$19"} unit="/mo" alt={yearly ? "billed $119/yr · Save 48%" : "or $119/yr billed yearly"} href="/athlete?new" cta="Start All-Season"
+        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" {...buy("first_game")} cta={`Start First Game — ${applied ? "$7" : "$9"}`}
+          items={["One game, tagged and cut", "16:9 coach reel + 9:16 social cut", "Live recruiting page"]}><PromoField id="promo" applied={applied} onApply={setApplied} /></Plan>
+        <Plan top name="Athlete All-Season" price={yearly ? "$9.92" : "$19"} unit="/mo" alt={yearly ? "billed $119/yr · Save 48%" : "or $119/yr billed yearly"} {...buy("athlete")} cta="Start All-Season"
           items={["Unlimited games and reels", "College fit scoring", "Coach email drafts under 75 words", "See when coaches view your recruiting page"]} />
       </div>
       <div hidden={player} className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Plan name="Single Team / AAU" price={yearly ? "$29" : "$39"} unit="/mo" alt={yearly ? "billed $349/yr · Save 25%" : "or $349/yr billed yearly"} href="/dashboard?role=coach" cta="Start Single Team"
+        <Plan name="Single Team / AAU" price={yearly ? "$29" : "$39"} unit="/mo" alt={yearly ? "billed $349/yr · Save 25%" : "or $349/yr billed yearly"} {...buy("team")} cta="Start Single Team"
           items={["1 roster, up to 15 players", "Full film room with 1–9 hotkey tagging", "Breakdowns by jersey", "Smart Roster Import", "Reels for every player"]} />
-        <Plan top name="Full Program / High School" price={yearly ? "$58.25" : "$69"} unit="/mo" alt={yearly ? "billed $699/yr · Less than half of Hudl" : "or $699/yr billed yearly"} href="/dashboard?role=coach" cta="Switch Your Program"
+        <Plan top name="Full Program / High School" price={yearly ? "$58.25" : "$69"} unit="/mo" alt={yearly ? "billed $699/yr · Less than half of Hudl" : "or $699/yr billed yearly"} {...buy("program")} cta="Switch Your Program"
           items={["Varsity, JV and Freshman rosters", "Unlimited assistant coaches", "Live sideline recording", "Recruiting pages for every player"]} />
       </div>
+      <div className="mt-6 empty:hidden"><Problem problem={problem} /></div>
       <p className="mt-8 text-lg"><b>First-reel guarantee.</b> <span className="text-dim">If your first reel isn&apos;t worth sending to a coach, get a full refund in one click.</span></p>
-      <p className="mt-2 text-lg text-dim">Free during the preview. No card needed.</p>
+      <p className="mt-2 text-lg text-dim">Free to upload and tag. No card needed until you export.</p>
     </div></div></section>
   );
 }
 
-function Plan({ name, price, was, unit, alt, items, href, cta, top, children }: { name: string; price: string; was?: string; unit: string; alt?: string; items: string[]; href: string; cta: string; top?: boolean; children?: React.ReactNode }) {
+function Plan({ name, price, was, unit, alt, items, busy, onBuy, cta, top, children }: { name: string; price: string; was?: string; unit: string; alt?: string; items: string[]; busy: boolean; onBuy: () => void; cta: string; top?: boolean; children?: React.ReactNode }) {
   return (
     <article className={`relative flex flex-col rounded-lg p-6 sm:p-9 ${top ? "bg-accent" : "bg-panel"}`}>
       <h3 className="text-xl leading-tight font-semibold tracking-[-0.02em]">{name}</h3>
@@ -60,7 +51,7 @@ function Plan({ name, price, was, unit, alt, items, href, cta, top, children }: 
       <p className={`mt-4 min-h-6 ${top ? "text-white" : "text-dim"}`}>{alt}</p>
       <ul className={`bullets my-6 text-lg sm:my-8 ${top ? "marker:text-white" : ""}`}>{items.map((i) => <li key={i}>{i}</li>)}</ul>
       {children}
-      <Link href={href} className={`btn btn-lg mt-auto px-3 ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : ""}`}>{cta}</Link>
+      <button type="button" disabled={busy} onClick={onBuy} className={`btn btn-lg mt-auto px-3 ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : ""}`}>{busy ? "Opening checkout" : cta}</button>
     </article>
   );
 }

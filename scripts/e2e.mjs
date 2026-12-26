@@ -19,6 +19,16 @@ const luma = (f, t) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1
 const film = (out, ...codec) => ff("-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=100,format=gray,geq=lum='20+2*floor(T)',format=yuv420p",
   "-f", "lavfi", "-i", "sine=440:d=100", "-shortest", ...codec, out);
 
+// Every request to the app carries the current account's cookie, unless it's sent as someone else.
+const web = globalThis.fetch;
+let me = "";
+globalThis.fetch = (u, o = {}) => web(u, String(u).startsWith(base) ? { ...o, headers: { ...(me && { cookie: me }), ...o.headers } } : o);
+const as = async (who, work) => { const was = me; me = who; try { return await work(); } finally { me = was; } };
+const post = (url, body) => web(base + url, { method: "POST", body: JSON.stringify(body) });
+const cookieOf = (r) => r.headers.get("set-cookie")?.split(";")[0] ?? "";
+const join = async (email, role = "player", more = {}) => { const r = await post("/api/auth/signup", { name: "Test Person", email, password: "correct horse", role, ...more }); assert.equal(r.status, 200, await r.clone().text()); return cookieOf(r); };
+const sql = (q, ...p) => { const d = new Database(path.join(work, "data/buzzerclip.db")); try { const s = d.prepare(q); return s.reader ? s.all(...p) : s.run(...p); } finally { d.close(); } };
+
 let passed = 0;
 const check = async (name, fn) => { const t = Date.now(); await fn(); passed++; console.log(`ok  ${name} (${Date.now() - t}ms)`); };
 const call = async (url, method = "GET", body, want = 200) => {
@@ -43,6 +53,22 @@ const ai = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d
   s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify(photo ? { players: [{ jersey: "#4", name: "Hill, Marcus", position: "pg", height: "6-2" }] } : { plays }) }] }));
 }); }).listen(AI);
 
+// A stand-in for Stripe that remembers what was asked for. Tests change `shop` to act out payments.
+const PAY = 3196, shop = { sessions: {}, subs: {}, events: {}, asked: [] };
+const till = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
+  const f = Object.fromEntries(new URLSearchParams(b)), [, , kind, a, id] = q.url.split("?")[0].split("/"), send = (o) => { s.statusCode = o ? 200 : 404; s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o ?? { error: { type: "invalid_request_error", code: "resource_missing", message: "No such thing" } })); };
+  if (q.method === "POST" && kind === "checkout") {
+    const n = `cs_test_${Object.keys(shop.sessions).length + 1}`; shop.asked.push(f);
+    const metadata = Object.fromEntries(Object.entries(f).filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
+    return send(shop.sessions[n] = { id: n, object: "checkout.session", url: `https://checkout.stripe.test/${n}`, status: "open", payment_status: "unpaid", client_reference_id: f.client_reference_id, metadata, amount_total: Number(f["line_items[0][price_data][unit_amount]"]), customer: f.customer ?? `cus_${n}`, subscription: null, mode: f.mode });
+  }
+  if (q.method === "POST" && kind === "billing_portal") return send({ id: "bps_1", object: "billing_portal.session", url: `https://billing.stripe.test/${f.customer}` });
+  send(kind === "checkout" ? shop.sessions[id] : kind === "subscriptions" ? shop.subs[a] : kind === "events" ? shop.events[a] : null);
+}); }).listen(PAY);
+const HOOK = "whsec_test_only";
+const { default: Stripe } = await import("stripe");
+const hook = (event, { secret = HOOK, at = base } = {}) => { const payload = JSON.stringify({ id: "evt_1", object: "event", ...event }); return web(`${at}/api/billing/webhook`, { method: "POST", body: payload, headers: { "stripe-signature": Stripe.webhooks.generateTestHeaderString({ payload, secret }) } }); };
+
 // A database from before the rename, so every run also checks the upgrade.
 fs.mkdirSync(path.join(work, "data"));
 const old = new Database(path.join(work, "data/buzzerclip.db"));
@@ -59,7 +85,8 @@ old.exec(`CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEX
 old.close();
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root,
-  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}` } });
+  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: "",
+    STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: HOOK, STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
 // A folder with someone's own team in it, which the public demo must refuse.
@@ -91,16 +118,39 @@ try {
     }
   });
   await check("a BuzzerClip database upgrades in place", async () => {
-    const { tags } = await call("/api/games/og"); assert.equal(tags[0].type, "finish"); assert.equal(tags[0].player_id, "op");
+    const [tag] = sql("SELECT * FROM tags WHERE game_id='og'"); assert.equal(tag.type, "finish"); assert.equal(tag.player_id, "op");
+    // Made before accounts existed, so it has no owner: private film stays closed, and the link already shared keeps working.
+    await call("/api/games/og", "GET", undefined, 401); assert.equal((await fetch(`${base}/media/game/og`)).status, 404);
     const r = await fetch(`${base}/player/op`); assert.equal(r.status, 200); assert.match(r.url, /\/p\/jose-old-timer-[a-z2-9]{6}$/);
   });
+  let coach;
+  await check("accounts: signing up, in and out, and what a cookie is worth", async () => {
+    const good = { name: "Pat Lee", email: "Pat@Example.com ", password: "correct horse", role: "coach" };
+    for (const bad of [{ name: "" }, { email: "nope" }, { password: "short" }, { role: "admin" }]) assert.equal((await post("/api/auth/signup", { ...good, ...bad })).status, 400, JSON.stringify(bad));
+    const r = await post("/api/auth/signup", good), set = r.headers.get("set-cookie"); assert.equal(r.status, 200); assert.match(set, /HttpOnly/i); assert.match(set, /SameSite=lax/i); assert.doesNotMatch(set, /Secure/i);
+    assert.match((await web(`${base}/api/auth/login`, { method: "POST", headers: { "x-forwarded-proto": "https" }, body: JSON.stringify({ email: "pat@example.com", password: "correct horse" }) })).headers.get("set-cookie"), /Secure/i);
+    const [u] = sql("SELECT * FROM users"); assert.equal(u.email, "pat@example.com"); assert.equal(u.plan, "free"); assert.match(u.passwordHash, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    assert.equal((await post("/api/auth/signup", { ...good, email: "pat@example.com" })).status, 409);
+    coach = cookieOf(r); assert.ok(!sql("SELECT id FROM sessions").some((s) => coach.includes(s.id)), "the stored id is not the cookie");
+    const bold = await post("/api/auth/signup", { ...good, email: "bold@example.com", plan: "program", gameCredits: 9 }); assert.equal(bold.status, 200); assert.deepEqual(sql("SELECT plan, gameCredits FROM users WHERE email='bold@example.com'"), [{ plan: "free", gameCredits: 0 }]);
+    const enter = async (c) => (await web(`${base}/dashboard`, { redirect: "manual", headers: { cookie: c } })).status;
+    assert.equal(await enter(coach), 200); for (const c of ["", "tapd_session=x.y", coach.slice(0, -2) + "zz", coach.replace("=", "=a")]) assert.equal(await enter(c), 307, c);
+    assert.equal((await post("/api/auth/login", { email: "pat@example.com", password: "wrong horse" })).status, 401); assert.equal((await post("/api/auth/login", { email: "nobody@example.com", password: "x" })).status, 401);
+    const again = cookieOf(await post("/api/auth/login", { email: " PAT@example.com", password: "correct horse" })); assert.equal(await enter(again), 200);
+    await as(again, () => call("/api/auth/logout", "POST")); assert.equal(await enter(again), 307, "a signed-out cookie is dead"); assert.equal(await enter(coach), 200);
+    await join("locked@example.com"); for (let i = 0; i < 10; i++) await post("/api/auth/login", { email: "locked@example.com", password: "bad" }); assert.equal((await post("/api/auth/login", { email: "locked@example.com", password: "correct horse" })).status, 429);
+    const { safeNext } = await import("../src/lib/plans.ts"); for (const x of ["//evil.com", "https://evil.com", "/\\evil.com", "javascript:alert(1)", "/\t/evil.com", undefined]) assert.equal(safeNext(x), "/dashboard", String(x)); assert.equal(safeNext("/athlete?new"), "/athlete?new");
+    for (const [page, says] of [["/signup?plan=athlete&interval=month", /\$19\/mo/], ["/signup?role=coach", /aria-pressed="true"[^>]*>(?:<span[^>]*><\/span>)?Coach/], ["/login", /Sign In/]]) { const p = await web(base + page), t = (await p.text()).replace(/<!-- -->/g, ""); assert.equal(p.status, 200); assert.match(t, says, page); }
+    // The rest of the run is this coach, on a plan that covers everything.
+    sql("UPDATE users SET plan='program' WHERE email='pat@example.com'"); me = coach;
+  });
   await check("contact details and photos are checked and saved", async () => {
-    const me = { name: "Kai Moss", jersey: "8", email: "parent@example.com", phone: "(804) 555-0108", instagram: "https://www.instagram.com/kai.moss/?hl=en", tiktok: "@kaimoss", hs_coach: "Coach Lee", hs_coach_contact: "lee@example.com" };
+    const kai = { name: "Kai Moss", jersey: "8", email: "parent@example.com", phone: "(804) 555-0108", instagram: "https://www.instagram.com/kai.moss/?hl=en", tiktok: "@kaimoss", hs_coach: "Coach Lee", hs_coach_contact: "lee@example.com" };
     const { id: t } = await call("/api/teams", "POST", { name: "Photo Team", sport: "Basketball" });
-    for (const bad of [{ email: "nope" }, { phone: "call me" }, { instagram: "a b!" }]) await call(`/api/teams/${t}/players`, "POST", { ...me, ...bad }, 400);
-    const { id } = await call(`/api/teams/${t}/players`, "POST", me), row = () => { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); const r = d.prepare("SELECT * FROM players WHERE id=?").get(id); d.close(); return r; };
+    for (const bad of [{ email: "nope" }, { phone: "call me" }, { instagram: "a b!" }]) await call(`/api/teams/${t}/players`, "POST", { ...kai, ...bad }, 400);
+    const { id } = await call(`/api/teams/${t}/players`, "POST", kai), row = () => { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); const r = d.prepare("SELECT * FROM players WHERE id=?").get(id); d.close(); return r; };
     assert.deepEqual([row().instagram, row().tiktok, row().photo], ["kai.moss", "kaimoss", 0]);
-    await call(`/api/players/${id}`, "PATCH", { ...me, aau_coach: "Coach Diaz" }); assert.equal(row().aau_coach, "Coach Diaz"); assert.equal(row().email, "parent@example.com");
+    await call(`/api/players/${id}`, "PATCH", { ...kai, aau_coach: "Coach Diaz" }); assert.equal(row().aau_coach, "Coach Diaz"); assert.equal(row().email, "parent@example.com");
     const page = async () => (await (await fetch(`${base}/p/${row().slug}`)).text()).replace(/<!-- -->/g, "");
     let html = await page(); for (const s of ["mailto:parent@example.com", "tel:8045550108", "instagram.com/kai.moss", "Coach Lee", "Coach Diaz", "Number 8", "Share Link", "Email Athlete", "Email High School Coach", "mailto:lee@example.com"]) assert.ok(html.includes(s), s);
     ff("-f", "lavfi", "-i", "color=red:s=300x500", "-frames:v", "1", "-metadata", "comment=secret-place", "face.jpg");
@@ -273,17 +323,17 @@ try {
       assert.doesNotMatch(html, /API_KEY|yt-dlp|npm run|billed to your key|checkout isn/i, `${u} shows developer wording`);
     }
   });
-  await check("promo code: price, one use per profile, bad codes refused", async () => {
+  await check("promo code: price, bad codes refused, a new profile is not a use", async () => {
     await call("/api/codes", "POST", { code: "hill3", owner: "Marcus" }); await call("/api/codes", "POST", { code: "HILL3", owner: "Copy" }, 400); await call("/api/codes", "POST", { code: "a b", owner: "x" }, 400);
     assert.equal((await call("/api/promo", "POST", { code: " Hill3 " })).price, 7); await call("/api/promo", "POST", { code: "NOPE" }, 404);
-    const me = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
-    await call("/api/athletes", "POST", { ...me, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...me, state: "ZZ" }, 400);
-    ana = (await call("/api/athletes", "POST", { ...me, code: "HILL3" })).id;
+    const kid = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
+    await call("/api/athletes", "POST", { ...kid, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...kid, state: "ZZ" }, 400);
+    ana = (await call("/api/athletes", "POST", { ...kid, code: "HILL3" })).id;
     // Name and number are enough to start. The rest is added later, and only a team of one can be renamed from the player page.
     const { id: quick } = await call("/api/athletes", "POST", { name: "Bo Tran", jersey: "9" }); await call(`/api/players/${quick}`, "PATCH", { height: `6'0"`, state: "TX", team: "Eastside" });
     const mine = await (await fetch(`${base}/athlete/${quick}`)).text(); assert.match(mine, /Eastside/); assert.match(mine, /Bo Tran/);
     await call(`/api/players/${p7}`, "PATCH", { team: "Hijacked" }); assert.doesNotMatch(await (await fetch(`${base}/teams/${team}`)).text(), /Hijacked/);
-    const html = (await (await fetch(`${base}/ambassadors`)).text()).replace(/<!-- -->/g, ""); assert.match(html, /HILL3<\/td>.*?text-2xl">1<\/td>/s);
+    const html = (await (await fetch(`${base}/ambassadors`)).text()).replace(/<!-- -->/g, ""); assert.match(html, /HILL3<\/td>.*?text-2xl">0<\/td>/s);
   });
   await check("outreach: short email, film first, status follows the film link", async () => {
     const { outreach: o } = await call("/api/outreach", "POST", { player_id: p7, program_id: "washington-university-in-st-louis" });
@@ -298,6 +348,92 @@ try {
     for (const x of [a, b]) await call(`/api/outreach/${x.id}`, "PATCH", { status: "Sent" });
     await call("/api/views", "POST", { player_id: p7, campaign: "wabash" });
     assert.equal((await again("wabash")).status, "Viewed"); assert.equal((await again("morehouse")).status, "Sent");
+  });
+  await check("nobody else can open or change an account's things", async () => {
+    sql("INSERT OR IGNORE INTO teams (id,name,sport) VALUES ('demo-team','Sample','Basketball')"); sql("INSERT INTO players (id,team_id,name,jersey,slug) VALUES ('demo-p','demo-team','Sample Kid','3','sample-kid')");
+    sql("INSERT INTO games (id,team_id,title,source,status,duration) VALUES ('demo-g','demo-team','Sample game','upload','ready',50)"); sql("INSERT INTO tags (id,game_id,player_id,type,t,start,end) VALUES ('demo-t','demo-g','demo-p','finish',10,4,12)"); sql("INSERT INTO reels (id,player_id,kind,status) VALUES ('demo-r','demo-p','coach','ready')");
+    sql("INSERT INTO outreach (id,player_id,program_id) VALUES ('demo-o','demo-p','wabash')");
+    const stranger = await join("stranger@example.com", "coach");
+    const [reel] = sql("SELECT id FROM reels WHERE player_id=? AND status='ready'", p7), [mail] = sql("SELECT id FROM outreach WHERE player_id=?", p7);
+    const mine = { games: game, players: p7, tags: tags.big.id, reels: reel.id, outreach: mail.id, teams: team }, sample = { games: "demo-g", players: "demo-p", tags: "demo-t", reels: "demo-r", outreach: "demo-o", teams: "demo-team" };
+    const count = () => JSON.stringify(["teams", "players", "games", "tags", "reels", "outreach", "promo_codes"].map((t) => sql(`SELECT * FROM ${t} ORDER BY 1`))), before = count();
+    let tried = 0;
+    // Finds every route about one thing in the code, so one added later is covered too.
+    for (const f of fs.readdirSync(path.join(root, "src/app/api"), { recursive: true }).map((x) => x.replaceAll("\\", "/")).filter((x) => x.includes("[id]") && x.endsWith("route.ts")))
+      for (const [, method] of fs.readFileSync(path.join(root, "src/app/api", f), "utf8").matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g))
+        for (const [who, ids, want] of [[stranger, mine, 404], ["", mine, 401], [stranger, sample, method === "GET" ? 200 : 403], ["", sample, method === "GET" ? 200 : 401]]) {
+          const url = "/api/" + f.replace("/route.ts", "").replace(/(\w+)\/\[id\]/, (_, k) => `${k}/${ids[k]}`), r = await as(who, () => fetch(base + url, { method, ...(method !== "GET" && { body: "{}" }) }));
+          assert.equal(r.status, want, `${method} ${url} as ${who ? "a stranger" : "nobody"}`); tried++;
+        }
+    assert.ok(tried >= 60, `only ${tried} tries`);
+    await as(stranger, async () => {
+      await call("/api/games", "POST", { team_id: team, source: "upload" }, 404); await call("/api/outreach", "POST", { player_id: p7, program_id: "wabash" }, 404); await call("/api/codes", "POST", { code: "STEAL1", player_id: p7 }, 404);
+      for (const u of ["/dashboard?role=coach", "/athlete", "/ambassadors"]) assert.doesNotMatch(await (await fetch(base + u)).text(), /Test Wolves|O&#x27;Neil|HILL3<\/td>/, u);
+    });
+    await as("", async () => { for (const [u, b] of [["/api/teams", { name: "x" }], ["/api/athletes", { name: "x", jersey: "1" }], ["/api/codes", { code: "ABC", owner: "x" }], ["/api/roster-photo", {}], ["/api/billing/checkout", { plan: "athlete" }], ["/api/billing/portal", {}]]) await call(u, "POST", b, 401); });
+    assert.equal(count(), before);
+    const pages = (x) => [`/teams/${x.teams}`, `/games/${x.games}`, `/studio/${x.players}`, `/athlete/${x.players}`, `/outreach/${x.players}`];
+    for (const u of [...pages(mine), `/live/${game}`]) { assert.equal((await as(stranger, () => fetch(base + u))).status, 404, u); const r = await as("", () => fetch(base + u, { redirect: "manual" })); assert.equal(r.status, 307, u); assert.equal(r.headers.get("location"), `/login?next=${encodeURIComponent(u)}`); }
+    for (const who of [stranger, ""]) for (const u of pages(sample)) { const r = await as(who, () => fetch(base + u)); assert.equal(r.status, 200, u); assert.match(await r.text(), /This is the sample team/, u); }
+    for (const [who, want] of [[stranger, 404], ["", 401], [me, 200]]) { const r = await as(who, () => fetch(`${base}/media/game/${game}`)); assert.equal(r.status, want); await r.arrayBuffer(); }
+    assert.equal((await as("", () => fetch(base + "/athlete?new", { redirect: "manual" }))).headers.get("location"), "/signup?role=player&next=%2Fathlete%3Fnew");
+  });
+  await check("paying: gates, passes, codes, plans, cancelling", async () => {
+    const kid = await join("kid@example.com"), user = () => sql("SELECT * FROM users WHERE email='kid@example.com'")[0], uid = user().id;
+    sql("UPDATE programs SET head_coach_name='Jo Fox', head_coach_email='jfox@secret.edu' WHERE id='wabash'");
+    await as(kid, async () => {
+      const { id: p } = await call("/api/athletes", "POST", { name: "Kid One", jersey: "5", position: "PG", height: `6'1"`, state: "IN", gpa: "3.5" }), { team: t } = await call(`/api/players/${p}`), [{ slug }] = sql("SELECT slug FROM players WHERE id=?", p);
+      const add = async () => { const { id } = await call("/api/games", "POST", { team_id: t, source: "url", title: "Game", url: path.join(work, "silent.mp4") }); assert.equal((await settled(id)).game.status, "ready"); return { id, tag: (await call(`/api/games/${id}/tags`, "POST", { type: "finish", t: 4, player_id: p })).tag.id }; };
+      const [g1, g2] = [await add(), await add()], cut = (tags, want = 200) => call(`/api/players/${p}/reels`, "POST", { kind: "coach", tags }, want), page = (who) => as(who, () => fetch(`${base}/p/${slug}`));
+      // Free: upload and tag, but not export, publish or see emails.
+      assert.equal((await cut([g1.tag], 402)).code, "upgrade"); assert.equal(sql("SELECT count(*) n FROM reels WHERE player_id=?", p)[0].n, 0); assert.equal((await page("")).status, 404); assert.match(await (await page(kid)).text(), /Only you can see this page/);
+      assert.equal((await call("/api/outreach", "POST", { player_id: p, program_id: "wabash" }, 402)).code, "upgrade");
+      const list = async () => (await (await fetch(`${base}/outreach/${p}`)).text()).replaceAll('\\"', '"'); assert.doesNotMatch(await list(), /secret\.edu/); assert.match(await list(), /"locked":true/); assert.match(await as("", async () => (await fetch(`${base}/outreach/demo-p`)).text()), /Unlock/); assert.doesNotMatch(await as("", async () => (await fetch(`${base}/outreach/demo-p`)).text()), /secret\.edu/);
+      const buy = (b, want = 200) => call("/api/billing/checkout", "POST", b, want), last = () => shop.asked.at(-1), amount = () => last()["line_items[0][price_data][unit_amount]"], done = (n) => { Object.assign(shop.sessions[n], { status: "complete", payment_status: "paid" }); return shop.sessions[n]; };
+      await buy({ plan: "free" }, 400); await buy({ plan: "athlete", interval: "week" }, 400); await buy({ plan: "first_game", promoCode: "NOPE" }, 400);
+      await call("/api/codes", "POST", { code: "MINE1", owner: "Kid" }); await buy({ plan: "first_game", promoCode: "MINE1" }, 400); assert.equal(shop.asked.length, 0);
+      assert.match((await buy({ plan: "first_game" })).url, /checkout\.stripe\.test\/cs_test_1$/); assert.equal(amount(), "900"); assert.equal(last().mode, "payment");
+      await buy({ plan: "first_game", promoCode: "hill3", next: "//evil.com" }); assert.equal(amount(), "700"); assert.equal(last()["metadata[promoCode]"], "HILL3"); assert.equal(last().client_reference_id, uid); assert.match(last().success_url, /\/billing\?session_id=\{CHECKOUT_SESSION_ID\}&next=%2Fdashboard$/);
+      // Only a paid, signed event counts, and only once.
+      const paid = (n, o) => hook({ type: "checkout.session.completed", data: { object: shop.sessions[n] } }, o);
+      assert.equal((await paid("cs_test_2")).status, 200); assert.equal(user().plan, "free", "opened but not paid"); done("cs_test_2");
+      assert.equal((await paid("cs_test_2", { secret: "whsec_wrong" })).status, 400); assert.equal((await post("/api/billing/webhook", { type: "checkout.session.completed", data: { object: shop.sessions.cs_test_2 } })).status, 400); assert.equal(user().plan, "free");
+      for (let i = 0; i < 3; i++) assert.equal((await paid("cs_test_2")).status, 200);
+      assert.deepEqual([user().plan, user().gameCredits, user().stripeCustomerId], ["first_game", 1, "cus_cs_test_2"]); assert.deepEqual(sql("SELECT code, userId, plan, amount FROM ambassador_referrals WHERE userId=?", uid), [{ code: "HILL3", userId: uid, plan: "first_game", amount: 700 }]);
+      assert.match((await as(coach, async () => (await fetch(`${base}/ambassadors`)).text())).replace(/<!-- -->/g, ""), /HILL3<\/td>.*?text-2xl">1<\/td>/s);
+      // One game's worth, spent on the first export.
+      assert.equal((await page("")).status, 200); await cut([g1.tag, g2.tag], 402); assert.equal(user().gameCredits, 1); assert.equal((await call(`/api/players/${p}/clips`)).passes, 1);
+      const { id: r1 } = await cut([g1.tag]); assert.equal(user().gameCredits, 0); assert.equal((await reelDone(p, r1)).status, "ready"); await cut([g1.tag]); assert.equal((await cut([g2.tag], 402)).code, "upgrade"); await call("/api/outreach", "POST", { player_id: p, program_id: "wabash" }, 402);
+      // A subscription, confirmed by coming back from Stripe before any webhook. Somebody else's receipt is worth nothing.
+      await buy({ plan: "athlete", interval: "month" }); assert.equal(amount(), "1900"); await buy({ plan: "athlete" }); assert.equal(amount(), "11900"); assert.equal(last()["line_items[0][price_data][recurring][interval]"], "year"); assert.equal(last().customer, "cus_cs_test_2");
+      const end = Math.floor(Date.now() / 1000) + 30 * 86400, sub = shop.subs.sub_1 = { id: "sub_1", object: "subscription", status: "active", customer: "cus_cs_test_2", metadata: { userId: uid, plan: "athlete" }, items: { data: [{ current_period_end: end, price: { id: "price_x", unit_amount: 11900, recurring: { interval: "year" } } }] } };
+      done("cs_test_4").subscription = "sub_1"; await as(coach, async () => { assert.doesNotMatch(await (await fetch(`${base}/billing?session_id=cs_test_4`)).text(), /Payment received/); }); assert.equal(user().plan, "first_game");
+      assert.match(await (await fetch(`${base}/billing?session_id=cs_test_4`)).text(), /Payment received/); assert.equal(user().plan, "athlete"); assert.equal(user().planExpiresAt, new Date(end * 1000).toISOString());
+      await cut([g2.tag]); assert.match(await list(), /jfox@secret\.edu/); await call("/api/outreach", "POST", { player_id: p, program_id: "wabash" }); assert.equal((await buy({ plan: "athlete" }, 409)).code, "subscribed");
+      assert.equal((await call("/api/billing/portal", "POST")).url, "https://billing.stripe.test/cus_cs_test_2");
+      // Switching plans in the portal changes only the price. News about some other subscription changes nothing.
+      const news = (type, id) => hook({ type: `customer.subscription.${type}`, data: { object: { id } } });
+      sub.items.data[0].price = { id: "price_y", unit_amount: 6900, recurring: { interval: "month" } }; assert.equal((await news("updated", "sub_1")).status, 200); assert.equal(user().plan, "program");
+      shop.subs.sub_0 = { ...sub, id: "sub_0", status: "canceled" }; await news("deleted", "sub_0"); assert.equal(user().plan, "program"); assert.equal((await news("updated", "sub_gone")).status, 500, "Stripe should try again");
+      sub.status = "canceled"; await news("deleted", "sub_1"); assert.deepEqual([user().plan, user().stripeSubscriptionId], ["first_game", null]);
+      const g3 = await add(); await cut([g3.tag], 402); await cut([g1.tag]); assert.equal((await page("")).status, 200, "links already sent to coaches keep working");
+      // A plan whose date passed long ago stops, even if no webhook ever said so.
+      sql("UPDATE users SET plan='athlete', planExpiresAt='2020-01-01T00:00:00Z' WHERE id=?", uid); await cut([g3.tag], 402);
+    });
+  });
+  await check("without a webhook secret, made-up events are refused", async () => {
+    const at = "http://localhost:3195", other = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3195"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "nohook"), READ_ONLY_DEMO: "", TAPD_DEMO: "", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "", STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
+    try {
+      await until(() => web(at).then((r) => r.ok, () => false), Boolean, "second server");
+      const send = (id) => web(`${at}/api/billing/webhook`, { method: "POST", body: JSON.stringify({ id, type: "checkout.session.completed", data: { object: {} } }) });
+      assert.equal((await send("evt_fake")).status, 400); shop.events.evt_real = { id: "evt_real", object: "event", type: "ping", data: { object: {} } }; assert.equal((await send("evt_real")).status, 200);
+      const c = cookieOf(await web(`${at}/api/auth/signup`, { method: "POST", body: JSON.stringify({ name: "A", email: "a@example.com", password: "correct horse", role: "coach" }) })), { id: t } = await (await web(`${at}/api/teams`, { method: "POST", headers: { cookie: c }, body: '{"name":"T"}' })).json();
+      // Without TAPD_LOCAL_FILES, a pasted link can't reach files here or this computer's own network.
+      for (const url of [path.join(work, "silent.mp4"), `http://127.0.0.1:${PAY}/x.mp4`, "http://localhost:3195/x.mp4", "http://[::1]/x.mp4"]) {
+        const { id } = await (await web(`${at}/api/games`, { method: "POST", headers: { cookie: c }, body: JSON.stringify({ team_id: t, source: "url", url }) })).json();
+        const g = await until(async () => (await (await web(`${at}/api/games/${id}`, { headers: { cookie: c } })).json()).game, (x) => x.status === "failed" || x.status === "ready", "import"); assert.match(g.error ?? "", /Paste a web link|can't be reached/, url);
+      }
+    } finally { other.kill(); }
   });
   await check("coach import keeps only what a school publishes", async () => {
     const { readStaff, pickCoaches, questionnaire, addresses, parseRobots, permitted } = await import("./import-coaches.mjs");
@@ -365,7 +501,7 @@ try {
     let out = ""; demo.stdout.on("data", (x) => (out += x)); demo.stderr.on("data", (x) => (out += x));
     try {
       await until(async () => out, (o) => o.includes("View-only demo on"), "demo server");
-      const read = () => { const d = new Database(path.join(dir, "tapd.db"), { readonly: true }); const r = JSON.stringify(["teams", "players", "games", "tags", "reels", "views", "outreach", "promo_codes", "referrals"].map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())); d.close(); return r; };
+      const read = () => { const d = new Database(path.join(dir, "tapd.db"), { readonly: true }); const r = JSON.stringify(["teams", "players", "games", "tags", "reels", "views", "outreach", "promo_codes", "ambassador_referrals", "users", "sessions"].map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())); d.close(); return r; };
       const before = read(), files = () => fs.readdirSync(dir, { recursive: true }).filter((f) => !/-(wal|shm)$/.test(f)).sort().join();
       const [, players, games, tags, reels, , outreach] = JSON.parse(before), had = files(), p = players.find((x) => x.jersey === "3");
       for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
@@ -408,4 +544,4 @@ try {
   console.log(`\n${passed} checks passed`);
 } catch (e) {
   console.error("\nFAILED:", e.message, "\n--- server log ---\n", log.slice(-2500)); process.exitCode = 1;
-} finally { server.kill(); ai.close(); ai.closeAllConnections(); }
+} finally { server.kill(); for (const s of [ai, till]) { s.close(); s.closeAllConnections(); } }

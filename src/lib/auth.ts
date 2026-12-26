@@ -1,0 +1,83 @@
+import "server-only";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { cache } from "react";
+import { newId, one, run } from "./db";
+import type { Plan, Role } from "./plans";
+
+export type User = {
+  id: string; email: string; passwordHash: string; name: string; role: Role; plan: Plan;
+  stripeCustomerId: string | null; stripeSubscriptionId: string | null; planExpiresAt: string | null;
+  gameCredits: number; referredByCode: string | null; createdAt: string;
+};
+
+const COOKIE = "tapd_session", DAYS = 30;
+const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 2 ** 26 };
+
+let warned = false;
+function secret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (process.env.NODE_ENV === "production" && !warned) { warned = true; console.warn("[auth] SESSION_SECRET isn't set. Add a long random value before putting this online."); }
+  return "tapd-development-only";
+}
+const sign = (token: string) => createHmac("sha256", secret()).update(token).digest("base64url");
+const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+// Only a hash of the token is stored, so a copy of the database can't be used to sign in.
+const stored = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(password, salt, 64, COST).toString("hex")}`;
+}
+const NOBODY = `${"0".repeat(32)}:${"0".repeat(128)}`;
+/** Does the same work when there is no such account, so timing doesn't reveal who has one. */
+export function checkPassword(password: string, hash = NOBODY) {
+  const [salt, want] = hash.split(":");
+  return same(scryptSync(password, salt, 64, COST).toString("hex"), want) && hash !== NOBODY;
+}
+
+const https = (req: Request) => (req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol).startsWith("https");
+
+export async function startSession(req: Request, userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  run("DELETE FROM sessions WHERE expiresAt < datetime('now')");
+  run("INSERT INTO sessions (id,userId,expiresAt) VALUES (?,?,datetime('now',?))", stored(token), userId, `+${DAYS} days`);
+  (await cookies()).set(COOKIE, `${token}.${sign(token)}`, { httpOnly: true, sameSite: "lax", secure: https(req), path: "/", maxAge: DAYS * 86400 });
+}
+
+async function token() {
+  const [t, sig] = ((await cookies()).get(COOKIE)?.value ?? "").split(".");
+  return t && sig && same(sig, sign(t)) ? t : null;
+}
+
+export async function endSession() {
+  const t = await token();
+  if (t) run("DELETE FROM sessions WHERE id=?", stored(t));
+  (await cookies()).delete(COOKIE);
+}
+
+/** Who is signed in, or null. Looked up once per page. */
+export const currentUser = cache(async (): Promise<User | null> => {
+  const t = await token();
+  return (t && one<User>("SELECT u.* FROM sessions s JOIN users u ON u.id=s.userId WHERE s.id=? AND s.expiresAt > datetime('now')", stored(t))) || null;
+});
+
+export const findUser = (email: string) => one<User>("SELECT * FROM users WHERE email=?", email);
+export function createUser(u: { email: string; password: string; name: string; role: Role; code: string | null }) {
+  const id = newId();
+  run("INSERT INTO users (id,email,passwordHash,name,role,referredByCode) VALUES (?,?,?,?,?,?)", id, u.email, hashPassword(u.password), u.name, u.role, u.code);
+  return id;
+}
+
+// Wrong passwords per email, kept in memory: 10 tries, then a 15 minute wait.
+const tries = new Map<string, { n: number; until: number }>();
+export function tooMany(email: string) {
+  const t = tries.get(email);
+  if (t && t.until < Date.now()) tries.delete(email);
+  return (tries.get(email)?.n ?? 0) >= 10;
+}
+export function missed(email: string) {
+  if (tries.size > 10_000) tries.clear();
+  tries.set(email, { n: (tries.get(email)?.n ?? 0) + 1, until: Date.now() + 15 * 60_000 });
+}
+export const forgive = (email: string) => tries.delete(email);

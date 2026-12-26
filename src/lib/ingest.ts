@@ -1,10 +1,13 @@
 import "server-only";
 import fs from "node:fs";
+import dns from "node:dns/promises";
 import fsp from "node:fs/promises";
+import { BlockList, isIP } from "node:net";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { all, dirs, one, run } from "./db";
+import { env } from "./env";
 import { enqueue, exec, ffmpeg, hasTool, probe, YTDLP } from "./ffmpeg";
 import { playType, type Game, type Tag } from "./types";
 
@@ -63,9 +66,28 @@ export async function saveUpload(gameId: string, body: ReadableStream<Uint8Array
   });
 }
 
+// Anyone with an account can paste a link, so on a live site it can't reach this computer's files or its private network.
+const homely = () => process.env.NODE_ENV !== "production" || !!env("LOCAL_FILES");
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3]] as const) PRIVATE.addSubnet(net, bits);
+for (const [net, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["::ffff:0:0", 96]] as const) PRIVATE.addSubnet(net, bits, "ipv6");
+async function publicOnly(url: URL) {
+  if (homely()) return;
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const found = isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
+  if (!/^https?:$/.test(url.protocol) || !found.length || found.some((a) => PRIVATE.check(a, isIP(a) === 6 ? "ipv6" : "ipv4"))) throw new Error("That link can't be reached.");
+}
+/** Follows redirects one at a time, checking each address. */
+async function download(url: URL, hops = 5): Promise<Response> {
+  await publicOnly(url);
+  const res = await fetch(url, { redirect: "manual" }), to = res.headers.get("location");
+  return res.status >= 300 && res.status < 400 && to && hops ? download(new URL(to, url), hops - 1) : res;
+}
+
 export function importFrom(gameId: string, input: string) {
   job(gameId, async () => {
     if (!/^https?:\/\//i.test(input)) {
+      if (!homely()) throw new Error("Paste a web link that starts with https://");
       const file = path.resolve(/* turbopackIgnore: true */ input.replace(/^file:\/\/\/?/i, "").replace(/^"|"$/g, ""));
       if (!VIDEO_EXT.test(file)) throw new Error("Paste a web link or the full path to a video file.");
       if (!fs.existsSync(file)) throw new Error(`No file found at ${file}`);
@@ -76,13 +98,14 @@ export function importFrom(gameId: string, input: string) {
     try {
       if (VIDEO_EXT.test(url.pathname)) {
         step(gameId, "Downloading");
-        const res = await fetch(url);
+        const res = await download(url);
         if (!res.ok || !res.body) throw new Error(`The link answered with ${res.status}.`);
         await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(tmp));
         return await finalize(gameId, tmp);
       }
       if (!(await hasTool(YTDLP, "--version")))
         throw new Error("YouTube links aren't available here yet. Download the video and upload it instead.");
+      await publicOnly(url);
       step(gameId, "Downloading the video");
       await exec(YTDLP, ["--no-playlist", "--newline", "--force-overwrites",
         "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/bv*[height<=1080]+ba/b",
