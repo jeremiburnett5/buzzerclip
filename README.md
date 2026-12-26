@@ -31,7 +31,7 @@ There is no login yet. Anyone who can reach the app can see and change everythin
 
 ### The view-only demo
 
-This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. `Dockerfile` builds it with fresh demo data and `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
+This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. It is hosted from the `demo` branch, which is `master` plus a `demo-data` folder holding the sample database and videos. To update it, merge `master` into `demo` and push. `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
 
 ## Where things are
 

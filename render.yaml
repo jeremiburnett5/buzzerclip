@@ -4,5 +4,6 @@ services:
     name: tapd-demo
     runtime: docker
     plan: free
+    branch: demo
     healthCheckPath: /athlete
     autoDeployTrigger: commit
