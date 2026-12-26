@@ -102,7 +102,7 @@ try {
     assert.deepEqual([row().instagram, row().tiktok, row().photo], ["kai.moss", "kaimoss", 0]);
     await call(`/api/players/${id}`, "PATCH", { ...me, aau_coach: "Coach Diaz" }); assert.equal(row().aau_coach, "Coach Diaz"); assert.equal(row().email, "parent@example.com");
     const page = async () => (await (await fetch(`${base}/p/${row().slug}`)).text()).replace(/<!-- -->/g, "");
-    let html = await page(); for (const s of ["mailto:parent@example.com", "tel:8045550108", "instagram.com/kai.moss", "Coach Lee", "Coach Diaz", "Number 8", "Copy Profile Link"]) assert.ok(html.includes(s), s);
+    let html = await page(); for (const s of ["mailto:parent@example.com", "tel:8045550108", "instagram.com/kai.moss", "Coach Lee", "Coach Diaz", "Number 8", "Share Link", "Email Athlete", "Email High School Coach", "mailto:lee@example.com"]) assert.ok(html.includes(s), s);
     ff("-f", "lavfi", "-i", "color=red:s=300x500", "-frames:v", "1", "-metadata", "comment=secret-place", "face.jpg");
     const put = (body) => fetch(`${base}/api/players/${id}/photo`, { method: "PUT", body });
     assert.equal((await put("<svg/>")).status, 400); assert.equal((await put(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(500)]))).status, 400); assert.equal(row().photo, 0);
@@ -262,7 +262,7 @@ try {
     assert.equal(probe(path.join(work, "sent.jpg")).streams[0].width, 2000); assert.deepEqual(fs.readdirSync(path.join(work, "data/tmp")).filter((f) => f.startsWith("photo-")), []);
   });
   await check("player page and view counter", async () => {
-    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/); assert.match(html, /Jump to a play/); assert.match(html, /Download Reel/);
+    const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/); assert.match(html, /Jump to Play/); assert.match(html, /Download (<!-- -->)?16:9/); assert.match(html, /16:9 Coach Reel/); assert.match(html, /Tagged Plays/); assert.doesNotMatch(html, /Turnover/);
     const v = await call("/api/views", "POST", { player_id: p7 }); await call("/api/views", "POST", { id: v.id, seconds: 12 }); await call("/api/views", "POST", { id: v.id, seconds: 5 });
     const studio = (await (await fetch(`${base}/studio/${p7}`)).text()).replace(/<!-- -->/g, ""); assert.match(studio, /Opened 1 time, reel watched 1 time/); assert.match(studio, /Watched 0:12/);
     assert.equal((await fetch(`${base}/player/nobody`)).status, 404);
