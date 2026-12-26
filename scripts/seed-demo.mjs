@@ -151,7 +151,7 @@ try {
   for (const [id, statuses] of [[marcus, ["Replied", "Viewed", "Viewed", "Sent", "Matched"]], [jalen, ["Sent", "Matched"]]]) {
     const p = one("SELECT * FROM players WHERE id=?", id), top = mixDivisions(matchPrograms(p, all("SELECT * FROM programs")));
     statuses.forEach((status, i) => {
-      const oid = newId(), { subject, body } = draftEmail(p, top[i].program, "Westside Wolves", `${BASE}/p/${p.slug}?c=${oid}`, ["three", "finish"]);
+      const oid = newId(), { subject, body } = draftEmail(p, top[i].program, "Westside Wolves", `${BASE}/p/${p.slug}?from=${top[i].program.id}`, ["three", "finish"]);
       run("INSERT INTO outreach (id,player_id,program_id,status,subject,body) VALUES (?,?,?,?,?,?)", oid, id, top[i].program.id, status, subject, body);
     });
   }

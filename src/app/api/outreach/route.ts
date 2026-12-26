@@ -15,8 +15,8 @@ export async function POST(req: Request) {
     const id = newId();
     const team = one<Team>("SELECT * FROM teams WHERE id=?", p.team_id)!;
     const top = all<{ type: string }>("SELECT type FROM tags WHERE player_id=? AND type<>'turnover' GROUP BY type ORDER BY count(*) DESC", p.id).map((t) => t.type);
-    // The ending tells the view tracker which program opened the page.
-    const film = `${req.headers.get("origin") ?? new URL(req.url).origin}/p/${p.slug}?c=${id}`;
+    // The ending tells the view tracker which school opened the page.
+    const film = `${req.headers.get("origin") ?? new URL(req.url).origin}/p/${p.slug}?from=${program.id}`;
     const { subject, body } = draftEmail(p, program, team.name, film, top);
     run("INSERT OR IGNORE INTO outreach (id,player_id,program_id,subject,body) VALUES (?,?,?,?,?)", id, p.id, program.id, subject, body);
   }

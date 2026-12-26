@@ -23,6 +23,8 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const p = find((await params).slug);
   if (!p) notFound();
   const q = await searchParams;
+  // Links in outreach emails end in ?from=<school>. Ones sent before that used ?c=<email id>.
+  const from = q.from ?? q.c;
   const team = one<Team>("SELECT * FROM teams WHERE id=?", p.team_id)!;
   const reel = one<Reel>("SELECT * FROM reels WHERE player_id=? AND kind='coach' AND status='ready' ORDER BY created_at DESC", p.id);
   const counts = all<{ type: string; n: number }>("SELECT type, count(*) n FROM tags WHERE player_id=? GROUP BY type", p.id);
@@ -64,7 +66,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
       </div>
       <main>
         <section className="bg-band" aria-label="Coach reel"><div className="wrap py-12 lg:py-20">
-          <PublicReel playerId={p.id} reelId={reel?.id ?? null} clips={clips} preview={owner || "preview" in q} campaign={typeof q.c === "string" ? q.c : undefined} />
+          <PublicReel playerId={p.id} reelId={reel?.id ?? null} clips={clips} preview={owner || "preview" in q} campaign={typeof from === "string" ? from : undefined} />
         </div></section>
         {(!!plays.length || !!p.bio) && <section className="wrap grid gap-12 py-14 lg:grid-cols-2 lg:gap-20 lg:py-20">
           {p.bio && <div><h2 className="section">About</h2><p className="mt-4 max-w-prose text-lg leading-relaxed whitespace-pre-line text-chalk/85">{p.bio}</p></div>}
