@@ -9,5 +9,5 @@ export function Mark({ className = "size-7" }: { className?: string }) {
 }
 
 export function Logo() {
-  return <span className="inline-flex items-center gap-2"><Mark /><span className="font-display text-2xl leading-none font-bold">TAPD</span></span>;
+  return <span className="inline-flex items-center gap-2"><Mark /><span className="text-xl leading-none font-bold tracking-[-0.02em]">TAPD</span></span>;
 }

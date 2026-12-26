@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { api } from "@/lib/client";
 import { MAX_WORDS, words } from "@/lib/email";
-import { PARTS, type Match } from "@/lib/match";
+import type { Match } from "@/lib/match";
 import { DIVISIONS } from "@/lib/programs";
 import { OUTREACH, type Outreach, type OutreachStatus } from "@/lib/types";
 import { Err, useSubmit } from "./forms";
@@ -25,11 +25,11 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
     <>
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filter by status">
         {OUTREACH.map((s) => <button key={s} aria-pressed={status === s} onClick={() => setStatus(status === s ? "" : s)}
-          className="panel flex cursor-pointer items-baseline justify-between p-5 transition-colors hover:bg-raise aria-pressed:bg-accent"><span className="font-semibold">{s}</span><span className="num text-3xl leading-none">{matches.filter((m) => at(m.program.id) === s).length}</span></button>)}
+          className="panel flex cursor-pointer items-baseline justify-between px-4 py-3 transition-colors hover:bg-raise aria-pressed:bg-accent"><span className="font-semibold">{s}</span><span className="num text-xl leading-none">{matches.filter((m) => at(m.program.id) === s).length}</span></button>)}
       </div>
-      <div className="strip mb-4" role="group" aria-label="Filter by division">
+      <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter by division">
         {["", ...DIVISIONS].map((d) => <button key={d} className="chip relative isolate aria-pressed:bg-white/7" aria-pressed={division === d} onClick={() => setDivision(division === d ? "" : d)}>
-          {division === d && <Slide group="division" className="rounded-md bg-accent" />}{d || "All divisions"}</button>)}
+          {division === d && <Slide group="division" className="rounded-md bg-accent" />}{d || "All"}</button>)}
       </div>
       <ol className="grid gap-2">
         {!list.length && <li className="panel p-5 text-dim">{status ? `No programs marked ${status} here yet.` : "No programs here."}</li>}
@@ -37,18 +37,16 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
           const p = m.program, o = saved.get(p.id);
           return (
             <li key={p.id} className="panel">
-              <div className="grid items-center gap-x-8 gap-y-5 p-5 lg:grid-cols-[210px_minmax(0,1fr)_280px_150px]">
-                <div><p className="stat text-4xl leading-none">{m.score}<span className="text-lg text-dim"> / 100</span></p>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`Match score ${m.score} of 100`}><span className="block h-full rounded-full bg-accent-hi" style={{ width: `${m.score}%` }} /></div></div>
-                <div className="min-w-0"><div className="flex items-center gap-3"><h2 className="truncate text-xl font-semibold">{p.name}</h2><Pill status={at(p.id)} /></div>
-                  <p className="mt-0.5 text-dim">{p.division}, {p.conference}, {p.state}</p><p className="mt-1 text-sm">{m.why.join(". ")}{m.why.length ? "." : ""}</p></div>
-                <dl className="grid grid-cols-3 gap-4">{([["Level", m.level, PARTS.level], ["Region", m.region, PARTS.region], ["Academics", m.grades, PARTS.grades]] as const).map(([k, v, max]) => <div key={k}>
-                  <dt className="text-sm text-dim">{k}</dt><dd className="stat mt-1 text-lg leading-none">{v}<span className="text-sm text-dim">/{max}</span><span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/8"><span className="block h-full bg-white/60" style={{ width: `${(v / max) * 100}%` }} /></span></dd></div>)}</dl>
+              <div className="grid items-center gap-x-8 gap-y-4 p-4 sm:p-5 md:grid-cols-[6.5rem_minmax(0,1fr)_9.5rem]">
+                <div className="max-md:flex max-md:items-center max-md:gap-4"><p className="stat shrink-0 text-3xl leading-none">{m.score}<span className="text-sm font-medium text-dim"> / 100</span></p>
+                  <div className="h-1.5 max-md:flex-1 md:mt-3 overflow-hidden rounded-full bg-white/8" role="img" aria-label={`Match score ${m.score} of 100`}><span className="block h-full rounded-full bg-accent-hi" style={{ width: `${m.score}%` }} /></div></div>
+                <div className="min-w-0"><div className="flex items-start justify-between gap-3 md:items-center md:justify-start"><h2 className="text-lg leading-snug font-semibold break-words">{p.name}</h2><Pill status={at(p.id)} /></div>
+                  <p className="mt-0.5 text-dim">{p.division}, {p.conference}, {p.state}</p>{!!m.why.length && <p className="mt-1.5 text-sm">{m.why.join(" · ")}</p>}</div>
                 <button className={`btn ${at(p.id) === "Matched" && open !== p.id ? "btn-go" : ""}`} disabled={busy} aria-expanded={open === p.id} onClick={() => { setFailed(p.id); go(async () => {
                   if (!o) put((await api<{ outreach: Outreach }>("/api/outreach", "POST", { player_id: playerId, program_id: p.id })).outreach);
                   setOpen(open === p.id ? null : p.id);
                 }); }}>{open === p.id ? "Close" : at(p.id) === "Matched" ? "Draft Email" : "See Email"}</button>
-                {failed === p.id && error && <div className="lg:col-span-4"><Err>{error}</Err></div>}
+                {failed === p.id && error && <div className="md:col-span-3"><Err>{error}</Err></div>}
               </div>
               {o && open === p.id && <Editor o={o} email={p.coach_email} sample={!!p.is_sample} onSaved={put} />}
             </li>
@@ -79,7 +77,7 @@ function Editor({ o, email, sample, onSaved }: { o: Outreach; email: string; sam
         {sample && <p className="text-sm"><span className="mr-2 font-semibold">Sample contact.</span><span className="text-dim">The coach name and {email} are made up. Swap in the real coach from the school&apos;s staff page before you send.</span></p>}
         <label><span className="label">Subject</span><input className="field" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
         <label><span className="label flex justify-between"><span>Email</span><span className={`tabular-nums ${long ? "text-bad" : ""}`}>{n} of {MAX_WORDS} words</span></span>
-          <textarea className="field h-64 py-2.5 leading-relaxed" value={body} onChange={(e) => setBody(e.target.value)} /></label>
+          <textarea rows={body.split("\n").reduce((all, line) => all + Math.max(1, Math.ceil(line.length / 40)), 1)} className="field field-sizing-content h-auto min-h-80 resize-y py-2.5 leading-relaxed" value={body} onChange={(e) => setBody(e.target.value)} /></label>
         {local && <p className="text-sm text-dim">The film link only opens on this computer or wifi until Tapd is online.</p>}
         <div className="flex flex-wrap items-center gap-2">
           <a className="btn btn-go" href={`mailto:${encodeURIComponent(email).replace("%40", "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`} onClick={() => setOpened(true)}>Open in Gmail / Mail</a>

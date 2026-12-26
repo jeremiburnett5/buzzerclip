@@ -250,6 +250,10 @@ try {
     const me = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
     await call("/api/athletes", "POST", { ...me, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...me, state: "ZZ" }, 400);
     ana = (await call("/api/athletes", "POST", { ...me, code: "HILL3" })).id;
+    // Name and number are enough to start. The rest is added later, and only a team of one can be renamed from the player page.
+    const { id: quick } = await call("/api/athletes", "POST", { name: "Bo Tran", jersey: "9" }); await call(`/api/players/${quick}`, "PATCH", { height: `6'0"`, state: "TX", team: "Eastside" });
+    const mine = await (await fetch(`${base}/athlete/${quick}`)).text(); assert.match(mine, /Eastside/); assert.match(mine, /Bo Tran/);
+    await call(`/api/players/${p7}`, "PATCH", { team: "Hijacked" }); assert.doesNotMatch(await (await fetch(`${base}/teams/${team}`)).text(), /Hijacked/);
     const html = (await (await fetch(`${base}/ambassadors`)).text()).replace(/<!-- -->/g, ""); assert.match(html, /HILL3<\/td>.*?text-2xl">1<\/td>/s);
   });
   await check("outreach: short email, film first, status follows the film link", async () => {
@@ -302,10 +306,12 @@ try {
       const [, players, games, tags, reels, , outreach] = JSON.parse(before), had = files(), p = players.find((x) => x.jersey === "3");
       for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
-      const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
+      const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?owner=1`)).text(), /Your recruiting page is live/); assert.doesNotMatch(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
       const home = await (await fetch(at + "/")).text(); if (!fs.existsSync("public/demo/center-loop.mp4")) assert.doesNotMatch(home, /<video/);
       assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "The full team film room"]) assert.ok(home.includes(t), t);
-      const side = async (u) => (await fetch(at + u)).text(); assert.match(await side("/dashboard"), /Who&#x27;s using Tapd/); assert.match(await side("/dashboard?role=coach"), /Your teams/); assert.match(await side("/dashboard?role=player"), /Get your film in front of coaches/);
+      const side = async (u) => (await fetch(at + u)).text(); for (const u of ["/dashboard", "/dashboard?role=player", "/dashboard?role=coach"]) assert.match(await side(u), /Upload a Game/); assert.match(await side("/dashboard?role=coach"), /Upload game film or import your roster to start tagging plays/); assert.doesNotMatch(await side("/dashboard?role=coach"), /camera roll/);
+      const start = await side("/athlete?new"); for (const x of ["name", "jersey"]) assert.ok(start.includes(`name="${x}"`), x); for (const x of ["height", "gpa", "email", "grad_year"]) assert.ok(!start.includes(`name="${x}"`), `${x} is not asked for before film`);
+      const room = await fetch(at + "/film-room", { redirect: "manual" }); assert.equal(room.headers.get("location"), `/games/${games[0].id}`); assert.doesNotMatch(await side(`/games/${games[0].id}`), /Auto-detect|Not available yet/);
       for (const id of ["how", "panel-players", "panel-teams", "breakdown", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
       for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
       for (const x of ["vs. Hudl", "vs. Agencies", "vs. Editors"]) assert.ok(home.includes(x), x); assert.ok(!home.includes("Swipe the table")); assert.ok(!/__|\*\*/.test(home.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ")), "highlight marks are not shown as text");

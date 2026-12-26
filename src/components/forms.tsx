@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { STATES } from "@/lib/programs";
 import { Avatar } from "./avatar";
-import { api } from "@/lib/client";
+import { api, sendFilm } from "@/lib/client";
 import { POSITIONS, type Player } from "@/lib/types";
 
 export function useSubmit() {
@@ -23,7 +23,7 @@ export function Field({ label, className = "", ...p }: { label: string } & React
   return <label className={className}><span className="label">{label}</span><input className="field" {...p} /></label>;
 }
 
-export function TeamForm() {
+export function TeamForm({ quiet }: { quiet?: boolean }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit();
   return (
@@ -41,25 +41,31 @@ export function TeamForm() {
             {["Basketball", "Football", "Soccer", "Volleyball", "Lacrosse", "Hockey", "Baseball", "Softball"].map((s) => <option key={s}>{s}</option>)}
           </select></label></details>
       <Err>{error}</Err>
-      <button className="btn btn-go" disabled={busy}>Create team</button>
+      <button className={`btn ${quiet ? "" : "btn-go"}`} disabled={busy}>Create team</button>
     </form>
   );
 }
 
-/** Everything a recruiting page and the college matcher use. */
-export function PlayerFields({ player, hoops = true, strict }: { player?: Player; hoops?: boolean; strict?: boolean }) {
-  const old = player?.position && !(POSITIONS as readonly string[]).includes(player.position) ? [player.position] : [];
+export function PlayerFields({ player, hoops }: { player?: Player; hoops?: boolean }) {
   return <>
     <Field label="Name" name="name" required maxLength={60} defaultValue={player?.name} className="col-span-2 sm:col-span-4" />
     <Field label="Jersey #" name="jersey" required inputMode="numeric" maxLength={2} defaultValue={player?.jersey} />
-    {hoops ? <label><span className="label">Position</span><select name="position" required={strict} className="field" defaultValue={player?.position ?? ""}>
+    <RecruitingFields player={player} hoops={hoops} />
+  </>;
+}
+
+/** Everything a recruiting page and the college matcher use. All of it is optional. */
+export function RecruitingFields({ player, hoops = true }: { player?: Player; hoops?: boolean }) {
+  const old = player?.position && !(POSITIONS as readonly string[]).includes(player.position) ? [player.position] : [];
+  return <>
+    {hoops ? <label><span className="label">Position</span><select name="position" className="field" defaultValue={player?.position ?? ""}>
       <option value="" />{[...old, ...POSITIONS].map((p) => <option key={p}>{p}</option>)}</select></label>
       : <Field label="Position" name="position" maxLength={30} defaultValue={player?.position} />}
-    <Field label="Grad year" name="grad_year" required={strict} inputMode="numeric" maxLength={4} placeholder="2027" defaultValue={player?.grad_year ?? ""} className="sm:col-span-2" />
-    <Field label="Height" name="height" required={strict} maxLength={12} placeholder={`6'2"`} defaultValue={player?.height} className="sm:col-span-2" />
+    <Field label="Grad year" name="grad_year" inputMode="numeric" maxLength={4} placeholder="2027" defaultValue={player?.grad_year ?? ""} className="sm:col-span-2" />
+    <Field label="Height" name="height" maxLength={12} placeholder={`6'2"`} defaultValue={player?.height} className="sm:col-span-2" />
     <Field label="GPA" name="gpa" inputMode="decimal" maxLength={4} placeholder="3.80" defaultValue={player?.gpa ?? ""} className="sm:col-span-2" />
     <Field label="City" name="city" maxLength={60} defaultValue={player?.city} className="sm:col-span-2" />
-    <label className="sm:col-span-2"><span className="label">State</span><select name="state" required={strict} className="field" defaultValue={player?.state ?? ""}>
+    <label className="sm:col-span-2"><span className="label">State</span><select name="state" className="field" defaultValue={player?.state ?? ""}>
       <option value="" />{STATES.map((s) => <option key={s}>{s}</option>)}</select></label>
     {hoops && <label className="col-span-2"><span className="label">Recruiting for</span><select name="squad" className="field" defaultValue={player?.squad ?? "men"}>
       <option value="men">Men&apos;s basketball</option><option value="women">Women&apos;s basketball</option></select></label>}
@@ -158,14 +164,7 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
         if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
         const { id } = await api<{ id: string }>("/api/games", "POST",
           { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url") });
-        if (mode === "upload") await new Promise<void>((ok, no) => {
-          const x = new XMLHttpRequest();
-          x.open("PUT", `/api/games/${id}/file`);
-          x.upload.onprogress = (p) => setSent(p.loaded / p.total);
-          x.onload = () => x.status < 300 ? ok() : no(new Error("The upload failed. Try again."));
-          x.onerror = () => no(new Error("The upload was interrupted."));
-          x.send(file);
-        });
+        if (mode === "upload") await sendFilm(id, file!, setSent);
         router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
       });
     }}>

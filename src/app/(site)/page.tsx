@@ -41,7 +41,7 @@ export default function Landing() {
         <Faq />
         <section className="bg-ink" aria-labelledby="sports">
           <div className="wrap flex flex-col justify-between gap-8 py-14 lg:flex-row lg:items-center">
-            <h2 id="sports" className="display text-3xl sm:text-4xl">Live for basketball.<br />Football, soccer &amp; volleyball next.</h2>
+            <h2 id="sports" className="display">Live for basketball.<br />Football, soccer &amp; volleyball next.</h2>
             <Waitlist />
           </div>
         </section>

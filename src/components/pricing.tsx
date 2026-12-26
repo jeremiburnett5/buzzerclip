@@ -25,7 +25,7 @@ export function Pricing() {
   const player = role === "player";
   return (
     <section id="pricing" className="bg-ink"><div className="wrap py-14 md:py-24 lg:py-28"><div className="mx-auto max-w-4xl">
-      <h2 className="display text-4xl sm:text-5xl">Pricing</h2>
+      <h2 className="display">Pricing</h2>
       <p className="mt-5 text-xl text-dim"><Punch>{player ? "Recruiting agencies can charge **$2,000+**. Editors can charge **$150 a game**." : "Hudl's high school plans run **$1,500–$4,000 a year**."}</Punch></p>
       <div className="mt-7 flex flex-wrap items-center gap-3 md:mt-10">
         <Segmented label="Plans for" options={ROLES} value={role} onPick={pick} className="w-full sm:w-auto" />
@@ -54,11 +54,11 @@ export function Pricing() {
 function Plan({ name, price, was, unit, alt, items, href, cta, top, children }: { name: string; price: string; was?: string; unit: string; alt?: string; items: string[]; href: string; cta: string; top?: boolean; children?: React.ReactNode }) {
   return (
     <article className={`relative flex flex-col rounded-lg p-6 sm:p-9 ${top ? "bg-accent" : "bg-panel"}`}>
-      <h3 className="font-display text-3xl leading-none font-bold">{name}</h3>
+      <h3 className="text-xl leading-tight font-semibold tracking-[-0.02em]">{name}</h3>
       {top && <span className="absolute top-0 right-7 -translate-y-1/2 rounded-md bg-white px-3 py-1.5 text-sm leading-none font-semibold text-ink sm:right-9">Most Popular</span>}
-      <p className="mt-6 flex items-baseline sm:mt-8 gap-2.5"><span className="num text-7xl leading-[0.8] font-extrabold lg:text-8xl">{price}</span>{was && <s className="num text-3xl text-dim">{was}</s>}<span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
+      <p className="mt-6 flex items-baseline sm:mt-8 gap-2.5"><span className="poster text-7xl leading-[0.8] tabular-nums lg:text-8xl">{price}</span>{was && <s className="poster text-3xl text-dim">{was}</s>}<span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
       <p className={`mt-4 min-h-6 ${top ? "text-white" : "text-dim"}`}>{alt}</p>
-      <ul className="my-6 grid sm:my-8 gap-3 text-lg">{items.map((i) => <li key={i} className="flex gap-3"><span className={`mt-3 h-1 w-4 shrink-0 ${top ? "bg-white" : "bg-accent-hi"}`} />{i}</li>)}</ul>
+      <ul className={`bullets my-6 text-lg sm:my-8 ${top ? "marker:text-white" : ""}`}>{items.map((i) => <li key={i}>{i}</li>)}</ul>
       {children}
       <Link href={href} className={`btn btn-lg mt-auto px-3 ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : ""}`}>{cta}</Link>
     </article>

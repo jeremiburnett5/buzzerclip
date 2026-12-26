@@ -37,46 +37,47 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const coaches = [["High school coach", p.hs_coach, p.hs_coach_contact], ["AAU coach", p.aau_coach, p.aau_coach_contact]].filter(([, name, how]) => name || how);
   // The demo's players are made up, and their social handles belong to nobody.
   const fake = p.team_id === "demo-team";
-  const two = !!p.photo || "preview" in q;
+  // ?owner=1 is the player looking at their own page. ?preview only keeps a visit from being counted.
+  const owner = q.owner === "1", two = !!p.photo || owner;
   return (
     <>
-      <div className="glow" style={{ "--gx": "20%", "--gy": "30%" } as React.CSSProperties}>
+      <div>
         <header className="wrap flex h-16 items-center justify-between gap-4"><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</header>
-        {"preview" in q && <div className="wrap pt-4"><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
+        {owner && <div className="wrap pt-4"><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
         <div className="wrap flex flex-col gap-8 pt-8 pb-12 sm:flex-row sm:items-center sm:gap-12 lg:pt-12 lg:pb-16">
           <div className="flex shrink-0 gap-3 sm:gap-4">
-            <Avatar player={{ ...p, photo: 0 }} className={two ? "size-36 rounded-2xl text-[7.5rem] sm:size-44 sm:text-[9.5rem] xl:size-60 xl:text-[13rem]" : "size-40 rounded-2xl text-[8.5rem] sm:size-56 sm:text-[12rem] lg:size-72 lg:text-[15.5rem]"} />
-            {p.photo ? <Avatar player={p} className="size-36 rounded-2xl sm:size-44 xl:size-60" /> : two && <PhotoSlot id={p.id} className="size-36 rounded-2xl sm:size-44 xl:size-60" />}
+            <Avatar player={{ ...p, photo: 0 }} className={two ? "size-36 rounded-2xl text-7xl sm:size-44 sm:text-8xl" : "size-40 rounded-2xl text-7xl sm:size-56 sm:text-9xl"} />
+            {p.photo ? <Avatar player={p} className="size-36 rounded-2xl sm:size-44" /> : two && <PhotoSlot id={p.id} className="size-36 rounded-2xl sm:size-44" />}
           </div>
           <div className="min-w-0">
             <p className="text-lg text-dim">{[team.name, team.season].filter(Boolean).join(", ")}</p>
-            <h1 className="display mt-3 text-[clamp(3.75rem,9.5vw,8.5rem)] break-words">{p.name}</h1>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <h1 className="mt-2 text-4xl leading-[1.1] font-bold tracking-[-0.02em] break-words sm:text-5xl">{p.name}</h1>
+            <div className="mt-6 flex flex-wrap gap-3">
               {reel && <a className="btn btn-go btn-lg max-sm:grow max-sm:px-4 max-sm:text-base" href={`/media/reel/${reel.id}?download`}>Download Reel</a>}
               <CopyLink path={`/p/${p.slug}`} className="btn-lg max-sm:grow max-sm:px-4 max-sm:text-base">Copy Profile Link</CopyLink>
             </div>
           </div>
         </div>
-        {!!facts.length && <dl className="wrap grid grid-cols-2 gap-x-6 gap-y-7 pb-16 sm:flex sm:flex-wrap sm:gap-x-16">
-          {facts.map(([k, v]) => <div key={k as string} className={k === "Hometown" ? "col-span-2" : ""}><dt className="text-dim">{k}</dt><dd className={`mt-1 leading-none ${k === "Position" || k === "Hometown" ? "num text-4xl sm:text-5xl" : "stat text-3xl leading-9 sm:text-4xl sm:leading-12"}`}>{v}</dd></div>)}
+        {!!facts.length && <dl className="wrap grid grid-cols-2 gap-x-6 gap-y-6 pb-12 sm:flex sm:flex-wrap sm:gap-x-16">
+          {facts.map(([k, v]) => <div key={k as string} className={k === "Hometown" ? "col-span-2" : ""}><dt className="text-dim">{k}</dt><dd className="num mt-1 text-2xl leading-tight tracking-[-0.02em]">{v}</dd></div>)}
         </dl>}
       </div>
       <main>
         <section className="bg-band" aria-label="Coach reel"><div className="wrap py-12 lg:py-20">
-          <PublicReel playerId={p.id} reelId={reel?.id ?? null} clips={clips} preview={"preview" in q} campaign={typeof q.c === "string" ? q.c : undefined} />
+          <PublicReel playerId={p.id} reelId={reel?.id ?? null} clips={clips} preview={owner || "preview" in q} campaign={typeof q.c === "string" ? q.c : undefined} />
         </div></section>
-        {(!!plays.length || !!p.bio) && <section className="wrap grid gap-16 py-20 lg:grid-cols-2 lg:gap-20 lg:py-24">
-          {p.bio && <div><h2 className="display text-4xl sm:text-5xl">About</h2><p className="mt-6 max-w-prose text-xl leading-relaxed whitespace-pre-line text-chalk/85">{p.bio}</p></div>}
-          {!!plays.length && <div><h2 className="display text-4xl sm:text-5xl">Season so far</h2>
+        {(!!plays.length || !!p.bio) && <section className="wrap grid gap-12 py-14 lg:grid-cols-2 lg:gap-20 lg:py-20">
+          {p.bio && <div><h2 className="section">About</h2><p className="mt-4 max-w-prose text-lg leading-relaxed whitespace-pre-line text-chalk/85">{p.bio}</p></div>}
+          {!!plays.length && <div><h2 className="section">Season so far</h2>
             <p className="mt-3 text-dim">Plays tagged from {games} {games === 1 ? "game" : "games"}</p>
-            <dl className="mt-7 grid grid-cols-3 gap-x-6 gap-y-7 sm:grid-cols-4">{plays.map((t) => <div key={t.id}><dd className="num text-5xl leading-none">{t.n}</dd><dt className="mt-2 flex items-center gap-2 text-dim"><span className="h-3 w-1 rounded-sm" style={{ background: t.color }} />{t.label}</dt></div>)}</dl></div>}
+            <dl className="mt-7 grid grid-cols-3 gap-x-6 gap-y-7 sm:grid-cols-4">{plays.map((t) => <div key={t.id}><dd className="num text-3xl leading-none">{t.n}</dd><dt className="mt-2 flex items-center gap-2 text-dim"><span className="h-3 w-1 rounded-sm" style={{ background: t.color }} />{t.label}</dt></div>)}</dl></div>}
         </section>}
-        {(!!contact.length || !!coaches.length) && <section className="bg-band"><div className="wrap grid gap-16 py-20 lg:grid-cols-2 lg:gap-20 lg:py-24">
-          {!!contact.length && <div><h2 className="display text-4xl sm:text-5xl">Contact</h2>
-            <dl className="mt-7 grid gap-5">{contact.map(([k, v, href]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-xl font-semibold break-words">
+        {(!!contact.length || !!coaches.length) && <section className="bg-band"><div className="wrap grid gap-12 py-14 lg:grid-cols-2 lg:gap-20 lg:py-20">
+          {!!contact.length && <div><h2 className="section">Contact</h2>
+            <dl className="mt-7 grid gap-5">{contact.map(([k, v, href]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-lg font-semibold break-words">
               {fake && href.startsWith("https") ? v : <a className="hover:text-accent-hi hover:underline" href={href} {...(href.startsWith("https") && { target: "_blank", rel: "noreferrer" })}>{v}</a>}</dd></div>)}</dl></div>}
-          {!!coaches.length && <div><h2 className="display text-4xl sm:text-5xl">Coach references</h2>
-            <dl className="mt-7 grid gap-5">{coaches.map(([k, name, how]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-xl font-semibold break-words">{name}{how && <span className="block text-lg font-normal text-chalk/85">{how}</span>}</dd></div>)}</dl></div>}
+          {!!coaches.length && <div><h2 className="section">Coach references</h2>
+            <dl className="mt-7 grid gap-5">{coaches.map(([k, name, how]) => <div key={k}><dt className="text-dim">{k}</dt><dd className="mt-0.5 text-lg font-semibold break-words">{name}{how && <span className="block text-base font-normal text-chalk/85">{how}</span>}</dd></div>)}</dl></div>}
         </div></section>}
       </main>
       <footer className="wrap py-10 text-dim"><Link href="/" className="inline-flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link></footer>

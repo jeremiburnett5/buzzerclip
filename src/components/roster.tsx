@@ -15,7 +15,7 @@ export function Roster({ teamId, hoops, players, reads }: { teamId: string; hoop
         {players.map((p) => (
           <li key={p.id} className="px-5 py-3">
             <div className="flex items-center gap-4">
-              <span className="num w-10 text-3xl text-accent-hi">{p.jersey}</span>
+              <span className="num w-9 text-xl text-dim">{p.jersey}</span>
               <div className="min-w-0 flex-1">
                 <Link href={`/studio/${p.id}`} className="block truncate font-semibold hover:underline">{p.name}</Link>
                 <p className="truncate text-sm text-dim">{[p.position, p.grad_year && `Class of ${p.grad_year}`, p.height, `${p.plays} ${p.plays === 1 ? "play" : "plays"}`].filter(Boolean).join(", ")}</p>

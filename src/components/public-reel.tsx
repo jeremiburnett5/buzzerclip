@@ -47,9 +47,9 @@ export function PublicReel({ playerId, reelId, clips, preview, campaign }: { cli
         if ((s.total >= 3 && !s.sent) || s.total - s.sent >= 5) send();
       }} onPause={send} onEnded={send} />
       {!!groups.length && <div className="mt-14">
-        <h2 className="display text-4xl sm:text-5xl">Jump to a play</h2>
+        <h2 className="section">Jump to a play</h2>
         <div className="mt-8 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">{groups.map((g) => <section key={g.id} aria-label={g.label}>
-          <h3 className="flex items-center gap-3 pb-3"><span className="h-6 w-1.5 rounded-sm" style={{ background: g.color }} /><span className="h2">{g.label}</span><span className="num text-2xl leading-none text-dim">{g.clips.length}</span></h3>
+          <h3 className="flex items-center gap-3 pb-3"><span className="h-5 w-1 rounded-sm" style={{ background: g.color }} /><span className="h2">{g.label}</span><span className="num text-lg text-dim">{g.clips.length}</span></h3>
           <ul className="grid gap-1.5">{g.clips.map((c) => <li key={c.idx}><button onClick={() => jump(c)} aria-current={cur?.idx === c.idx || undefined}
             className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg bg-white/5 px-4 text-left transition-colors hover:bg-white/10 aria-[current]:bg-accent">
             <Play /><span className="shrink-0 font-semibold">{g.label} <span aria-hidden className="mx-1 text-white/50">·</span> <span className="stat">{clock(c.at)}</span></span>{games && <span className="min-w-0 flex-1 truncate text-right text-sm text-white/75">{c.title}</span>}</button></li>)}</ul>
