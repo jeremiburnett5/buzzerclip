@@ -4,18 +4,19 @@ import { playType } from "@/lib/types";
 import { Arrow, Play } from "./icons";
 import { CountUp, Fill, Reveal } from "./motion";
 import { Photo } from "./photo";
+import { Punch } from "./punch";
 
 type Sample = ReturnType<typeof sample>;
 
 function Pillar({ title, text, points, cta, href, flip, band, wide, children }: { title: string; text: string; points: string[]; cta: string; href: string; flip?: boolean; band?: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
     <section className={`overflow-hidden ${band ? "bg-band" : "bg-ink"}`}>
-      <div className="wrap grid items-center gap-14 py-24 lg:grid-cols-12 lg:gap-16 lg:py-32">
+      <div className="wrap grid items-center gap-10 py-14 md:py-24 lg:py-28 md:gap-14 lg:grid-cols-12 lg:gap-16">
         <div className={`${wide ? "lg:col-span-4" : "lg:col-span-5"} ${flip ? "lg:order-2" : ""}`}>
           <h2 className="display text-4xl sm:text-5xl">{title}</h2>
-          <p className="mt-6 max-w-lg text-lg leading-relaxed text-dim">{text}</p>
-          <ul className="mt-8 grid gap-3 text-lg">{points.map((p) => <li key={p} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{p}</li>)}</ul>
-          <Link href={href} className="btn btn-lg mt-10">{cta}<Arrow /></Link>
+          <p className="mt-5 max-w-lg text-lg leading-relaxed text-dim md:mt-6"><Punch>{text}</Punch></p>
+          <ul className="mt-6 grid gap-3 text-lg md:mt-8">{points.map((p) => <li key={p} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{p}</li>)}</ul>
+          <Link href={href} className="btn btn-lg mt-8 w-full sm:w-auto md:mt-10">{cta}<Arrow /></Link>
         </div>
         <Reveal className={`relative isolate min-w-0 ${wide ? "lg:col-span-8" : "lg:col-span-7"}`}>
           <div aria-hidden className="absolute -inset-10 -z-10 bg-[radial-gradient(closest-side,rgba(124,58,237,0.26),transparent)]" />
@@ -45,7 +46,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
       </Pillar>
 
       <Pillar flip wide title="Less than half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"}
-        text="Timeline, jersey filters, and 1–9 hotkey tagging. Import your roster in seconds—paste from MaxPreps, upload a CSV, or snap a scorebook photo."
+        text="Timeline, jersey filters, and 1–9 hotkey tagging for **less than half of Hudl**. __Import your roster in seconds__—paste from MaxPreps, upload a CSV, or snap a scorebook photo."
         points={["Hudl exports and phone video", "Live sideline recording", "Every play sorted by player"]}>
         <div className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black lg:[transform:perspective(1400px)_rotateY(-5deg)_rotateX(2deg)]">
           <div className="grid sm:grid-cols-[minmax(0,1fr)_13rem]">
@@ -65,8 +66,8 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
       </Pillar>
 
       <Pillar band title="Stop guessing which coaches to email." cta="View Sample Recruiting Page" href={page}
-        text="Tapd scores your height, position, and GPA against what each level typically recruits, then drafts a film-first email for each program."
-        points={["D1 to JUCO, men's and women's", "Under 75 words, film link first", "See when coaches view your recruiting page"]}>
+        text="Tapd scores your height, position, and GPA against what each level typically recruits, then drafts an __under-75-word__, film-first email for each program."
+        points={["D1 to JUCO, men's and women's", "Film link first in every email", "See when coaches view your recruiting page"]}>
         <ol className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black">
           {s.top.map((m) => <li key={m.program.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-6 py-5 not-first:border-t not-first:border-line sm:px-8">
             <span className="min-w-0"><span className="block text-lg leading-tight font-semibold sm:text-xl">{m.program.name}</span><span className="mt-0.5 block text-dim">{m.program.division}, {m.program.conference}, {m.program.state}</span></span>

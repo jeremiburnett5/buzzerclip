@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Depth } from "./motion";
 import { Photo } from "./photo";
+import { Punch } from "./punch";
 import { ROLES, Segmented, useRole, type Role } from "./role";
 
 /** Holds both versions in the same spot and fades between them, so nothing below moves. The hidden one can't be read out or tabbed to. */
@@ -16,26 +17,26 @@ export function Hero({ page, film, plays, score, matches, name, line }: Props) {
   const { role, pick } = useRole();
   const copy = {
     player: { eyebrow: "While other players wait days for film, yours is already in a coach's inbox.", title: "From game film to college coaches in minutes.",
-      lead: "Your coach doesn't need Hudl.", text: "Upload any game, tap the plays, and leave with a 16:9 coach reel, 9:16 social cut, live recruiting page, and matched college programs in minutes.",
+      text: "**Your coach doesn't need Hudl.** Upload any game, tap the plays, and leave with a 16:9 coach reel, 9:16 social cut, live recruiting page, and matched college programs __in minutes__.",
       go: ["Build My First Reel Now", "/athlete?new"], more: ["View Sample Recruiting Page", page] },
     coach: { eyebrow: "Less than half the price of Hudl. Zero sales calls.", title: "The full team film room for $699 a year.",
-      lead: "Full-program film room for $699/year—less than half of Hudl, with zero sales calls.", text: "Upload any game or record live, tag with keys 1–9, and deliver reels to every player automatically.",
+      text: "Full-program film room for __$699/year__—**less than half of Hudl**, with __zero sales calls__. Upload any game or record live, tag with keys 1–9, and deliver reels to every player automatically.",
       go: ["Open Coach Film Room", "/dashboard?role=coach"], more: ["Compare Tapd vs. Hudl", "#compare"] },
   };
   const tag = "flex items-center gap-2.5 rounded-lg border border-white/10 bg-raise px-4 py-3 text-sm font-semibold whitespace-nowrap shadow-xl shadow-black transition-transform duration-300 ease-out group-hover:-translate-y-1";
   const badge = "block rounded-lg bg-accent px-4 py-3 shadow-xl shadow-black transition-[translate,background-color] duration-300 ease-out group-hover:-translate-y-1.5 hover:bg-accent-hi";
   return (
     <section className="glow overflow-hidden">
-      <div className="wrap grid items-center gap-12 pt-10 pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-14">
+      <div className="wrap grid items-center gap-9 pt-8 pb-14 md:gap-12 md:pt-10 md:pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-14">
         <div>
           <Segmented label="Using Tapd as" options={ROLES} value={role} onPick={pick} className="max-w-sm" />
-          <Swap className="mt-8">{(r, on) => { const c = copy[r], Title = on ? "h1" : "p"; return <>
+          <Swap className="mt-7 md:mt-8">{(r, on) => { const c = copy[r], Title = on ? "h1" : "p"; return <>
             <p className="max-w-lg text-xs leading-relaxed font-semibold tracking-[0.14em] text-accent-hi uppercase sm:text-sm">{c.eyebrow}</p>
             <Title className="display mt-5 text-[clamp(3.5rem,6vw,6.5rem)]">{c.title}</Title>
-            <p className="mt-7 max-w-xl text-lg leading-relaxed text-dim"><b className="font-semibold text-chalk">{c.lead}</b> {c.text}</p>
-            <div className="mt-8 flex flex-wrap gap-3 sm:flex-nowrap lg:flex-wrap xl:flex-nowrap">
-              <Link href={c.go[1]} className="btn btn-go btn-lg lg:px-5 lg:text-base">{c.go[0]}</Link>
-              <Link href={c.more[1]} className="btn btn-lg lg:px-5 lg:text-base">{c.more[0]}</Link>
+            <p className="mt-5 max-w-xl text-lg md:mt-7 leading-relaxed text-dim"><Punch>{c.text}</Punch></p>
+            <div className="mt-7 flex flex-wrap gap-3 md:mt-8 sm:flex-nowrap lg:flex-wrap xl:flex-nowrap">
+              <Link href={c.go[1]} className="btn btn-go btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.go[0]}</Link>
+              <Link href={c.more[1]} className="btn btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.more[0]}</Link>
             </div></>; }}</Swap>
         </div>
         <div className="group relative isolate min-w-0 pt-5 pb-16 sm:px-8 sm:pb-14">

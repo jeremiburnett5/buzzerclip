@@ -5,6 +5,7 @@ import { Arrow, Bolt } from "./icons";
 import { LoopVideo } from "./loop-video";
 import { Drift, Reveal } from "./motion";
 import { Photo } from "./photo";
+import { Punch } from "./punch";
 
 // Sample plays for the picture. `at` is how far along the bar each one sits, in percent.
 const PLAYS = [["0:14", "3PT", 6], ["1:02", "STEAL", 27], ["2:18", "FINISH", 56], ["3:05", "ASSIST", 79]] as const;
@@ -25,13 +26,13 @@ export function Breakdown({ film }: { film: string }) {
   const loop = existsSync(join(process.cwd(), "public", "demo", "center-loop.mp4"));
   return (
     <section id="breakdown" aria-labelledby="breakdown-title" className="overflow-hidden bg-ink">
-      <div className="wrap grid items-center gap-14 py-24 lg:py-32 xl:grid-cols-[2fr_3fr] xl:gap-16">
+      <div className="wrap grid items-center gap-10 py-14 md:py-24 lg:py-28 md:gap-14 xl:grid-cols-[2fr_3fr] xl:gap-16">
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold tracking-widest text-accent-hi uppercase"><Bolt />Instant Breakdown</p>
           <h2 id="breakdown-title" className="display mt-5 text-4xl sm:text-5xl">No Wall Camera to Buy. No Waiting Days for Film.</h2>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-dim">Other platforms sell mounted gym cameras and can take hours to return a breakdown. Tapd works with the phone, camcorder, or Hudl export you already have. Tap the plays as you watch, and your breakdown and both reels are ready in minutes.</p>
-          <ul className="mt-8 grid gap-3 text-lg">{["Any camera or Hudl export", "Play-by-play breakdown in minutes, not days", "No editing software. No editor."].map((t) => <li key={t} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{t}</li>)}</ul>
-          <Link href={film} className="btn btn-go btn-lg mt-10">Try the Film Room<Arrow /></Link>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6"><Punch>Other platforms sell mounted gym cameras and can take hours to return a breakdown. Tapd works with **the phone, camcorder, or Hudl export you already have**. Tap the plays as you watch, and your breakdown and both reels are ready __in minutes__.</Punch></p>
+          <ul className="mt-6 grid gap-3 text-lg text-chalk/80 md:mt-8">{["**No wall camera.** Use the one you have.", "Play-by-play breakdown in __minutes, not days__", "**Zero editing software.** No editor."].map((t) => <li key={t} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" /><span><Punch>{t}</Punch></span></li>)}</ul>
+          <Link href={film} className="btn btn-go btn-lg mt-8 w-full sm:w-auto md:mt-10">Try the Film Room<Arrow /></Link>
         </div>
         <Reveal className="min-w-0">
           <div className="relative isolate grid grid-cols-2 gap-3 lg:block lg:pt-24 lg:pr-24 lg:pb-28 lg:pl-8">
