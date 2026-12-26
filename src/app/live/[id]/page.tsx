@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Sideline } from "@/components/sideline";
+import { view } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import type { Game, Player } from "@/lib/types";
 
@@ -8,6 +9,7 @@ export const metadata = { title: "Sideline" };
 
 export default async function LivePage({ params, searchParams }: PageProps<"/live/[id]">) {
   const { id } = await params;
+  await view("game", id, `/live/${id}`, "write");
   const g = one<Game>("SELECT * FROM games WHERE id=?", id);
   if (!g) notFound();
   if (g.status !== "recording") redirect(`/games/${id}`);

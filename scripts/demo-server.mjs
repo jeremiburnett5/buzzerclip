@@ -9,6 +9,7 @@ import next from "next";
 
 if (!process.env.TAPD_DEMO) { console.error("Set TAPD_DEMO=1 to run the view-only demo."); process.exit(1); }
 process.env.NODE_ENV = "production";
+process.env.READ_ONLY_DEMO = "true";
 const dir = path.resolve(import.meta.dirname, "..");
 process.chdir(dir);
 

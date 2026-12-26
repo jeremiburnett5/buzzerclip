@@ -1,9 +1,12 @@
+import { member } from "@/lib/access";
 import { aiEnabled, readRosterPhoto } from "@/lib/ai";
 import { fail } from "@/lib/http";
 import { readUpload, toJpeg } from "@/lib/photo";
 
 /** Reads the players off a photo of a printed roster or scorebook. The photo isn't kept. */
 export async function POST(req: Request) {
+  const user = await member();
+  if (user instanceof Response) return user;
   if (!aiEnabled()) return fail("Photo reading isn't turned on here. Type the players in, or paste the roster.", 503);
   const data = await readUpload(req);
   if (typeof data === "string") return fail(data);

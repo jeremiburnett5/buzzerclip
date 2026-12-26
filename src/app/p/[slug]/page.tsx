@@ -6,6 +6,9 @@ import { CopyLink } from "@/components/copy-link";
 import { PhotoSlot } from "@/components/forms";
 import { Logo, Mark } from "@/components/logo";
 import { PublicReel, type PublicCut } from "@/components/public-reel";
+import { SAMPLE } from "@/lib/access";
+import { currentUser } from "@/lib/auth";
+import { everPaid } from "@/lib/billing";
 import { all, one } from "@/lib/db";
 import { PLAY_TYPES, type Player, type Reel, type ReelClip, type Team } from "@/lib/types";
 
@@ -17,10 +20,15 @@ const tel = (v: string) => `tel:${v.replace(/[^\d+]/g, "")}`;
 /** A coach's contact is one free-text box, so work out whether it's an email or a phone number. */
 const reach = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? `mailto:${v.trim()}` : /^[\d\s()+.-]+$/.test(v) && v.replace(/\D/g, "").length >= 7 ? tel(v) : null;
 
-const find = (slug: string) => one<Player>("SELECT * FROM players WHERE slug=?", slug);
+const find = (slug: string) => one<Player & { userId: string | null }>("SELECT p.*, t.userId FROM players p JOIN teams t ON t.id=p.team_id WHERE slug=?", slug);
+/** `live` is false until the owner has bought a plan. Pages from before accounts have no owner and stay up. */
+async function access(p: { userId: string | null }) {
+  const user = await currentUser(), mine = !!user && p.userId === user.id;
+  return { mine, live: !p.userId || everPaid(p.userId) };
+}
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
-  const p = find((await params).slug);
+  const found = find((await params).slug), seen = found && await access(found), p = seen && (seen.live || seen.mine) ? found : undefined;
   // Players are usually minors: the page is for people with the link, not for search engines.
   return { title: p ? `${p.name} #${p.jersey}` : "Player", robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
@@ -28,6 +36,8 @@ export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Prom
 export default async function RecruitingPage({ params, searchParams }: PageProps<"/p/[slug]">) {
   const p = find((await params).slug);
   if (!p) notFound();
+  const { mine, live } = await access(p);
+  if (!live && !mine) notFound();
   const q = await searchParams;
   // Links in outreach emails end in ?from=<school>. Ones sent before that used ?c=<email id>.
   const from = q.from ?? q.c;
@@ -52,9 +62,9 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
   const subject = `?subject=${encodeURIComponent(`Recruiting: ${[p.name, p.grad_year, p.position].filter(Boolean).join(", ")}`)}`;
   const school = reach(p.hs_coach_contact);
   // The demo's players are made up, and their social handles belong to nobody.
-  const fake = p.team_id === "demo-team";
+  const fake = p.team_id === SAMPLE;
   // ?owner=1 is the player looking at their own page. ?preview only keeps a visit from being counted.
-  const owner = q.owner === "1";
+  const owner = q.owner === "1" && (mine || fake);
   const portrait = "size-28 rounded-2xl sm:size-40", reachable = !!contact.length || !!coaches.length;
   return (
     <>
@@ -63,7 +73,8 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
         <img src={game ? `/media/game/${game.id}?poster` : "/images/film-room.jpg"} alt="" className="absolute inset-0 -z-10 size-full scale-110 object-cover blur-md" />
         <div className="absolute inset-0 -z-10 bg-linear-to-b from-[#09090B]/95 via-[#09090B]/85 to-[#09090B]" />
         <div className={`${WIDE} flex h-16 items-center justify-between gap-4`}><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</div>
-        {owner && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
+        {!live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Only you can see this page.</b> It opens for coaches once you have a plan. <Link href="/billing" className="font-semibold text-chalk underline underline-offset-2">See plans</Link></p></div>}
+        {owner && live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
         <div className={`${WIDE} grid gap-7 pt-5 pb-8 lg:pt-6`}>
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
             <div className="flex min-w-0 flex-col items-start gap-6 sm:flex-row sm:items-center sm:gap-8">
@@ -80,7 +91,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
             <div className="grid shrink-0 gap-2.5 sm:flex sm:flex-wrap lg:max-w-72 lg:flex-col">
               {reels[0] && <a className="btn btn-go" href={`/media/reel/${reels[0].id}?download`}>Download {reels[0].kind === "coach" ? "16:9" : "9:16"} Reel</a>}
               {reachable && <a className="btn" href="#contact">Contact Athlete / Coach</a>}
-              <CopyLink path={`/p/${p.slug}`} share>Share Link</CopyLink>
+              {live && <CopyLink path={`/p/${p.slug}`} share>Share Link</CopyLink>}
             </div>
           </div>
           {!!facts.length && <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none lg:gap-3">
@@ -89,7 +100,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
         </div>
       </header>
       <main className={`${WIDE} py-6 lg:pb-16`}>
-        <PublicReel playerId={p.id} reels={reels} preview={owner || "preview" in q} campaign={typeof from === "string" ? from : undefined}
+        <PublicReel playerId={p.id} reels={reels} preview={owner || mine || "preview" in q} campaign={typeof from === "string" ? from : undefined}
           summary={!!plays.length && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-panel px-4 py-3">
             <h2 className="mr-2 text-sm text-dim max-sm:w-full">{total} {total === 1 ? "play" : "plays"} tagged in {games} {games === 1 ? "game" : "games"}</h2>
             <ul className="flex flex-wrap gap-2">{plays.map((t) => <li key={t.id} className="flex items-center gap-2 rounded-full bg-white/7 px-3 py-1 text-sm font-semibold"><span aria-hidden className="size-2 rounded-full" style={{ background: t.color }} /><span><span className="tabular-nums">{t.n}×</span> {t.label}</span></li>)}</ul></div>}

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { Readable } from "node:stream";
 
-export const fail = (error: string, status = 400) => Response.json({ error }, { status });
+/** `code` tells the page what to do next, such as opening the upgrade window. */
+export const fail = (error: string, status = 400, code?: string) => Response.json({ error, ...(code && { code }) }, { status });
 export const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 /** Serves a file with byte ranges, which browsers (Safari above all) need for seeking. */

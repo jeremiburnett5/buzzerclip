@@ -69,7 +69,7 @@ export function AthleteForm({ code }: { code: string }) {
           <span className="text-sm text-dim">{film ? "Tap to pick a different file" : "MP4 or MOV from Hudl, a camera or your phone"}</span>
           <input type="file" accept="video/*,.mkv,.mts,.m2ts" className="sr-only" onChange={(e) => setFilm(e.target.files?.[0] ?? null)} /></label>
         <details className="col-span-full" open={!!code}><summary className="cursor-pointer text-sm text-dim underline hover:text-chalk">Have a promo code?</summary>
-          <Field label="Promo code" name="code" maxLength={20} defaultValue={code} autoComplete="off" className="mt-3 block max-w-60" style={{ textTransform: "uppercase" }} /></details>
+          <Field label="Promo code" name="code" maxLength={20} defaultValue={code} autoComplete="off" className="mt-3 block max-w-60" style={{ textTransform: "uppercase" }} /><p className="mt-2 text-sm text-dim">Takes $2 off a First-Game Pass when you export.</p></details>
         <div className="col-span-full"><Err>{error}</Err></div>
         <div className="col-span-full flex flex-wrap items-center gap-x-5 gap-y-3">
           <button className="btn btn-go max-sm:w-full" disabled={busy}>Upload Game Film</button>

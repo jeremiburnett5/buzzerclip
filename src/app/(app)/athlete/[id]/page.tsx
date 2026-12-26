@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecruitingForm } from "@/components/athlete-form";
 import { GameForm } from "@/components/forms";
+import { SampleNote } from "@/components/account";
+import { view } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { clock, type Game, type Player, type Team } from "@/lib/types";
@@ -9,7 +11,7 @@ import { clock, type Game, type Player, type Team } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export default async function AthletePage({ params, searchParams }: PageProps<"/athlete/[id]">) {
-  const { id } = await params;
+  const { id } = await params, { sample } = await view("player", id, `/athlete/${id}`);
   const p = one<Player>("SELECT * FROM players WHERE id=?", id);
   if (!p) notFound();
   const team = one<Team>("SELECT * FROM teams WHERE id=?", p.team_id)!;
@@ -26,6 +28,7 @@ export default async function AthletePage({ params, searchParams }: PageProps<"/
   const missing = !p.height || !p.position || p.gpa == null || !p.state;
   return (
     <>
+      {sample && <SampleNote />}
       <div className="mb-6 flex items-center gap-4"><span className="num grid size-14 shrink-0 place-items-center rounded-lg bg-accent text-2xl">{p.jersey}</span>
         <div className="min-w-0"><h1 className="h1 break-words">{p.name}</h1><p className="text-dim tabular-nums">{facts.join(" · ") || team.name}</p></div></div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -36,11 +39,11 @@ export default async function AthletePage({ params, searchParams }: PageProps<"/
             <ul className="grid gap-2">{games.map((g) => <li key={g.id}><Link href={`/games/${g.id}?player=${id}`} className="panel flex items-center justify-between gap-4 p-4 hover:bg-raise">
               <span className="min-w-0"><span className="block truncate font-semibold">{g.title}</span><span className="text-sm text-dim tabular-nums">{g.status === "ready" ? `${clock(g.duration)}, ${g.plays} ${g.plays === 1 ? "play" : "plays"} for #${p.jersey}` : "Not ready yet"}</span></span>
               <span className="shrink-0 font-semibold">Tag and cut</span></Link></li>)}</ul></section>
-          {team.sport === "Basketball" && <details id="details" className="panel" open={"details" in (await searchParams)}>
+          {team.sport === "Basketball" && !sample && <details id="details" className="panel" open={"details" in (await searchParams)}>
             <summary className="cursor-pointer p-5 hover:text-accent-hi"><span className="font-semibold">{missing ? "Add recruiting details for college matches" : "Edit recruiting details"}</span></summary>
             <div className="px-5 pb-5"><RecruitingForm id={id} player={p} team={alone ? team.name : undefined} /></div></details>}
         </div>
-        <GameForm teamId={team.id} player={id} ytdlp={await hasTool(YTDLP, "--version")} />
+        {!sample && <GameForm teamId={team.id} player={id} ytdlp={await hasTool(YTDLP, "--version")} />}
       </div>
     </>
   );

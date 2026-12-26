@@ -9,7 +9,7 @@ Needs Node 22.18 or newer and FFmpeg on your PATH.
     npm install --ignore-scripts
     npm run dev
 
-Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at `/dashboard`.
+Open http://localhost:3100. Make an account at `/signup`. The sample team is open to anyone, but only to look at.
 
 **Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. To use real footage instead of the drawn game, put a wide clip at `public/demo/game.mp4` and, if you like, a tall one at `public/demo/social.mp4`, then rebuild the demo. That folder stays off GitHub. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
 
@@ -17,6 +17,19 @@ Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.
 - **AI play finding** is off until `ANTHROPIC_API_KEY` is in `.env.local`. See `.env.example`. Tagging by hand never needs it.
 - **Recording from a phone** needs https, because phones block the camera otherwise. Run `npm run dev:phone`, then open `https://<this computer's IP>:3100` on the same wifi. The first run creates a local certificate and may ask for permission; the phone will show a warning to accept.
+
+## Accounts and payments
+
+Copy `.env.example` to `.env.local` and fill in the first section. Without Stripe keys everything else works, and paid buttons show a setup notice.
+
+1. In Stripe's dashboard, stay in test mode and copy the secret key (`sk_test_...`) into `STRIPE_SECRET_KEY`.
+2. Under Settings > Billing > Customer portal, turn the portal on. That is the page where people cancel or change cards.
+3. Once the app has a public address, add a webhook for `<address>/api/billing/webhook` with the events listed in `.env.example`, and copy its signing secret. On your own computer you can skip this: the plan is also switched on when the buyer lands back on the billing page.
+4. Pay with Stripe's test card, 4242 4242 4242 4242. When it all works, swap in the live key and a live webhook.
+
+Uploading and tagging are free. A First-Game Pass covers every reel from one game, chosen at its first export, and opens the recruiting page. The other plans cover all exports and college outreach. Recruiting pages stay up after a plan ends. An ambassador's code counts when someone pays with it.
+
+Each team has one owner, and only they can open its film. Recruiting pages, reels and photos open for anyone with the link.
 
 ## College coaches
 
@@ -32,14 +45,16 @@ An email is saved only if the school prints it next to that coach, with the page
 
 ## What is not real yet
 
-- **Payments.** The prices and refund guarantee are text. Promo codes are counted when a profile is created, not when someone pays.
+- **Refunds.** The first-reel guarantee is a promise on the page. You send refunds from the Stripe dashboard.
+- **Password resets and email checks.** Tapd can't send email yet, so nobody can reset a forgotten password on their own.
+- **Plan limits** such as "1 roster, up to 15 players" are shown but not enforced.
 - **Academic tiers and size ranges** in the college list are estimates for ranking, not admission or roster requirements.
 - **Match scores** use height for position, region and GPA. They say nothing about skill.
 - **Email.** Tapd writes it; you send it. "Viewed" means someone opened that email's film link, which could be anyone with the link.
 
 ## Before you put this online
 
-There is no login yet. Anyone who can reach the app can see and change everything, and import by file path or link. Keep it on your own computer or trusted wifi until accounts exist. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
+Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up `data/`. There is no limit yet on how much film a free account can upload. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
 
 ### The view-only demo
 
@@ -47,6 +62,7 @@ This is the only version meant for the public. It holds just the made-up demo te
 
 ## Where things are
 
+- `src/lib/auth.ts` handles passwords and sessions, `src/lib/access.ts` decides who may open or change what, `src/lib/billing.ts` talks to Stripe, `src/lib/plans.ts` has the prices
 - `src/lib/ingest.ts` brings video in and joins live chunks
 - `src/lib/reels.ts` picks clips and renders reels
 - `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email

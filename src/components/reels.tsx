@@ -3,14 +3,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, playType, type Reel, type ReelKind, type Tag } from "@/lib/types";
+import { useAccount, useGate } from "./account-ui";
 import { DeleteButton, Err, useSubmit } from "./forms";
 import { Star } from "./icons";
 
+export const PAGE_CLOSED = "Your recruiting page opens for coaches once you have a plan. Until then, only you can see it.";
 const NAME = { coach: "Coach reel", social: "Social reel" };
 
 export function ReelButtons({ playerId, tags, onMade }: { playerId: string; tags: string[]; onMade: () => void }) {
-  const { busy, error, go } = useSubmit();
-  const make = (kind: ReelKind) => go(async () => { await api(`/api/players/${playerId}/reels`, "POST", { kind, tags }); onMade(); });
+  const { busy, error, go } = useSubmit(), gate = useGate();
+  const make = (kind: ReelKind) => go(() => gate(async () => { await api(`/api/players/${playerId}/reels`, "POST", { kind, tags }); onMade(); }));
   return (
     <div className="grid gap-2">
       <div className="grid gap-2">
@@ -23,11 +25,11 @@ export function ReelButtons({ playerId, tags, onMade }: { playerId: string; tags
 
 type StudioClip = Tag & { title: string };
 
-export function Studio({ playerId, name, clips, top, initial, share }:
-  { playerId: string; name: string; clips: StudioClip[]; top: Record<ReelKind, string[]>; initial: Reel[]; share: string }) {
+export function Studio({ playerId, name, clips, top, initial, share, sample }:
+  { playerId: string; name: string; clips: StudioClip[]; top: Record<ReelKind, string[]>; initial: Reel[]; share: string; sample: boolean }) {
   const [reels, setReels] = useState(initial);
   const [picked, setPicked] = useState<string[]>(top.coach);
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState(""), { live, upgrade } = useAccount();
   const load = useCallback(async () => {
     try { setReels((await api<{ reels: Reel[] }>(`/api/players/${playerId}/reels`)).reels); } catch { /* next tick retries */ }
   }, [playerId]);
@@ -63,6 +65,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
           <p className="mb-4 text-sm text-dim">Shows the newest coach reel, bio and play counts to anyone with the link.</p>
           <div className="flex flex-wrap gap-2">
             <button className="btn" onClick={async () => {
+              if (!live && !sample) return upgrade(PAGE_CLOSED);
               const url = `${location.origin}${share}`;
               try { await navigator.clipboard.writeText(url); setCopied("Link copied."); } catch { setCopied(url); }
             }}>Copy link</button>

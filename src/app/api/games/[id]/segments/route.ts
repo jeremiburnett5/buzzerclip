@@ -3,12 +3,15 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { deny } from "@/lib/access";
 import { dirs, one, run } from "@/lib/db";
 import { fail } from "@/lib/http";
 import type { Game } from "@/lib/types";
 
 export async function PUT(req: Request, ctx: RouteContext<"/api/games/[id]/segments">) {
-  const g = one<Game>("SELECT * FROM games WHERE id=?", (await ctx.params).id);
+  const { id: gameId } = await ctx.params, no = await deny("game", gameId);
+  if (no) return no;
+  const g = one<Game>("SELECT * FROM games WHERE id=?", gameId);
   if (!g) return fail("Game not found.", 404);
   if (g.status !== "recording") return fail("This recording is already finished.", 409);
   const q = new URL(req.url).searchParams;

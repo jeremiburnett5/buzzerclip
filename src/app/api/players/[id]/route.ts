@@ -1,15 +1,20 @@
+import { deny } from "@/lib/access";
 import { all, one, removeMedia, run } from "@/lib/db";
 import { fail, str } from "@/lib/http";
 import { COLUMNS, readPlayer } from "@/lib/player-input";
 import type { Player } from "@/lib/types";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/players/[id]">) {
-  const p = one<Player>("SELECT team_id FROM players WHERE id=?", (await ctx.params).id);
+  const { id } = await ctx.params, no = await deny("player", id, "read");
+  if (no) return no;
+  const p = one<Player>("SELECT team_id FROM players WHERE id=?", id);
   return p ? Response.json({ team: p.team_id }) : fail("Player not found.", 404);
 }
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/players/[id]">) {
   const { id } = await ctx.params;
+  const no = await deny("player", id);
+  if (no) return no;
   const p = one<Player>("SELECT * FROM players WHERE id=?", id);
   if (!p) return fail("Player not found.", 404);
   const b = await req.json(), v = readPlayer({ ...p, ...b });
@@ -24,6 +29,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/players/[id]">
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/players/[id]">) {
   const { id } = await ctx.params;
+  const no = await deny("player", id);
+  if (no) return no;
   const reels = all<{ id: string }>("SELECT id FROM reels WHERE player_id=?", id);
   run("DELETE FROM players WHERE id=?", id);
   await removeMedia("photos", id);

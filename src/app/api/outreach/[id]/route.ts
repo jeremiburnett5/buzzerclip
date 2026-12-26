@@ -1,10 +1,12 @@
+import { deny } from "@/lib/access";
 import { one, run } from "@/lib/db";
 import { MAX_WORDS, words } from "@/lib/email";
 import { fail, str } from "@/lib/http";
 import { OUTREACH, type Outreach } from "@/lib/types";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/outreach/[id]">) {
-  const { id } = await ctx.params;
+  const { id } = await ctx.params, no = await deny("outreach", id);
+  if (no) return no;
   const o = one<Outreach>("SELECT * FROM outreach WHERE id=?", id);
   if (!o) return fail("That email was not found.", 404);
   const b = await req.json();
@@ -16,6 +18,8 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/outreach/[id]"
 }
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/outreach/[id]">) {
-  run("DELETE FROM outreach WHERE id=?", (await ctx.params).id);
+  const { id } = await ctx.params, no = await deny("outreach", id);
+  if (no) return no;
+  run("DELETE FROM outreach WHERE id=?", id);
   return Response.json({ ok: true });
 }

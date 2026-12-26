@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { deny } from "@/lib/access";
 import { dirs, one } from "@/lib/db";
 import { fail, sendFile } from "@/lib/http";
 
@@ -17,5 +18,8 @@ export async function GET(req: Request, ctx: RouteContext<"/media/[kind]/[id]">)
     const own = path.join(dir, `${row.id}.jpg`);
     return sendFile(req, kind === "game" && !fs.existsSync(own) ? path.join(process.cwd(), "public/images/film-room.jpg") : own, "image/jpeg");
   }
+  // Reels, photos and stills are on recruiting pages, which open for anyone with the link. Whole games are for their owner.
+  const no = kind === "game" && await deny("game", row.id, "read");
+  if (no) return no;
   return sendFile(req, path.join(dir, `${row.id}.mp4`), "video/mp4", q.has("download") ? `${row.name}.mp4` : undefined);
 }

@@ -1,4 +1,5 @@
-import { all, db, one } from "@/lib/db";
+import { deny } from "@/lib/access";
+import { all, db } from "@/lib/db";
 import { fail } from "@/lib/http";
 import { addPlayer, readPlayer } from "@/lib/player-input";
 import { ROSTER_LIMIT } from "@/lib/roster";
@@ -6,7 +7,8 @@ import { ROSTER_LIMIT } from "@/lib/roster";
 /** Adds a whole roster at once. If any row is wrong, nothing is saved. */
 export async function POST(req: Request, ctx: RouteContext<"/api/teams/[id]/roster">) {
   const { id: team } = await ctx.params;
-  if (!one("SELECT id FROM teams WHERE id=?", team)) return fail("Team not found.", 404);
+  const no = await deny("team", team);
+  if (no) return no;
   const { players } = await req.json();
   if (!Array.isArray(players) || !players.length) return fail("Add at least one player.");
   if (players.length > ROSTER_LIMIT) return fail(`Add up to ${ROSTER_LIMIT} players at a time.`);

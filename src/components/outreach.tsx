@@ -6,6 +6,7 @@ import { MAX_WORDS, words } from "@/lib/email";
 import type { Match } from "@/lib/match";
 import { DIVISIONS, finds } from "@/lib/programs";
 import { OUTREACH, type Outreach, type OutreachStatus, type Program } from "@/lib/types";
+import { useAccount, useGate } from "./account-ui";
 import { Err, useSubmit } from "./forms";
 import { Slide } from "./motion";
 
@@ -19,16 +20,20 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
   const [q, setQ] = useState("");
   const [emailOnly, setEmailOnly] = useState(false);
   const [many, setMany] = useState(PAGE);
-  const { busy, error, go } = useSubmit();
+  const { busy, error, go } = useSubmit(), gate = useGate(), { user, demo, upgrade } = useAccount();
+  const emails = matches.filter((m) => m.program.locked).length;
   const [failed, setFailed] = useState(""); // the row the last error belongs to
   const at = (id: string): OutreachStatus => saved.get(id)?.status ?? "Matched";
   const put = (o: Outreach) => setSaved((m) => new Map(m).set(o.program_id, o));
-  const list = matches.filter((m) => (!division || m.program.division === division) && (!status || at(m.program.id) === status) && (!emailOnly || contactOf(m.program)?.email) && finds(q, m.program));
+  const list = matches.filter((m) => (!division || m.program.division === division) && (!status || at(m.program.id) === status) && (!emailOnly || m.program.locked || contactOf(m.program)?.email) && finds(q, m.program));
   const shown = list.slice(0, many);
   const filtered = !!(q.trim() || division || status || emailOnly);
 
   return (
     <>
+      {!demo && !user?.unlimited && <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border border-accent-hi/40 bg-accent/10 p-4 sm:px-5">
+        <p className="min-w-0 flex-1 basis-72">{emails ? <><b className="font-semibold">{emails} of these programs</b> have a coach email we checked on the school&apos;s own site. Your matches are free to browse.</> : "Your matches are free to browse. A plan adds the coach emails and drafts."}</p>
+        <button type="button" className="btn btn-go max-sm:w-full" onClick={() => upgrade(user?.plan === "first_game" ? "The First-Game Pass doesn't include coach emails. All-Season does." : `${user?.role === "coach" ? "Every team plan" : "All-Season"} includes verified coach emails and a short draft for each program.`)}>Unlock {emails ? "Verified Coach Emails" : "Coach Outreach"}</button></div>}
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filter by status">
         {OUTREACH.map((s) => <button key={s} aria-pressed={status === s} onClick={() => { setStatus(status === s ? "" : s); setMany(PAGE); }}
           className="panel flex cursor-pointer items-baseline justify-between px-4 py-3 transition-colors hover:bg-raise aria-pressed:bg-accent"><span className="font-semibold">{s}</span><span className="num text-xl leading-none">{matches.filter((m) => at(m.program.id) === s).length}</span></button>)}
@@ -55,10 +60,10 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
                 <div className="min-w-0"><div className="flex items-start justify-between gap-3 md:items-center md:justify-start"><h2 className="text-lg leading-snug font-semibold break-words">{p.name}</h2><Pill status={at(p.id)} /></div>
                   <p className="mt-0.5 text-dim">{p.division}, {p.conference}, {p.state}</p>{!!m.why.length && <p className="mt-1.5 text-sm">{m.why.join(" · ")}</p>}
                   <div className="mt-2.5"><Staff p={p} /></div></div>
-                <div className="flex flex-wrap gap-2 md:flex-col"><button className={`btn max-md:flex-1 ${at(p.id) === "Matched" && open !== p.id ? "btn-go" : ""}`} disabled={busy} aria-expanded={open === p.id} onClick={() => { setFailed(p.id); go(async () => {
+                <div className="flex flex-wrap gap-2 md:flex-col"><button className={`btn max-md:flex-1 ${at(p.id) === "Matched" && open !== p.id ? "btn-go" : ""}`} disabled={busy} aria-expanded={open === p.id} onClick={() => { setFailed(p.id); go(() => gate(async () => {
                   if (!o) put((await api<{ outreach: Outreach }>("/api/outreach", "POST", { player_id: playerId, program_id: p.id })).outreach);
                   setOpen(open === p.id ? null : p.id);
-                }); }}>{open === p.id ? "Close" : at(p.id) === "Matched" ? "Draft Email" : "See Email"}</button>
+                })); }}>{open === p.id ? "Close" : at(p.id) === "Matched" ? "Draft Email" : "See Email"}</button>
                   {p.questionnaire_url && <a className="btn max-md:flex-1" href={p.questionnaire_url} target="_blank" rel="noreferrer">Fill Questionnaire ↗</a>}</div>
                 {failed === p.id && error && <div className="md:col-span-3"><Err>{error}</Err></div>}
               </div>
@@ -86,8 +91,9 @@ function Staff({ p, full = false }: { p: Program; full?: boolean }) {
     <div className="grid gap-1 text-sm">
       {people.map((c) => <p key={c.name} className="break-words"><b className="font-semibold">{c.name}</b><span className="text-dim"> · {c.title}</span>{c.email && <> · <a className="inline-block max-w-full break-words underline-offset-2 hover:underline" href={`mailto:${c.email}`}>{c.email}</a></>}</p>)}
       <p className="flex flex-wrap items-center gap-x-3 text-dim">
+        {p.locked && <span className="font-medium text-chalk">Coach email on file</span>}
         {p.last_verified_at && <span>Verified {day(p.last_verified_at)}</span>}
-        {page && (full || !to?.email) && <a className="text-chalk underline underline-offset-2" href={page} target="_blank" rel="noreferrer">Open Staff Directory ↗</a>}</p>
+        {page && (full || (!to?.email && !p.locked)) && <a className="text-chalk underline underline-offset-2" href={page} target="_blank" rel="noreferrer">Open Staff Directory ↗</a>}</p>
     </div>
   );
 }
@@ -106,7 +112,7 @@ function Editor({ o, p, fit, onSaved }: { o: Outreach; p: Program; fit: string; 
     <div className="grid gap-4 border-t border-line p-4 lg:grid-cols-[minmax(0,1fr)_260px]">
       <div className="grid gap-3">
         <Staff p={p} full />
-        {!email && <p className="text-sm text-dim">We don&apos;t have a published email for this staff. Look it up on the school&apos;s page, then add it in the To line.</p>}
+        {!email && <p className="text-sm text-dim">{p.locked ? "This staff's email comes with All-Season and every team plan." : "We don't have a published email for this staff. Look it up on the school's page, then add it in the To line."}</p>}
         <label><span className="label">Subject</span><input className="field" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
         <label><span className="label flex justify-between"><span>Email</span><span className={`tabular-nums ${long ? "text-bad" : ""}`}>{n} of {MAX_WORDS} words</span></span>
           <textarea rows={body.split("\n").reduce((all, line) => all + Math.max(1, Math.ceil(line.length / 40)), 1)} className="field field-sizing-content h-auto min-h-80 resize-y py-2.5 leading-relaxed" value={body} onChange={(e) => setBody(e.target.value)} /></label>

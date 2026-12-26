@@ -1,13 +1,15 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { dirs, one, removeMedia, run } from "@/lib/db";
+import { deny } from "@/lib/access";
+import { dirs, removeMedia, run } from "@/lib/db";
 import { fail } from "@/lib/http";
 import { readUpload, toJpeg } from "@/lib/photo";
 
 /** Saves a square headshot. */
 export async function PUT(req: Request, ctx: RouteContext<"/api/players/[id]/photo">) {
   const { id } = await ctx.params;
-  if (!one("SELECT id FROM players WHERE id=?", id)) return fail("Player not found.", 404);
+  const no = await deny("player", id);
+  if (no) return no;
   const data = await readUpload(req);
   if (typeof data === "string") return fail(data);
   try {
@@ -23,6 +25,8 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/players/[id]/pho
 
 export async function DELETE(_req: Request, ctx: RouteContext<"/api/players/[id]/photo">) {
   const { id } = await ctx.params;
+  const no = await deny("player", id);
+  if (no) return no;
   run("UPDATE players SET photo=0 WHERE id=?", id);
   await removeMedia("photos", id);
   return Response.json({ ok: true });

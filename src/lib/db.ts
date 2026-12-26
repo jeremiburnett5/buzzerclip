@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { env } from "./env";
+import { demo, env } from "./env";
 import { PROGRAMS } from "./catalog";
 
 export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
@@ -31,6 +31,20 @@ export function newSlug(name: string) {
 }
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, passwordHash TEXT NOT NULL, name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('player','coach')),
+  plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free','first_game','athlete','team','program')),
+  stripeCustomerId TEXT, stripeSubscriptionId TEXT, planExpiresAt TEXT, gameCredits INTEGER NOT NULL DEFAULT 0,
+  referredByCode TEXT, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expiresAt TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+-- One row per paid checkout, by Stripe's id, so nothing is handed over twice. Amounts are in cents.
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, amount INTEGER NOT NULL,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS payments_user ON payments(userId);
 CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEXT NOT NULL, season TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
@@ -83,14 +97,24 @@ CREATE TABLE IF NOT EXISTS outreach (
 CREATE TABLE IF NOT EXISTS promo_codes (
   code TEXT PRIMARY KEY, owner TEXT NOT NULL, player_id TEXT REFERENCES players(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
-CREATE TABLE IF NOT EXISTS referrals (
+CREATE TABLE IF NOT EXISTS ambassador_referrals (
   id TEXT PRIMARY KEY, code TEXT NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
-  player_id TEXT UNIQUE REFERENCES players(id) ON DELETE SET NULL, price INTEGER NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  userId TEXT REFERENCES users(id) ON DELETE SET NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')));
 `;
 
 /** Brings a database made by an earlier version up to date. Safe to run every start. */
 function migrate(d: Database.Database) {
+  // No owner means the sample team, or something made before accounts existed. The latter stays, but only its public links open.
+  for (const [table, col, def] of [["teams", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"], ["promo_codes", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"],
+    // Set once a First-Game Pass is used on a game.
+    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"]])
+    if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId)");
+  // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.
+  if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='referrals'").get())
+    d.exec(`INSERT OR IGNORE INTO ambassador_referrals (id,code,plan,amount,createdAt)
+      SELECT r.id, r.code, 'first_game', r.price*100, r.created_at FROM referrals r JOIN promo_codes c ON c.code=r.code WHERE c.owner LIKE '%(sample)'`);
   const have = new Set((d.pragma("table_info(players)") as { name: string }[]).map((c) => c.name));
   for (const [col, def] of [["slug", "TEXT"], ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["squad", "TEXT NOT NULL DEFAULT 'men'"],
     // When the photo was last changed, or 0 for none.
@@ -145,7 +169,7 @@ export function db() {
     d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
   }
   // The public demo (scripts/demo-server.mjs) must never change its data.
-  if (env("DEMO")) d.pragma("query_only = ON");
+  if (demo()) d.pragma("query_only = ON");
   return (g.__tapd = d);
 }
 
