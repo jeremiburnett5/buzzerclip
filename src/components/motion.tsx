@@ -1,5 +1,5 @@
 "use client";
-import { animate, motion, MotionConfig, useInView, useReducedMotion } from "motion/react";
+import { animate, motion, MotionConfig, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef } from "react";
 
 // Reveal and Slide follow Motion-Primitives' InView and AnimatedBackground; CountUp follows Magic UI's NumberTicker (both MIT, see THIRD_PARTY.md).
@@ -9,6 +9,13 @@ const OUT = [0.23, 1, 0.32, 1] as const;
 export function Reveal({ children, className }: { children: React.ReactNode; className?: string }) {
   return <MotionConfig reducedMotion="user"><motion.div data-reveal className={className} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.5, ease: OUT }}>{children}</motion.div></MotionConfig>;
+}
+
+/** Drifts a floating card by a few pixels as the page scrolls, so it sits in front of the photo behind it. */
+export function Depth({ by, children, className }: { by: number; children: React.ReactNode; className: string }) {
+  const { scrollY } = useScroll();
+  const y = useTransform(scrollY, [0, 800], [0, useReducedMotion() ? 0 : -by]);
+  return <motion.div className={className} style={{ y }}>{children}</motion.div>;
 }
 
 /** Counts up to a number once. The page is sent with the real number, so it reads right without scripts. */

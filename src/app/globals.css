@@ -40,7 +40,7 @@ summary::-webkit-details-marker { display: none; }
   .num { @apply font-display font-bold tabular-nums; }
   /* Times, height, GPA and scores */
   .stat { @apply font-mono font-semibold tracking-tight tabular-nums; }
-  .chip { @apply inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/7 px-3.5 text-sm font-semibold whitespace-nowrap text-chalk transition-colors hover:bg-white/14 aria-pressed:bg-accent aria-pressed:text-white; }
+  .chip { @apply inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-white/7 px-3.5 text-sm font-semibold whitespace-nowrap text-chalk transition-colors hover:bg-white/14 aria-pressed:bg-accent aria-pressed:text-white; }
   .strip { @apply flex gap-1.5 overflow-x-auto pb-1.5; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
   /* Soft purple light behind the main product shots only */
   .glow { background-image: radial-gradient(60rem 38rem at var(--gx, 75%) var(--gy, 40%), rgba(124, 58, 237, 0.12), transparent 70%); }

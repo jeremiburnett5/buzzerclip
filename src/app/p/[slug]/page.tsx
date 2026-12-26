@@ -42,6 +42,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
     <>
       <div className="glow" style={{ "--gx": "20%", "--gy": "30%" } as React.CSSProperties}>
         <header className="wrap flex h-16 items-center justify-between gap-4"><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</header>
+        {"preview" in q && <div className="wrap pt-4"><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
         <div className="wrap flex flex-col gap-8 pt-8 pb-12 sm:flex-row sm:items-center sm:gap-12 lg:pt-12 lg:pb-16">
           <div className="flex shrink-0 gap-3 sm:gap-4">
             <Avatar player={{ ...p, photo: 0 }} className={two ? "size-36 rounded-2xl text-[7.5rem] sm:size-44 sm:text-[9.5rem] xl:size-60 xl:text-[13rem]" : "size-40 rounded-2xl text-[8.5rem] sm:size-56 sm:text-[12rem] lg:size-72 lg:text-[15.5rem]"} />

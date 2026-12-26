@@ -29,7 +29,7 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
       </div>
       <div className="strip mb-4" role="group" aria-label="Filter by division">
         {["", ...DIVISIONS].map((d) => <button key={d} className="chip relative isolate aria-pressed:bg-white/7" aria-pressed={division === d} onClick={() => setDivision(division === d ? "" : d)}>
-          {division === d && <Slide group="division" className="rounded-full bg-accent" />}{d || "All divisions"}</button>)}
+          {division === d && <Slide group="division" className="rounded-md bg-accent" />}{d || "All divisions"}</button>)}
       </div>
       <ol className="grid gap-2">
         {!list.length && <li className="panel p-5 text-dim">{status ? `No programs marked ${status} here yet.` : "No programs here."}</li>}
@@ -62,7 +62,7 @@ export function OutreachBoard({ playerId, matches, initial }: { playerId: string
 }
 
 const PILL: Record<OutreachStatus, string> = { Matched: "bg-white/8 text-chalk", Sent: "bg-white text-ink", Viewed: "bg-accent/30 text-[#d6c6ff]", Replied: "bg-accent text-white" };
-const Pill = ({ status }: { status: OutreachStatus }) => <span className={`shrink-0 rounded-full px-3 py-1 text-sm leading-none font-semibold ${PILL[status]}`}>{status}</span>;
+const Pill = ({ status }: { status: OutreachStatus }) => <span className={`shrink-0 rounded-md px-3 py-1 text-sm leading-none font-semibold ${PILL[status]}`}>{status}</span>;
 
 function Editor({ o, email, sample, onSaved }: { o: Outreach; email: string; sample: boolean; onSaved: (o: Outreach) => void }) {
   const [subject, setSubject] = useState(o.subject);
