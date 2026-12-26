@@ -8,11 +8,11 @@ export function Pricing() {
   const [applied, setApplied] = useState<{ code: string; owner: string } | null>(null);
   const { busy, error, go } = useSubmit();
   return (
-    <section id="pricing" className="bg-ink"><div className="wrap py-24 lg:py-28">
-      <h2 className="display text-6xl sm:text-7xl">Pricing</h2>
-      <p className="mt-6 max-w-2xl text-xl text-dim">Recruiting agencies charge $2,000+. Editors charge $150/game. Hudl charges $1,500–$4,000/year.</p>
+    <section id="pricing" className="bg-ink"><div className="wrap py-24 lg:py-32">
+      <h2 className="display text-4xl sm:text-5xl">Pricing</h2>
+      <p className="mt-6 max-w-2xl text-xl text-dim">Start with one game or cover the whole season.</p>
       <div className="mt-14 grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" href={`/athlete?new${applied ? `&code=${applied.code}` : ""}`} cta="Start Free Preview"
+        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" href={`/athlete?new${applied ? `&code=${applied.code}` : ""}`} cta={applied ? "Claim My $7 Game Pass" : "Claim My $9 Game Pass"}
           items={["One game, tagged and cut", "Coach reel and social reel", "Your own recruiting page"]}>
           <form className="mb-4" onSubmit={(e) => {
             e.preventDefault();
@@ -26,9 +26,9 @@ export function Pricing() {
             <div className="mt-2 min-h-5" role="status"><Err>{error}</Err>{applied && <p className="text-sm">{applied.code} from {applied.owner} takes $2 off.</p>}</div>
           </form>
         </Plan>
-        <Plan top name="Athlete All-Season" price="$29" unit="a month" alt={<>or <b className="text-chalk">$149/yr</b>, which is $12.40/mo, billed yearly</>} href="/athlete?new" cta="Start my season"
-          items={["Every game, all season", "Unlimited coach and social reels", "College matches and email tracker", "See when coaches open your page"]} />
-        <Plan name="Coach / Team" price="$79" unit="a month" alt={<>or <b className="text-chalk">$799/yr</b></>} href="/dashboard" cta="Open the film room"
+        <Plan top name="Athlete All-Season" price="$29" unit="a month" alt={<>or <b className="text-chalk">$149/yr</b>, which is $12.40/mo, billed yearly</>} href="/athlete?new" cta="Lock In My Season"
+          items={["Every game, all season", "Unlimited coach and social reels", "College matches and email tracker", "See when coaches view your recruiting page"]} />
+        <Plan name="Coach / Team" price="$79" unit="a month" alt={<>or <b className="text-chalk">$799/yr</b></>} href="/dashboard" cta="Switch My Team — $799/yr"
           items={["Full roster and film room", "Live sideline recording", "Reels for every player", "Coach breakdown by jersey"]} />
       </div>
       <p className="mt-8 max-w-2xl text-lg"><b>First-reel guarantee.</b> <span className="text-dim">If your first reel isn&apos;t worth sending to a coach, get a full refund in one click.</span></p>

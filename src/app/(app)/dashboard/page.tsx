@@ -14,7 +14,7 @@ export default function Dashboard() {
     <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       <section>
         <h1 className="h1 mb-6">Your teams</h1>
-        {!teams.length && <p className="max-w-prose text-lg text-dim">Create a team, add the roster, then drop in a game. Tag plays as you watch and every player gets a reel.</p>}
+        {!teams.length && <p className="max-w-prose text-lg text-dim">Game film doesn&apos;t get offers sitting on your camera roll. Upload a game and cut your first reel tonight.</p>}
         <ul className="grid gap-3 sm:grid-cols-2">
           {teams.map((t) => (
             <li key={t.id}><Link href={`/teams/${t.id}`} className="panel block p-5 transition-colors hover:bg-raise">

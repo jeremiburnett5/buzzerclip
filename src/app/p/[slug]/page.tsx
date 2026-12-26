@@ -54,6 +54,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
               {reel && <a className="btn btn-go btn-lg max-sm:grow max-sm:px-4 max-sm:text-base" href={`/media/reel/${reel.id}?download`}>Download Reel</a>}
               <CopyLink path={`/p/${p.slug}`} className="btn-lg max-sm:grow max-sm:px-4 max-sm:text-base">Copy Profile Link</CopyLink>
             </div>
+            {"preview" in q && <p className="mt-5 max-w-md border-l-2 border-accent-hi pl-4 text-sm text-chalk/80">Your recruiting page is live. Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p>}
           </div>
         </div>
         {!!facts.length && <dl className="wrap grid grid-cols-2 gap-x-6 gap-y-7 pb-16 sm:flex sm:flex-wrap sm:gap-x-16">
