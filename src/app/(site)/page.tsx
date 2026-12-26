@@ -25,7 +25,7 @@ export default function Landing() {
           </nav>
         </div>
       </header>
-      <main>
+      <main className="max-[400px]:[&_.btn-lg]:px-3 max-[400px]:[&_.btn-lg]:text-[15px]">
         <section className="glow overflow-hidden">
           <div className="wrap grid items-center gap-12 pt-14 pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
             <div>
@@ -40,8 +40,8 @@ export default function Landing() {
               <Photo eager name="hero-dunk" alt="A player hanging from the rim after a dunk" at="50% 9%" className="flex aspect-[4/5] items-end p-4 pb-16 shadow-2xl shadow-black sm:aspect-[5/4] sm:p-6 sm:pb-20">
                 <PlayTags ids={["three", "steal", "finish", "assist"]} on="finish" />
               </Photo>
-              <Link href={page} className="relative z-10 mx-3 -mt-12 flex items-center gap-4 rounded-2xl border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-colors hover:bg-[#25252d] sm:mr-6 sm:ml-auto sm:max-w-lg sm:gap-5 sm:p-4">
-                <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-24 shrink-0 rounded-xl sm:size-28" zoom />
+              <Link href={page} className="relative z-10 mx-3 -mt-12 max-[380px]:mx-0 flex items-center gap-4 rounded-2xl border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-colors hover:bg-[#25252d] sm:mr-6 sm:ml-auto sm:max-w-lg sm:gap-5 sm:p-4">
+                <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-24 shrink-0 rounded-xl max-[380px]:size-16 sm:size-28" zoom />
                 <span className="min-w-0">
                   <span className="block text-xl leading-tight font-semibold">{s.player?.name ?? "Marcus Hill"}</span>
                   <span className="stat mt-1 block text-sm text-dim">{s.looks.height} {s.looks.position} · {s.looks.gpa} GPA</span>
