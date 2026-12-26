@@ -275,6 +275,7 @@ try {
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/);
       const home = await (await fetch(at + "/")).text(); assert.doesNotMatch(home, /<video/);
+      for (const id of ["how", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
       for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
       const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.equal(shots.length, 5);
       assert.match(pub, /\/media\/photo\//);

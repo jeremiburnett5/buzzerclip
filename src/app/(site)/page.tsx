@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DemoNote } from "@/components/demo-note";
+import { Faq, HowItWorks } from "@/components/home-copy";
 import { Logo } from "@/components/logo";
 import { Photo, PlayTags } from "@/components/photo";
 import { Pricing } from "@/components/pricing";
@@ -30,14 +31,14 @@ export default function Landing() {
           <div className="wrap grid items-center gap-12 pt-14 pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-16">
             <div>
               <h1 className="display text-[clamp(3.5rem,6.6vw,7.25rem)]">From game film to college coaches in minutes.</h1>
-              <p className="mt-7 max-w-xl text-xl text-dim">Parents or coaches tap the plays. Tapd cuts the reels.</p>
+              <p className="mt-7 max-w-xl text-xl text-dim">Upload a game and tap the plays. Tapd cuts your coach reel, builds your recruiting page, and matches you with college programs that fit.</p>
               <div className="mt-9 flex flex-wrap gap-3">
                 <Link href="/athlete?new" className="btn btn-go btn-lg">Start Free Preview</Link>
                 {s.player && <Link href={page} className="btn btn-lg">View Sample Recruiting Page</Link>}
               </div>
             </div>
             <div className="min-w-0">
-              <Photo eager name="hero-dunk" alt="A player hanging from the rim after a dunk" at="50% 9%" className="flex aspect-[4/5] items-end p-4 pb-16 shadow-2xl shadow-black sm:aspect-[5/4] sm:p-6 sm:pb-20">
+              <Photo eager deep name="hero-dunk" alt="A player hanging from the rim after a dunk" at="50% 9%" className="flex aspect-[4/5] items-end p-4 pb-16 shadow-2xl shadow-black sm:aspect-[5/4] sm:p-6 sm:pb-20">
                 <PlayTags ids={["three", "steal", "finish", "assist"]} on="finish" />
               </Photo>
               <Link href={page} className="relative z-10 mx-3 -mt-12 flex items-center gap-4 rounded-2xl border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-colors hover:bg-[#25252d] sm:mr-6 sm:ml-auto sm:max-w-lg sm:gap-5 sm:p-4">
@@ -51,6 +52,7 @@ export default function Landing() {
             </div>
           </div>
         </section>
+        <HowItWorks />
         <Pillars s={s} page={page} />
         <section className="bg-accent" aria-labelledby="sports">
           <div className="wrap flex flex-col justify-between gap-8 py-14 lg:flex-row lg:items-center">
@@ -59,8 +61,9 @@ export default function Landing() {
           </div>
         </section>
         <Pricing />
+        <Faq />
       </main>
-      <footer className="bg-band"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players shown are samples. Photos from Pexels.</span></div></footer>
+      <footer className="bg-ink"><div className="wrap flex flex-wrap items-center justify-between gap-4 py-10 text-dim"><Logo /><span>Built for high school and AAU hoops. Players shown are samples. Photos from Pexels.</span></div></footer>
     </>
   );
 }
