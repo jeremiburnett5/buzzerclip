@@ -1,7 +1,7 @@
 const COLUMNS = ["Tapd", "Hudl", "Recruiting agencies", "Freelance editors"];
 // Hudl's column is from hudl.com/pricing/high-school/hudl and hudl.com/athletes, read December 25, 2026. Check it again before changing the date below.
 const ROWS = [
-  ["Price", "$9/game · $149/yr · $799/yr team", "$1,500–$4,000/yr per program", "Often $2,000+", "Often $150+/game"],
+  ["Price", "$9/game · $119/yr · $699/yr team", "$1,500–$4,000/yr per program", "Often $2,000+", "Often $150+/game"],
   ["Turnaround", "Minutes", "Standard or express, for stat breakdowns", "Varies by service", "Often 3–7 days"],
   ["No team required?", "Yes — upload tonight", "No — coach must buy & add you", "Yes", "Yes"],
   ["16:9 + 9:16 reels", "Both built from the same taps", "Highlight tools, using your team's film", "Often costs extra", "Depends on the editor"],
@@ -10,7 +10,7 @@ const ROWS = [
 
 export function Compare() {
   return (
-    <section aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
+    <section id="compare" aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
       <div className="wrap py-24 lg:py-32">
         <p className="text-sm font-semibold tracking-widest text-accent uppercase">Tapd vs. the old way</p>
         <h2 id="compare-title" className="display mt-4 text-4xl sm:text-5xl">Stop overpaying to wait.</h2>

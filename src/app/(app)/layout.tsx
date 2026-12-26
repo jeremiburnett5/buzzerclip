@@ -2,7 +2,7 @@ import Link from "next/link";
 import { DemoNote } from "@/components/demo-note";
 import { Logo } from "@/components/logo";
 
-const LINKS = [["/dashboard", "Film Room"], ["/athlete", "Athletes"], ["/ambassadors", "Codes"]];
+const LINKS = [["/dashboard?role=coach", "Film Room"], ["/athlete", "Athletes"], ["/ambassadors", "Codes"]];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (

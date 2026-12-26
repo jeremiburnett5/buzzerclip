@@ -44,8 +44,8 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         </div>
       </Pillar>
 
-      <Pillar flip wide title="About half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard"}
-        text="Timeline, jersey filters, and 1–9 hotkey tagging your staff already knows. Works with existing Hudl exports or sideline phone video—$799/yr for the whole roster."
+      <Pillar flip wide title="Less than half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"}
+        text="Timeline, jersey filters, and 1–9 hotkey tagging your staff already knows. Works with existing Hudl exports or sideline phone video—$699/yr for the whole roster."
         points={["No retraining your staff", "Record live from the sideline", "Every play broken down by player"]}>
         <div className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black lg:[transform:perspective(1400px)_rotateY(-5deg)_rotateX(2deg)]">
           <div className="grid sm:grid-cols-[minmax(0,1fr)_13rem]">

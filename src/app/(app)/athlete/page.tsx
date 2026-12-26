@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RoleLinks } from "@/components/role-links";
 import { AthleteForm } from "@/components/athlete-form";
 import { all } from "@/lib/db";
 import type { Player } from "@/lib/types";
@@ -10,7 +11,8 @@ export default async function AthletePicker({ searchParams }: PageProps<"/athlet
   const q = await searchParams, { code } = q;
   const players = all<Player & { team: string; plays: number }>(`SELECT p.*, t.name team, (SELECT count(*) FROM tags WHERE player_id=p.id) plays
     FROM players p JOIN teams t ON t.id=p.team_id WHERE t.sport='Basketball' ORDER BY p.name`);
-  return (
+  return (<>
+    <RoleLinks on="player" />
     <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section>
         <h1 className="h1">Get your film in front of coaches</h1>
@@ -25,5 +27,5 @@ export default async function AthletePicker({ searchParams }: PageProps<"/athlet
           <span className="text-sm text-dim tabular-nums">{p.plays} {p.plays === 1 ? "play" : "plays"}</span></Link></li>)}</ul>
       </section>
     </div>
-  );
+  </>);
 }

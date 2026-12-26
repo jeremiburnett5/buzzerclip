@@ -275,7 +275,9 @@ try {
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
       const home = await (await fetch(at + "/")).text(); if (!fs.existsSync("public/demo/center-loop.mp4")) assert.doesNotMatch(home, /<video/);
-      for (const id of ["how", "panel-players", "panel-teams", "breakdown", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
+      assert.doesNotMatch(home, /\$(799|149|79|29)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "The full team film room"]) assert.ok(home.includes(t), t);
+      const side = async (u) => (await fetch(at + u)).text(); assert.match(await side("/dashboard"), /Who&#x27;s using Tapd/); assert.match(await side("/dashboard?role=coach"), /Your teams/); assert.match(await side("/dashboard?role=player"), /Get your film in front of coaches/);
+      for (const id of ["how", "panel-players", "panel-teams", "breakdown", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
       for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
       const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.equal(shots.length, 5);
       assert.match(pub, /\/media\/photo\//);

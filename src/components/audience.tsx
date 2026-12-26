@@ -1,20 +1,22 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Slide } from "./motion";
+import { useRole } from "./role";
 
 const SIDES = [
   { id: "players", tab: "Players & Parents", title: "Your coach doesn't have to buy anything. Upload your own film tonight.",
     steps: [["Upload Hudl or iPhone film", "Or record live from the sideline."], ["Tap your plays", "Every tap auto-clips a 16:9 coach reel and a 9:16 social cut."], ["Publish your page & email matched programs", "Film first, under 75 words, with your GPA and measurables a tap away."]],
     punch: "Hudl locks players out unless their team buys a subscription. Tapd lets any player start tonight for $9.", cta: "Build My First Reel Now", href: "/athlete?new" },
-  { id: "teams", tab: "Coaches & Teams", title: "About half the price of Hudl. Zero sales calls. Zero retraining.",
+  { id: "teams", tab: "Coaches & Teams", title: "Less than half the price of Hudl. Zero sales calls. Zero retraining.",
     steps: [["Upload game film or record live on the sideline", "Hudl exports, camcorder files and phone video all work."], ["Tag with keys 1–9 by jersey", "Pick the jersey, hit the key, keep watching."], ["Every player gets their own reel automatically", "Cut from the same tags, for the whole roster."]],
-    punch: "Full team film room for $799/yr instead of $1,500–$4,000/yr—no sales form required.", cta: "Open the Film Room", href: "/dashboard" },
+    punch: "Full team film room for $699/yr instead of $1,500–$4,000/yr—no sales form required.", cta: "Open the Film Room", href: "/dashboard?role=coach" },
 ];
 
 /** Two versions of How It Works. Both are in the page, so search engines and screen readers get each one. */
 export function Audience() {
-  const [on, setOn] = useState(0);
+  const { role, pick: setRole } = useRole(), on = role === "coach" ? 1 : 0;
+  const setOn = (i: number) => setRole(i ? "coach" : "player");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const pick = (i: number) => { setOn(i); tabs.current[i]?.focus(); };
   return (
