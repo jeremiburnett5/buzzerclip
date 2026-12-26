@@ -287,11 +287,44 @@ try {
   });
   await check("outreach: short email, film first, status follows the film link", async () => {
     const { outreach: o } = await call("/api/outreach", "POST", { player_id: p7, program_id: "washington-university-in-st-louis" });
-    assert.match(o.body, /^Film: http\S+\/p\/\S+\?c=/); assert.ok(o.body.split(/\s+/).length < 75, o.body); assert.equal(o.status, "Matched");
+    assert.match(o.body, /^Film: http\S+\/p\/\S+\?from=washington-university-in-st-louis\n/); assert.match(o.body, /\nCoach, I'm /, "no coach is named until one is verified"); assert.ok(o.body.split(/\s+/).length < 75, o.body); assert.equal(o.status, "Matched");
     assert.equal((await call("/api/outreach", "POST", { player_id: p7, program_id: o.program_id })).outreach.id, o.id);
     await call(`/api/outreach/${o.id}`, "PATCH", { body: "word ".repeat(75) }, 400); await call(`/api/outreach/${o.id}`, "PATCH", { status: "Lost" }, 400);
     await call(`/api/outreach/${o.id}`, "PATCH", { status: "Sent" }); await call("/api/views", "POST", { player_id: p7, campaign: o.id });
-    assert.equal((await call("/api/outreach", "POST", { player_id: p7, program_id: o.program_id })).outreach.status, "Viewed");
+    const again = async (id) => (await call("/api/outreach", "POST", { player_id: p7, program_id: id })).outreach;
+    assert.equal((await again(o.program_id)).status, "Viewed");
+    // Opening one school's link moves only that school's email.
+    const [a, b] = [await again("wabash"), await again("morehouse")];
+    for (const x of [a, b]) await call(`/api/outreach/${x.id}`, "PATCH", { status: "Sent" });
+    await call("/api/views", "POST", { player_id: p7, campaign: "wabash" });
+    assert.equal((await again("wabash")).status, "Viewed"); assert.equal((await again("morehouse")).status, "Sent");
+  });
+  await check("coach import keeps only what a school publishes", async () => {
+    const { readStaff, pickCoaches, questionnaire, addresses, parseRobots, permitted } = await import("./import-coaches.mjs");
+    const row = (name, title, mail = "") => `<tr><th><a href="/x">${name}</a></th><td>${title}</td><td>${mail && `<a href='mailto:${mail}'>${mail}</a>`}</td></tr>`;
+    const team = `<table>${row("Pat Lee '09", "Head Men&#39;s Basketball Coach/Assistant AD")}${row("Sam O'Neil", "Assistant Coach", "soneil@school.edu")}${row("Jo Diaz", "Assistant Coach / Recruiting Coordinator", "jdiaz@school.edu")}${row("Al Kim", "Strength Coach", "akim@school.edu")}${row("Vacant", "Assistant Coach", "jobs@school.edu")}${row("Bo Ray", "Assistant Coach", "bo.ray@gmail.com")}</table>`;
+    const { head, recruiting } = pickCoaches(readStaff(team, "men"));
+    assert.deepEqual(head, { name: "Pat Lee", title: "Head Men's Basketball Coach/Assistant AD", email: null }, "a missing address stays empty");
+    assert.equal(recruiting.email, "jdiaz@school.edu"); assert.ok(!readStaff(team, "men").some((s) => /Vacant|Al Kim/.test(s.name)));
+    assert.equal(readStaff(team, "men").find((s) => s.name === "Bo Ray").email, null, "personal addresses are left out");
+    // Cards: the last coach has no address, so the one in the footer must not become theirs.
+    const card = (n, t, m) => `<div><a href="/sports/mbkb/coaches/${n.replace(" ", "_")}">${n}</a><p>${t}</p>${m ? `<a href="mailto:${m}">${m}</a>` : ""}</div>`;
+    const cards = readStaff(`${card("Ann Fox", "Head Coach", "afox@school.edu")}${card("Lee Moss", "Assistant Coach")}<footer>${"<p>Address</p>".repeat(20)}<a href="mailto:info@school.edu">info@school.edu</a></footer>`, "women");
+    assert.deepEqual(cards.map((c) => c.email), ["afox@school.edu", null]);
+    // A whole-department directory: only this team's staff counts.
+    const dir = `<table><tr><th>Men's Basketball</th></tr>${row("Max Poe", "Head Coach", "mpoe@school.edu")}<tr><th>Women's Basketball</th></tr>${row("Ivy Cole", "Head Coach", "icole@school.edu")}<tr><th>Softball</th></tr>${row("Dee Hart", "Head Coach", "dhart@school.edu")}</table>`;
+    assert.deepEqual(readStaff(dir, "women", true).map((s) => s.name), ["Ivy Cole"]); assert.equal(addresses(dir).get("Max Poe"), "mpoe@school.edu");
+    const link = (href, t) => `<a href="${href}">${t}</a>`, ask = (h) => questionnaire(h, "https://school.edu/", "men");
+    assert.equal(ask(link("/sb_output.aspx?form=3", "Men's Basketball Questionnaire") + link("/sb_output.aspx?form=4", "Softball Questionnaire")), "https://school.edu/sb_output.aspx?form=3");
+    assert.equal(ask(link("/sb_output.aspx?form=4", "Recruiting Questionnaire") + link("/sb_output.aspx?form=5", "Recruiting Questionnaire")), null, "forms that can't be told apart are left out");
+    assert.equal(ask(link("/sb_output.aspx?form=9", "Ticket Request")), null);
+    const rule = parseRobots("User-agent: *\nDisallow: /private\nCrawl-delay: 10\n\nUser-agent: other\nDisallow: /"); assert.equal(rule.delay, 10000);
+    assert.equal(permitted(rule, "https://school.edu/private/x"), false); assert.equal(permitted(rule, "https://school.edu/sports"), true);
+  });
+  await check("school search finds names, conferences and states", async () => {
+    const { finds } = await import("../src/lib/programs.ts"), amherst = { name: "Amherst", conference: "New England Small College Athletic Conference", state: "MA" };
+    for (const q of ["", "amh", "NESCAC", "ma", "Massachusetts", "new england"]) assert.ok(finds(q, amherst), q);
+    for (const q of ["CA", "Maine", "SEC", "amherst ohio"]) assert.ok(!finds(q, amherst), q);
   });
   await check("women's profiles match women's programs only", async () => {
     const page = async (id) => (await (await fetch(`${base}/outreach/${id}`)).text()).replaceAll('\\"', '"');
@@ -306,7 +339,9 @@ try {
   await check("demo seed fills an empty database and won't duplicate", async () => {
     assert.match(await seeded, /Demo ready/); assert.match(await seed(), /already here/);
     const d = new Database(path.join(work, "demo/tapd.db"), { readonly: true }), n = (t) => d.prepare(`SELECT count(*) n FROM ${t}`).get().n;
-    assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 60);
+    assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 500);
+    assert.equal(n("programs WHERE coalesce(head_coach_name, head_coach_email, recruiting_coach_name, recruiting_coach_email) IS NOT NULL"), 0, "the catalog comes without contacts");
+    assert.equal(d.prepare("SELECT count(DISTINCT state) n FROM programs WHERE state<>'DC'").get().n, 50); assert.equal(n("programs WHERE athletics_url IS NULL"), 0);
     assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
     assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
   });

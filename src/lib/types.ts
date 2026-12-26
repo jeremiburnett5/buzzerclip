@@ -55,7 +55,12 @@ export type ReelClip = { reel_id: string; idx: number; type: PlayType; title: st
 
 export type Program = {
   id: string; name: string; division: string; conference: string; state: string; region: string;
-  squad: "men" | "women"; tier: string; coach_name: string; coach_email: string; is_sample: number;
+  squad: "men" | "women"; tier: string;
+  athletics_url: string | null; team_url: string | null; staff_url: string | null;
+  // Only ever what the school publishes, so any of these can be missing.
+  head_coach_name: string | null; head_coach_title: string | null; head_coach_email: string | null;
+  recruiting_coach_name: string | null; recruiting_coach_title: string | null; recruiting_coach_email: string | null;
+  questionnaire_url: string | null; source_url: string | null; last_verified_at: string | null; last_checked_at: string | null;
 };
 export const OUTREACH = ["Matched", "Sent", "Viewed", "Replied"] as const;
 export type OutreachStatus = (typeof OUTREACH)[number];

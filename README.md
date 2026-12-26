@@ -18,10 +18,22 @@ Open http://localhost:3100. Athletes and parents start at `/athlete`, coaches at
 - **AI play finding** is off until `ANTHROPIC_API_KEY` is in `.env.local`. See `.env.example`. Tagging by hand never needs it.
 - **Recording from a phone** needs https, because phones block the camera otherwise. Run `npm run dev:phone`, then open `https://<this computer's IP>:3100` on the same wifi. The first run creates a local certificate and may ask for permission; the phone will show a warning to accept.
 
+## College coaches
+
+The app comes with about 1,350 schools and no coach contacts. To fill them in from each school's own athletics site:
+
+```
+npm run coaches -- --limit=100
+```
+
+Leave off `--limit` for every program (roughly an hour or two). `--division=D3`, `--state=VA`, `--squad=women`, `--school=davidson` and `--ids=` narrow it down. A program is read again once it's 30 days old, or right away with `--stale=0`. It can be stopped and run again at any point.
+
+An email is saved only if the school prints it next to that coach, with the page and date it came from. Nothing is guessed. Sites that refuse automated visits are skipped, and the app links to their staff page instead. The contacts stay in `data/` and are never part of the code.
+
 ## What is not real yet
 
 - **Payments.** The prices and refund guarantee are text. Promo codes are counted when a profile is created, not when someone pays.
-- **College contacts.** Schools are real, with separate men's and women's programs; coach names and emails are made up and marked as samples. Conferences, divisions and academic tiers are a starter list to check.
+- **Academic tiers and size ranges** in the college list are estimates for ranking, not admission or roster requirements.
 - **Match scores** use height for position, region and GPA. They say nothing about skill.
 - **Email.** Tapd writes it; you send it. "Viewed" means someone opened that email's film link, which could be anyone with the link.
 
@@ -37,7 +49,7 @@ This is the only version meant for the public. It holds just the made-up demo te
 
 - `src/lib/ingest.ts` brings video in and joins live chunks
 - `src/lib/reels.ts` picks clips and renders reels
-- `src/lib/programs.ts` is the college list, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
+- `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
 - `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
 - `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table
 

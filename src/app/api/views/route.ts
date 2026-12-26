@@ -17,6 +17,6 @@ export async function POST(req: Request) {
   const id = newId();
   run("INSERT INTO views (id,player_id,device) VALUES (?,?,?)", id, player, device);
   // The link in an outreach email names the program it went to.
-  run("UPDATE outreach SET status='Viewed', updated_at=datetime('now') WHERE id=? AND player_id=? AND status='Sent'", str(b.campaign, 40), player);
+  run("UPDATE outreach SET status='Viewed', updated_at=datetime('now') WHERE player_id=? AND status='Sent' AND (id=? OR program_id=?)", player, str(b.campaign, 80), str(b.campaign, 80));
   return Response.json({ id });
 }

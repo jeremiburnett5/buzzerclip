@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
+import { BoxScore } from "./box-score";
 import { Err } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
 import { ReelBuilder } from "./reel-builder";
@@ -27,6 +28,8 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
   const stage = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState(false);                   // phones: the export panel is open
   const list = useRef<HTMLElement>(null);
+  const [box, setBox] = useState(false);
+  const [shared, setShared] = useState("");
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(false);
   const queue = useRef<Tag[]>([]);                             // clips still to play; first is current
@@ -105,9 +108,27 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
     return () => window.removeEventListener("keydown", onKey);
   }, [add, game.status]);
 
+  // Phones get the share sheet. Everywhere else the link is copied.
+  const share = async () => {
+    const url = `${location.origin}/games/${game.id}`;
+    if (navigator.maxTouchPoints > 0 && navigator.share) try { await navigator.share({ title: game.title, url }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(url); setShared("Film link copied. Anyone who opens it can watch and tag."); } catch { setShared(url); }
+  };
+  const score = () => { video.current?.pause(); setBox(true); };
+  const shut = (e: React.MouseEvent) => { e.currentTarget.closest("details")!.open = false; };
   const bar = (children?: React.ReactNode) => (
     <header className="relative z-20 mb-3 flex items-center gap-x-4 gap-y-3 md:flex-wrap lg:mb-4">
-      <div className="min-w-0 flex-1 md:min-w-48">{heading}</div>{children}{menu}</header>
+      <div className="min-w-0 flex-1 md:min-w-48">{heading}</div>{children}
+      <div className="ml-auto flex shrink-0 gap-2">
+        {game.status === "ready" && <><button type="button" className="btn btn-sm max-md:hidden" onClick={score}>Box Score</button><button type="button" className="btn btn-sm max-md:hidden" onClick={share}>Share with Team</button></>}
+        <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
+          <div className="panel absolute right-0 z-10 mt-1 grid gap-2 bg-raise p-2">
+            {game.status === "ready" && <><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); score(); }}>Box Score</button><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); share(); }}>Share with Team</button></>}
+            {menu}</div></details></div>
+      {shared && <div className="absolute top-full right-0 z-20 mt-2 flex max-w-full items-center gap-3 rounded-md border border-line bg-raise py-1 pr-1 pl-4 text-sm shadow-lg"><span className="min-w-0 break-words" role="status">{shared}</span>
+        <button type="button" className="h-9 shrink-0 cursor-pointer px-3 text-dim hover:text-chalk" onClick={() => setShared("")}>Close</button></div>}
+      {box && <BoxScore title={game.title} tags={tags} players={players} onClose={() => setBox(false)} />}
+    </header>
   );
   if (game.status !== "ready") return (<>{bar()}
     <div className="panel grid justify-items-start gap-4 p-8">

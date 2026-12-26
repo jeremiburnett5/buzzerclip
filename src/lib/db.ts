@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "./env";
-import { PROGRAMS } from "./programs";
+import { PROGRAMS } from "./catalog";
 
 export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
 export const dirs = {
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS views (
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS programs (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, division TEXT NOT NULL, conference TEXT NOT NULL, state TEXT NOT NULL,
-  region TEXT NOT NULL, tier TEXT NOT NULL, coach_name TEXT NOT NULL, coach_email TEXT NOT NULL, is_sample INTEGER NOT NULL DEFAULT 1);
+  region TEXT NOT NULL, tier TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS outreach (
   id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
@@ -104,9 +104,21 @@ function migrate(d: Database.Database) {
   d.exec("UPDATE tags SET type='finish' WHERE type='score'");
   const split = (d.pragma("table_info(programs)") as { name: string }[]).every((c) => c.name !== "squad");
   if (split) d.exec("ALTER TABLE programs ADD COLUMN squad TEXT NOT NULL DEFAULT 'men'");
-  const add = d.prepare(`INSERT OR IGNORE INTO programs (id,name,squad,division,conference,state,region,tier,coach_name,coach_email)
-    VALUES (@id,@name,@squad,@division,@conference,@state,@region,@tier,@coach_name,@coach_email)`);
-  PROGRAMS.forEach((p) => add.run(p));
+  const cols = new Set((d.pragma("table_info(programs)") as { name: string }[]).map((c) => c.name));
+  // Filled in by scripts/import-coaches.mjs, only from what a school publishes. Empty means nobody has confirmed it.
+  for (const c of ["athletics_url", "team_url", "staff_url", "head_coach_name", "head_coach_title", "head_coach_email", "recruiting_coach_name", "recruiting_coach_title",
+    "recruiting_coach_email", "questionnaire_url", "source_url", "last_verified_at", "last_checked_at"]) if (!cols.has(c)) d.exec(`ALTER TABLE programs ADD COLUMN ${c} TEXT`);
+  // Earlier versions came with made-up coaches. Drop them, and take their names out of emails that haven't been sent.
+  if (cols.has("coach_name")) {
+    d.exec(`UPDATE outreach SET body=replace(body, x.coach_name||', I''m ', 'Coach, I''m ') FROM programs x WHERE x.id=outreach.program_id AND x.is_sample=1 AND outreach.status='Matched'`);
+    for (const c of ["coach_name", "coach_email", "is_sample"]) d.exec(`ALTER TABLE programs DROP COLUMN ${c}`);
+  }
+  // The catalog can be corrected later. Contacts aren't part of it, so they stay as they are.
+  const facts = ["name", "squad", "division", "conference", "state", "region", "tier", "athletics_url", "team_url", "staff_url"];
+  const put = d.prepare(`INSERT INTO programs (id,${facts}) VALUES (@id,${facts.map((f) => "@" + f)}) ON CONFLICT(id) DO UPDATE SET ${facts.map((f) => `${f}=excluded.${f}`)}`);
+  PROGRAMS.forEach((p) => put.run(p));
+  // A team that turned out not to exist goes too, unless someone has already written to it.
+  d.prepare("DELETE FROM programs WHERE id NOT IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT program_id FROM outreach)").run(JSON.stringify(PROGRAMS.map((p) => p.id)));
   // Emails started before the split move to the same school's women's team.
   if (split) d.exec(`UPDATE outreach SET program_id=program_id||'-women' WHERE player_id IN (SELECT id FROM players WHERE squad='women')
     AND program_id||'-women' IN (SELECT id FROM programs)`);
@@ -125,10 +137,13 @@ export function db() {
   d.exec(SCHEMA);
   d.transaction(() => migrate(d))();
   // Jobs live in this process, so anything still "running" belongs to a server that stopped.
-  const msg = "The server restarted while this was running. Try again.";
-  d.prepare("UPDATE games SET status='failed', error=? WHERE status='processing'").run(msg);
-  d.prepare("UPDATE games SET ai_status='failed', ai_message=? WHERE ai_status='running'").run(msg);
-  d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
+  // A script opening the same data is not a restart, so it leaves them alone.
+  if (!env("SCRIPT")) {
+    const msg = "The server restarted while this was running. Try again.";
+    d.prepare("UPDATE games SET status='failed', error=? WHERE status='processing'").run(msg);
+    d.prepare("UPDATE games SET ai_status='failed', ai_message=? WHERE ai_status='running'").run(msg);
+    d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
+  }
   // The public demo (scripts/demo-server.mjs) must never change its data.
   if (env("DEMO")) d.pragma("query_only = ON");
   return (g.__tapd = d);
