@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DemoNote } from "@/components/demo-note";
 import { Audience } from "@/components/audience";
+import { Breakdown } from "@/components/breakdown";
 import { Compare } from "@/components/compare";
 import { Faq } from "@/components/home-copy";
 import { Logo } from "@/components/logo";
@@ -58,6 +59,7 @@ export default function Landing() {
           </div>
         </section>
         <Audience />
+        <Breakdown film={s.game ? `/games/${s.game.id}` : "/dashboard"} />
         <Pillars s={s} page={page} />
         <Compare />
         <Pricing />

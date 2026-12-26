@@ -18,6 +18,14 @@ export function Depth({ by, children, className }: { by: number; children: React
   return <motion.div className={className} style={{ y }}>{children}</motion.div>;
 }
 
+/** Like Depth, for cards further down the page: drifts from `by` pixels low to `by` pixels high while it crosses the screen. Only where cards float (lg up). */
+export function Drift({ by, children, className }: { by: number; children: React.ReactNode; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const drift = useTransform(scrollYProgress, [0, 1], [`${by}px`, `${-by}px`]);
+  return <motion.div ref={ref} className={`lg:motion-safe:translate-y-(--drift) ${className}`} style={{ "--drift": drift } as Record<string, typeof drift>}>{children}</motion.div>;
+}
+
 /** Counts up to a number once. The page is sent with the real number, so it reads right without scripts. */
 export function CountUp({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);

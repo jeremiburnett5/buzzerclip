@@ -33,7 +33,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
   const jerseys = [...plays].sort((a, b) => b[1] - a[1]), most = jerseys[0]?.[1] ?? 1;
   return (
     <>
-      <Pillar title="One tap. Coach reel + viral cut. Zero editors." cta="Build My First Reel Now" href="/athlete?new"
+      <Pillar band title="One tap. Coach reel + viral cut. Zero editors." cta="Build My First Reel Now" href="/athlete?new"
         text="Tap a jersey, tap the play. Tapd reaches back a few seconds, clips it and builds both videos."
         points={["16:9 for college coaches, with an intro card", "9:16 for Instagram and TikTok, up to 60 seconds", "Star the best plays to put them first"]}>
         <div className="relative pb-24 sm:pr-24 sm:pb-20">
@@ -44,7 +44,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         </div>
       </Pillar>
 
-      <Pillar band flip wide title="About half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard"}
+      <Pillar flip wide title="About half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard"}
         text="Timeline, jersey filters, and 1–9 hotkey tagging your staff already knows. Works with existing Hudl exports or sideline phone video—$799/yr for the whole roster."
         points={["No retraining your staff", "Record live from the sideline", "Every play broken down by player"]}>
         <div className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black lg:[transform:perspective(1400px)_rotateY(-5deg)_rotateX(2deg)]">
@@ -64,7 +64,7 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         </div>
       </Pillar>
 
-      <Pillar title="Stop guessing which coaches to email." cta="View Sample Recruiting Page" href={page}
+      <Pillar band title="Stop guessing which coaches to email." cta="View Sample Recruiting Page" href={page}
         text="Blind DMs to random D1 schools get ignored. Tapd scores your height, position, and GPA against what each level typically recruits, then writes a film-first email coaches can read in seconds."
         points={["D1, D2, D3, NAIA and JUCO, men's and women's", "Under 75 words, film link first", "See when coaches view your recruiting page"]}>
         <ol className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black">

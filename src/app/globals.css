@@ -46,4 +46,10 @@ summary::-webkit-details-marker { display: none; }
   .glow { background-image: radial-gradient(60rem 38rem at var(--gx, 75%) var(--gy, 40%), rgba(124, 58, 237, 0.12), transparent 70%); }
 }
 
+/* The sample play bar on the homepage: the bar fills, and each play lights up as it passes */
+.scrub { animation: scrub linear infinite; }
+.play-tag { color: rgba(255, 255, 255, 0.65); animation: play-tag ease-out infinite; }
+@keyframes scrub { from { transform: scaleX(0); } 94% { opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
+@keyframes play-tag { 3%, 14% { color: #fff; transform: translateY(-2px); } 22%, to { color: rgba(255, 255, 255, 0.65); transform: none; } }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
