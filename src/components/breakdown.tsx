@@ -29,8 +29,8 @@ export function Breakdown({ film }: { film: string }) {
         <div>
           <p className="flex items-center gap-2 text-sm font-semibold tracking-widest text-accent-hi uppercase"><Bolt />Instant Breakdown</p>
           <h2 id="breakdown-title" className="display mt-5 text-4xl sm:text-5xl">No Wall Camera to Buy. No Waiting Days for Film.</h2>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-dim">Other platforms sell mounted gym cameras and can take hours to send back a film breakdown. With Tapd, use any phone, camcorder, or Hudl export you already have—tap the plays as you watch and get your full player breakdown, 16:9 coach reel, and 9:16 social cut in minutes.</p>
-          <ul className="mt-8 grid gap-3 text-lg">{["Works with any camera or Hudl export", "Play-by-play breakdown ready in minutes, not days", "Zero editing software or waiting on an editor"].map((t) => <li key={t} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{t}</li>)}</ul>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-dim">Other platforms sell mounted gym cameras and can take hours to return a breakdown. Tapd works with the phone, camcorder, or Hudl export you already have. Tap the plays as you watch, and your breakdown and both reels are ready in minutes.</p>
+          <ul className="mt-8 grid gap-3 text-lg">{["Any camera or Hudl export", "Play-by-play breakdown in minutes, not days", "No editing software. No editor."].map((t) => <li key={t} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{t}</li>)}</ul>
           <Link href={film} className="btn btn-go btn-lg mt-10">Try the Film Room<Arrow /></Link>
         </div>
         <Reveal className="min-w-0">

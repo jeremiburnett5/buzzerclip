@@ -34,12 +34,13 @@ const until = async (get, done, what) => {
 const settled = (id) => until(() => call(`/api/games/${id}`), (r) => ["ready", "failed"].includes(r.game.status), "game");
 const reelDone = (p, id) => until(async () => (await call(`/api/players/${p}/reels`)).reels.find((r) => r.id === id), (r) => ["ready", "failed"].includes(r.status), "reel");
 
-let aiAsked = null;
+let aiAsked = null, aiPhoto = null;
 const ai = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
   const body = JSON.parse(b); aiAsked ??= body;
+  const photo = body.messages[0].content[0].type === "image"; if (photo) aiPhoto = body;
   const plays = body.messages[0].content[0].text === "0s" ? [{ seconds: 75, type: "steal", jersey: "7", note: "Steal" }, { seconds: 9999, type: "finish", jersey: "", note: "Out of range" }] : [];
   s.setHeader("content-type", "application/json");
-  s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ plays }) }] }));
+  s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify(photo ? { players: [{ jersey: "#4", name: "Hill, Marcus", position: "pg", height: "6-2" }] } : { plays }) }] }));
 }); }).listen(AI);
 
 // A database from before the rename, so every run also checks the upgrade.
@@ -124,6 +125,26 @@ try {
     await call(`/api/teams/${team}/players`, "POST", { name: "Twin", jersey: "7" }, 400);
     await call(`/api/teams/${team}/players`, "POST", { name: "Bad", jersey: "abc" }, 400);
   });
+  await check("roster reader handles pasted, MaxPreps, Hudl and Excel layouts", async () => {
+    const { parseRoster, checkRoster } = await import("../src/lib/roster.ts");
+    const read = (t) => parseRoster(t).rows.map((r) => [r.jersey, r.name, r.position, r.height].join("|"));
+    const want = ["4|Marcus Hill|PG|6'2\"", "12|Jordan Brooks|SG|6'4\""];
+    for (const t of [`Varsity Roster\n#4 Marcus Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`, `4\tMarcus Hill\tPG\t6-2\r\n12\tJordan Brooks\tSG\t6-4`, `4, Marcus Hill, PG, 6’2”\n12, Jordan Brooks, SG, 6 ft 4 in`,
+      `4\nMarcus Hill\nSr. • PG • 6'2"\n12\nJordan Brooks\nJr. • SG • 6'4"`, `#\tAthlete Name\tGrade\tPosition\tHeight\tWeight\n4\tMarcus Hill (V)\tSr.\tPG\t6'2"\t180 lbs\n12\tJordan Brooks\tJr.\tSG\t6'4"\t`,
+      `\ufeff"First Name","Last Name","Jersey","Position","Height"\n"Marcus","Hill","04","PG","6'2"""\n"Jordan","Brooks","12","SG","4-Jun"`, `Number,Name,Pos,Ht\n4,"Hill, Marcus",PG,74\n12,"Brooks, Jordan",SG,76`]) assert.deepEqual(read(t), want, t);
+    assert.deepEqual(read(`#23 D'Andre Hill Jr. PF 6'7"\n00 Mike Smith-Jones G/F 6'3 180 lbs\n5 Ty C Brown Point Guard 5'11`), [`23|D'Andre Hill Jr.|PF|6'7"`, `00|Mike Smith-Jones|Guard|6'3"`, `5|Ty C Brown|PG|5'11"`]);
+    assert.deepEqual(parseRoster("Coach: Bob Jones\n#4 Al Lee").skipped, ["Coach: Bob Jones"]);
+    const r = (jersey, name = "A B") => ({ jersey, name, position: "", height: "" });
+    assert.deepEqual(checkRoster([r("4"), r("5"), r("5"), r(""), r("9", "")], ["4"]).map(Boolean), [true, true, true, true, true]); assert.deepEqual(checkRoster([r("0"), r("00")], []), ["", ""]);
+  });
+  await check("whole roster saves at once, or not at all", async () => {
+    const t = (await call("/api/teams", "POST", { name: "JV" })).id, on = () => { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); const x = d.prepare("SELECT jersey, name, slug FROM players WHERE team_id=? ORDER BY jersey").all(t); d.close(); return x; };
+    const a = { jersey: "4", name: "Marcus Hill", position: "PG", height: `6'2"` }, b = { jersey: "12", name: "Jordan Brooks" }, u = `/api/teams/${t}/roster`;
+    await call(u, "POST", { players: [a, { ...b, jersey: "4" }] }, 400); await call(u, "POST", { players: [a, { jersey: "9" }] }, 400); await call(u, "POST", { players: [] }, 400); await call(u, "POST", { players: [a, null] }, 400);
+    await call(u, "POST", { players: Array.from({ length: 101 }, () => a) }, 400); await call("/api/teams/nope/roster", "POST", { players: [a] }, 404); assert.equal(on().length, 0);
+    assert.equal((await call(u, "POST", { players: [a, b] })).added, 2); assert.equal(on().length, 2); assert.ok(on().every((p) => p.slug));
+    await call(u, "POST", { players: [{ jersey: "7", name: "New" }, a] }, 400); assert.equal(on().length, 2);
+  });
   await check("upload streams in and becomes ready", async () => {
     game = (await call("/api/games", "POST", { team_id: team, source: "upload", title: "vs. Central" })).id;
     const r = await fetch(`${base}/api/games/${game}/file`, { method: "PUT", body: fs.readFileSync(path.join(work, "game.mp4")) });
@@ -203,6 +224,14 @@ try {
     const img = aiAsked.messages[0].content.filter((c) => c.type === "image")[20]; fs.writeFileSync(path.join(work, "f.jpg"), Buffer.from(img.source.data, "base64"));
     assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60)) < 6, "frame 20 should be the 60s frame");
   });
+  await check("roster photo is read, and junk is refused", async () => {
+    ff("-f", "lavfi", "-i", "color=white:s=3000x1500", "-frames:v", "1", "page.png");
+    const send = async (body, want) => { const r = await fetch(`${base}/api/roster-photo`, { method: "POST", body }), j = await r.json(); assert.equal(r.status, want, JSON.stringify(j)); return j; };
+    await send("not a photo", 400);
+    assert.deepEqual((await send(fs.readFileSync(path.join(work, "page.png")), 200)).players[0].name, "Hill, Marcus");
+    fs.writeFileSync(path.join(work, "sent.jpg"), Buffer.from(aiPhoto.messages[0].content[0].source.data, "base64"));
+    assert.equal(probe(path.join(work, "sent.jpg")).streams[0].width, 2000); assert.deepEqual(fs.readdirSync(path.join(work, "data/tmp")).filter((f) => f.startsWith("photo-")), []);
+  });
   await check("player page and view counter", async () => {
     const html = await (await fetch(`${base}/player/${p7}`)).text(); assert.match(html, /Made with Tapd/); assert.doesNotMatch(html.replace(/<!-- -->/g, ""), /\d+ views?</); assert.match(html, /3\.80/); assert.match(html, /noindex/); assert.match(html, /Jump to a play/); assert.match(html, /Download Reel/);
     const v = await call("/api/views", "POST", { player_id: p7 }); await call("/api/views", "POST", { id: v.id, seconds: 12 }); await call("/api/views", "POST", { id: v.id, seconds: 5 });
@@ -275,7 +304,7 @@ try {
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
       const home = await (await fetch(at + "/")).text(); if (!fs.existsSync("public/demo/center-loop.mp4")) assert.doesNotMatch(home, /<video/);
-      assert.doesNotMatch(home, /\$(799|149|79|29)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "The full team film room"]) assert.ok(home.includes(t), t);
+      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr team", "The full team film room"]) assert.ok(home.includes(t), t);
       const side = async (u) => (await fetch(at + u)).text(); assert.match(await side("/dashboard"), /Who&#x27;s using Tapd/); assert.match(await side("/dashboard?role=coach"), /Your teams/); assert.match(await side("/dashboard?role=player"), /Get your film in front of coaches/);
       for (const id of ["how", "panel-players", "panel-teams", "breakdown", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
       for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);

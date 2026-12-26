@@ -2,9 +2,7 @@
 import Link from "next/link";
 import { Depth } from "./motion";
 import { Photo } from "./photo";
-import { Segmented, useRole, type Role } from "./role";
-
-const ROLES = [["player", "Player / Parent"], ["coach", "Coach / Team"]] as const;
+import { ROLES, Segmented, useRole, type Role } from "./role";
 
 /** Holds both versions in the same spot and fades between them, so nothing below moves. The hidden one can't be read out or tabbed to. */
 function Swap({ children, className = "" }: { children: (role: Role, on: boolean) => React.ReactNode; className?: string }) {
@@ -18,10 +16,10 @@ export function Hero({ page, film, plays, score, matches, name, line }: Props) {
   const { role, pick } = useRole();
   const copy = {
     player: { eyebrow: "While other players wait days for film, yours is already in a coach's inbox.", title: "From game film to college coaches in minutes.",
-      lead: "Your coach doesn't have to buy Hudl.", text: "Recruiting agencies can charge $2,000+. Editors can charge $150 a game. Upload your film, tap the plays, and leave with your coach reel, 9:16 social cut, recruiting page, and matched college programs tonight.",
+      lead: "Your coach doesn't need Hudl.", text: "Upload any game, tap the plays, and leave with a 16:9 coach reel, 9:16 social cut, live recruiting page, and matched college programs in minutes.",
       go: ["Build My First Reel Now", "/athlete?new"], more: ["View Sample Recruiting Page", page] },
     coach: { eyebrow: "Less than half the price of Hudl. Zero sales calls.", title: "The full team film room for $699 a year.",
-      lead: "Stop paying $1,500–$4,000/year for Hudl and waiting on film breakdowns.", text: "Upload any game or record live from the sideline, tag with keys 1–9 by jersey, and hand every player on your roster their own highlight reels automatically.",
+      lead: "Full-program film room for $699/year—less than half of Hudl, with zero sales calls.", text: "Upload any game or record live, tag with keys 1–9, and deliver reels to every player automatically.",
       go: ["Open Coach Film Room", "/dashboard?role=coach"], more: ["Compare Tapd vs. Hudl", "#compare"] },
   };
   const tag = "flex items-center gap-2.5 rounded-lg border border-white/10 bg-raise px-4 py-3 text-sm font-semibold whitespace-nowrap shadow-xl shadow-black transition-transform duration-300 ease-out group-hover:-translate-y-1";
@@ -35,9 +33,9 @@ export function Hero({ page, film, plays, score, matches, name, line }: Props) {
             <p className="max-w-lg text-xs leading-relaxed font-semibold tracking-[0.14em] text-accent-hi uppercase sm:text-sm">{c.eyebrow}</p>
             <Title className="display mt-5 text-[clamp(3.5rem,6vw,6.5rem)]">{c.title}</Title>
             <p className="mt-7 max-w-xl text-lg leading-relaxed text-dim"><b className="font-semibold text-chalk">{c.lead}</b> {c.text}</p>
-            <div className="mt-9 flex flex-wrap gap-3">
-              <Link href={c.go[1]} className="btn btn-go btn-lg">{c.go[0]}</Link>
-              <Link href={c.more[1]} className="btn btn-lg">{c.more[0]}</Link>
+            <div className="mt-8 flex flex-wrap gap-3 sm:flex-nowrap lg:flex-wrap xl:flex-nowrap">
+              <Link href={c.go[1]} className="btn btn-go btn-lg lg:px-5 lg:text-base">{c.go[0]}</Link>
+              <Link href={c.more[1]} className="btn btn-lg lg:px-5 lg:text-base">{c.more[0]}</Link>
             </div></>; }}</Swap>
         </div>
         <div className="group relative isolate min-w-0 pt-5 pb-16 sm:px-8 sm:pb-14">

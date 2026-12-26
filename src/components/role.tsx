@@ -4,6 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { Slide } from "./motion";
 
 export type Role = "player" | "coach";
+export const ROLES = [["player", "Player / Parent"], ["coach", "Coach / Team"]] as const;
 const Picked = createContext<{ picked: Role | null; pick: (r: Role) => void }>({ picked: null, pick: () => {} });
 
 /** Shares the visitor's choice between the hero, How It Works and pricing. */

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GameForm } from "@/components/forms";
 import { Roster } from "@/components/roster";
+import { aiEnabled } from "@/lib/ai";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { clock, type Game, type Player, type Team } from "@/lib/types";
@@ -40,7 +41,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
               ))}
             </ul>
           </section>
-          <Roster teamId={id} hoops={team.sport === "Basketball"} players={players} />
+          <Roster teamId={id} hoops={team.sport === "Basketball"} players={players} reads={aiEnabled()} />
         </div>
         <GameForm teamId={id} ytdlp={await hasTool(YTDLP, "--version")} />
       </div>

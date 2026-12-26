@@ -33,9 +33,9 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
   const jerseys = [...plays].sort((a, b) => b[1] - a[1]), most = jerseys[0]?.[1] ?? 1;
   return (
     <>
-      <Pillar band title="One tap. Coach reel + viral cut. Zero editors." cta="Build My First Reel Now" href="/athlete?new"
-        text="Tap a jersey, tap the play. Tapd reaches back a few seconds, clips it and builds both videos."
-        points={["16:9 for college coaches, with an intro card", "9:16 for Instagram and TikTok, up to 60 seconds", "Star the best plays to put them first"]}>
+      <Pillar band title="One tap. Two reels. Zero editors." cta="Build My First Reel Now" href="/athlete?new"
+        text="Tap the jersey, then the play. Tapd cuts the clip and builds both videos."
+        points={["16:9 for college coaches, with your intro card", "9:16 for Instagram and TikTok", "Your starred plays go first"]}>
         <div className="relative pb-24 sm:pr-24 sm:pb-20">
           <Photo name="game-action" alt="A player dunking over two defenders" at="50% 15%" className="flex aspect-video items-end p-4 sm:p-6">
             <Badge size="16:9"><span>Coach reel<span className="hidden sm:inline"> with intro card</span></span></Badge></Photo>
@@ -45,8 +45,8 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
       </Pillar>
 
       <Pillar flip wide title="Less than half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"}
-        text="Timeline, jersey filters, and 1–9 hotkey tagging your staff already knows. Works with existing Hudl exports or sideline phone video—$699/yr for the whole roster."
-        points={["No retraining your staff", "Record live from the sideline", "Every play broken down by player"]}>
+        text="Timeline, jersey filters, and 1–9 hotkey tagging. Import your roster in seconds—paste from MaxPreps, upload a CSV, or snap a scorebook photo."
+        points={["Hudl exports and phone video", "Live sideline recording", "Every play sorted by player"]}>
         <div className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black lg:[transform:perspective(1400px)_rotateY(-5deg)_rotateX(2deg)]">
           <div className="grid sm:grid-cols-[minmax(0,1fr)_13rem]">
             <div className="min-w-0">
@@ -65,8 +65,8 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
       </Pillar>
 
       <Pillar band title="Stop guessing which coaches to email." cta="View Sample Recruiting Page" href={page}
-        text="Blind DMs to random D1 schools get ignored. Tapd scores your height, position, and GPA against what each level typically recruits, then writes a film-first email coaches can read in seconds."
-        points={["D1, D2, D3, NAIA and JUCO, men's and women's", "Under 75 words, film link first", "See when coaches view your recruiting page"]}>
+        text="Tapd scores your height, position, and GPA against what each level typically recruits, then drafts a film-first email for each program."
+        points={["D1 to JUCO, men's and women's", "Under 75 words, film link first", "See when coaches view your recruiting page"]}>
         <ol className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black">
           {s.top.map((m) => <li key={m.program.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-6 py-5 not-first:border-t not-first:border-line sm:px-8">
             <span className="min-w-0"><span className="block text-lg leading-tight font-semibold sm:text-xl">{m.program.name}</span><span className="mt-0.5 block text-dim">{m.program.division}, {m.program.conference}, {m.program.state}</span></span>

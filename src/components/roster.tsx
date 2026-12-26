@@ -2,14 +2,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Player } from "@/lib/types";
+import { RosterImport } from "./roster-import";
 import { DeleteButton, PhotoField, PlayerForm } from "./forms";
 
-export function Roster({ teamId, hoops, players }: { teamId: string; hoops: boolean; players: (Player & { plays: number })[] }) {
+export function Roster({ teamId, hoops, players, reads }: { teamId: string; hoops: boolean; reads: boolean; players: (Player & { plays: number })[] }) {
   const [edit, setEdit] = useState<string | null>(null);
   return (
     <section className="panel">
-      <h2 className="h2 p-5 pb-3">Roster</h2>
-      {!players.length && <p className="px-5 pb-4 text-dim">Add your first player below. Jersey numbers become your tagging buttons.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-4"><h2 className="h2">Roster</h2><RosterImport fixed reads={reads} teams={[{ id: teamId, name: "", jerseys: players.map((p) => p.jersey) }]} /></div>
+      {!players.length && <p className="px-5 pb-4 text-dim">Import the whole roster, or add players one at a time below. Jersey numbers become your tagging buttons.</p>}
       <ul className="divide-y divide-line border-y border-line">
         {players.map((p) => (
           <li key={p.id} className="px-5 py-3">
