@@ -13,13 +13,12 @@ function Pillar({ title, text, points, cta, href, flip, band, wide, children }: 
     <section className={`overflow-hidden ${band ? "bg-band" : "bg-ink"}`}>
       <div className="wrap grid items-center gap-10 py-14 md:py-24 lg:py-28 md:gap-14 lg:grid-cols-12 lg:gap-16">
         <div className={`${wide ? "lg:col-span-4" : "lg:col-span-5"} ${flip ? "lg:order-2" : ""}`}>
-          <h2 className="display text-4xl sm:text-5xl">{title}</h2>
+          <h2 className="display">{title}</h2>
           <p className="mt-5 max-w-lg text-lg leading-relaxed text-dim md:mt-6"><Punch>{text}</Punch></p>
-          <ul className="mt-6 grid gap-3 text-lg md:mt-8">{points.map((p) => <li key={p} className="flex gap-3"><span className="mt-2.5 h-1 w-4 shrink-0 bg-accent-hi" />{p}</li>)}</ul>
+          <ul className="bullets mt-6 text-lg md:mt-8">{points.map((p) => <li key={p}>{p}</li>)}</ul>
           <Link href={href} className="btn btn-lg mt-8 w-full sm:w-auto md:mt-10">{cta}<Arrow /></Link>
         </div>
         <Reveal className={`relative isolate min-w-0 ${wide ? "lg:col-span-8" : "lg:col-span-7"}`}>
-          <div aria-hidden className="absolute -inset-10 -z-10 bg-[radial-gradient(closest-side,rgba(124,58,237,0.26),transparent)]" />
           {children}</Reveal>
       </div>
     </section>
@@ -55,11 +54,11 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
                 <p className="flex items-center gap-3 rounded-md bg-ink/90 py-1.5 pr-3 pl-1.5 text-sm font-semibold"><span className="grid size-8 place-items-center rounded bg-accent [&_svg]:size-4"><Play /></span>Finish</p></Photo>
               <div className="relative h-14 bg-ink" aria-hidden="true">
                 {s.tags.map((t) => <span key={t.id} className="absolute inset-y-2.5 min-w-1 rounded-sm" style={{ left: `${(t.start / length) * 100}%`, width: `${((t.end - t.start) / length) * 100}%`, background: `${playType(t.type).color}55`, borderLeft: `3px solid ${playType(t.type).color}` }} />)}</div>
-              <div className="flex flex-wrap gap-1.5 p-4" aria-hidden="true">{["All", ...jerseys.map(([j]) => j)].map((j, i) => <span key={j} className={`num grid h-9 min-w-10 place-items-center rounded-md px-2.5 text-lg leading-none ${i ? "bg-white/8" : "bg-accent"}`}>{j}</span>)}</div>
+              <div className="flex flex-wrap gap-1.5 p-4" aria-hidden="true">{["All", ...jerseys.map(([j]) => j)].map((j, i) => <span key={j} className={`num grid h-9 min-w-10 place-items-center rounded-md px-2.5 text-base leading-none ${i ? "bg-white/8" : "bg-accent"}`}>{j}</span>)}</div>
             </div>
             <div className="border-t border-white/10 p-5 sm:border-t-0 sm:border-l">
               <p className="font-semibold">Plays by jersey</p>
-              <ul className="mt-4 grid gap-3.5">{jerseys.slice(0, 7).map(([j, n]) => <li key={j} className="grid grid-cols-[2rem_1fr_1.25rem] items-center gap-2"><span className="num text-xl leading-none">{j}</span><span className="h-1.5 rounded-sm bg-white/8"><span className="block h-full rounded-sm bg-accent-hi" style={{ width: `${(n / most) * 100}%` }} /></span><span className="stat text-right text-sm text-dim">{n}</span></li>)}</ul>
+              <ul className="mt-4 grid gap-3.5">{jerseys.slice(0, 7).map(([j, n]) => <li key={j} className="grid grid-cols-[2rem_1fr_1.25rem] items-center gap-2"><span className="num leading-none">{j}</span><span className="h-1.5 rounded-sm bg-white/8"><span className="block h-full rounded-sm bg-accent-hi" style={{ width: `${(n / most) * 100}%` }} /></span><span className="stat text-right text-sm text-dim">{n}</span></li>)}</ul>
             </div>
           </div>
         </div>

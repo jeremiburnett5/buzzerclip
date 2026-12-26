@@ -13,9 +13,9 @@ export function ReelButtons({ playerId, tags, onMade }: { playerId: string; tags
   const make = (kind: ReelKind) => go(async () => { await api(`/api/players/${playerId}/reels`, "POST", { kind, tags }); onMade(); });
   return (
     <div className="grid gap-2">
-      <div className="grid grid-cols-2 gap-2">
-        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("coach")}>Make Coach Reel</button>
-        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("social")}>Make Social Reel</button></div>
+      <div className="grid gap-2">
+        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("coach")}>Make 16:9 Coach Reel</button>
+        <button className="btn btn-go" disabled={busy || tags.length === 0} onClick={() => make("social")}>Make 9:16 Social Reel</button></div>
       <Err>{error}</Err>
     </div>
   );
@@ -66,7 +66,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
               const url = `${location.origin}${share}`;
               try { await navigator.clipboard.writeText(url); setCopied("Link copied."); } catch { setCopied(url); }
             }}>Copy link</button>
-            <Link className="btn" href={`${share}?preview=1`} target="_blank">Preview</Link></div>
+            <Link className="btn" href={`${share}?owner=1`} target="_blank">Preview</Link></div>
           <p className="mt-2 text-sm break-all text-dim" role="status">{copied}</p>
         </section>
         <section className="panel">
@@ -84,7 +84,7 @@ export function Studio({ playerId, name, clips, top, initial, share }:
             {clips.map((c) => { const n = picked.indexOf(c.id); return (
               <li key={c.id}><label className="flex min-h-14 cursor-pointer items-center gap-3 px-5 py-2 hover:bg-raise">
                 <input type="checkbox" className="size-5 accent-accent" checked={n >= 0} onChange={() => setPicked(n >= 0 ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
-                <span className="num w-5 text-lg text-accent-hi">{n >= 0 ? n + 1 : ""}</span>
+                <span className="num w-5 text-accent-hi">{n >= 0 ? n + 1 : ""}</span>
                 <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5 font-semibold">{playType(c.type).label}{!!c.starred && <span className="text-accent-hi"><Star on /></span>}</span>
                   <span className="block truncate text-sm text-dim">{c.title}, {clock(c.t)}</span></span>
                 <span className="stat text-sm text-dim">{(c.end - c.start).toFixed(0)}s</span></label></li>); })}

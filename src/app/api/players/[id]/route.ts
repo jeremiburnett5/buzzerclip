@@ -1,16 +1,24 @@
 import { all, one, removeMedia, run } from "@/lib/db";
-import { fail } from "@/lib/http";
+import { fail, str } from "@/lib/http";
 import { COLUMNS, readPlayer } from "@/lib/player-input";
 import type { Player } from "@/lib/types";
+
+export async function GET(_req: Request, ctx: RouteContext<"/api/players/[id]">) {
+  const p = one<Player>("SELECT team_id FROM players WHERE id=?", (await ctx.params).id);
+  return p ? Response.json({ team: p.team_id }) : fail("Player not found.", 404);
+}
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/players/[id]">) {
   const { id } = await ctx.params;
   const p = one<Player>("SELECT * FROM players WHERE id=?", id);
   if (!p) return fail("Player not found.", 404);
-  const v = readPlayer({ ...p, ...(await req.json()) });
+  const b = await req.json(), v = readPlayer({ ...p, ...b });
   if (typeof v === "string") return fail(v);
   if (one("SELECT id FROM players WHERE team_id=? AND jersey=? AND id<>?", p.team_id, v[1], id)) return fail(`#${v[1]} is already on this roster.`);
   run(`UPDATE players SET ${COLUMNS.map((c) => `${c}=?`)} WHERE id=?`, ...v, id);
+  // A player on a team of their own can name it. Shared teams keep the name their coach gave them.
+  const team = str(b.team, 60);
+  if (team) run("UPDATE teams SET name=? WHERE id=? AND (SELECT count(*) FROM players WHERE team_id=teams.id)=1", team, p.team_id);
   return Response.json({ ok: true });
 }
 

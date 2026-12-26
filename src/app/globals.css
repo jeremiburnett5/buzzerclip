@@ -11,9 +11,8 @@
   --color-accent: #7c3aed;
   --color-accent-hi: #8b5cf6;
   --color-bad: #e08a90;
-  --font-sans: var(--font-geist), system-ui, sans-serif;
-  --font-display: var(--font-barlow-condensed), "Arial Narrow", sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-poster: var(--font-barlow-condensed), "Arial Narrow", sans-serif;
 }
 
 :root { color-scheme: dark; }
@@ -23,10 +22,15 @@ body { background: var(--color-ink); color: var(--color-chalk); font-family: var
 summary::-webkit-details-marker { display: none; }
 
 @layer components {
-  .h1 { @apply font-display text-5xl leading-[0.9] tracking-[-0.015em] font-extrabold uppercase sm:text-6xl; word-spacing: 0.06em; }
-  .h2 { @apply font-display text-2xl leading-none font-bold; }
-  /* Marketing headlines */
-  .display { @apply font-display leading-[0.88] tracking-[-0.02em] font-extrabold text-balance uppercase; word-spacing: 0.06em; }
+  /* Headings inside the app */
+  .h1 { @apply text-2xl leading-tight font-bold tracking-[-0.02em] sm:text-3xl; }
+  .h2 { @apply text-lg leading-snug font-semibold tracking-[-0.02em]; }
+  /* Section headings on the homepage */
+  .display { @apply text-3xl leading-[1.12] font-bold tracking-[-0.02em] text-balance sm:text-[2.75rem]; }
+  /* Section headings on a recruiting page */
+  .section { @apply text-2xl leading-tight font-bold tracking-[-0.02em] sm:text-3xl; }
+  /* Condensed type. Only for the homepage headline and the big plan prices. */
+  .poster { @apply font-poster font-bold tracking-[-0.01em]; }
   .wrap { @apply mx-auto w-full max-w-[1360px] px-5 sm:px-8; }
   /* Surfaces are set apart by tone, not outlines */
   .panel { @apply rounded-lg bg-panel; }
@@ -36,14 +40,11 @@ summary::-webkit-details-marker { display: none; }
   .btn-go { @apply border-accent bg-accent text-white hover:border-accent-hi hover:bg-accent-hi; }
   .btn-sm { @apply h-9 px-3 text-sm; }
   .btn-lg { @apply h-14 px-7 text-lg; }
-  /* Jersey numbers, counts and prices */
-  .num { @apply font-display font-bold tabular-nums; }
-  /* Times, height, GPA and scores */
-  .stat { @apply font-mono font-semibold tracking-tight tabular-nums; }
+  /* Jersey numbers, counts, times and scores */
+  .num, .stat { @apply font-semibold tabular-nums; }
+  .bullets { @apply grid list-disc gap-2.5 pl-5 marker:text-dim; }
   .chip { @apply inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-white/7 px-3.5 text-sm font-semibold whitespace-nowrap text-chalk transition-colors hover:bg-white/14 aria-pressed:bg-accent aria-pressed:text-white; }
   .strip { @apply flex gap-1.5 overflow-x-auto pb-1.5; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
-  /* Soft purple light behind the main product shots only */
-  .glow { background-image: radial-gradient(60rem 38rem at var(--gx, 75%) var(--gy, 40%), rgba(124, 58, 237, 0.12), transparent 70%); }
 }
 
 /* The sample play bar on the homepage: the bar fills, and each play lights up as it passes */

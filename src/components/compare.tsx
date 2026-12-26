@@ -31,14 +31,14 @@ export function Compare() {
   return (
     <section id="compare" aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
       <div className="wrap py-14 md:py-24 lg:py-28">
-        <p className="text-sm font-semibold tracking-widest text-accent uppercase">Tapd vs. the old way</p>
-        <h2 id="compare-title" className="display mt-4 text-4xl sm:text-5xl">Stop overpaying to wait.</h2>
+        <p className="font-medium text-[#52525B]">Tapd vs. the old way</p>
+        <h2 id="compare-title" className="display mt-3">Stop overpaying to wait.</h2>
 
         <div className="mt-7 md:hidden">
           <div className="rounded-lg bg-ink"><Segmented label="Compare Tapd with" options={TABS} value={tab} onPick={setTab} className="[&_button]:px-1" /></div>
           <table aria-label={`Tapd compared with ${RIVALS[rival]}`} className="mt-4 w-full table-fixed border-separate border-spacing-0 text-left">
-            <thead><tr><th scope="col" className="rounded-t-lg bg-accent px-3.5 py-3.5 font-display text-2xl leading-none font-bold text-white">Tapd</th>
-              <th scope="col" className="px-3.5 py-3.5 align-bottom font-display text-2xl leading-none font-bold">{RIVALS[rival]}</th></tr></thead>
+            <thead><tr><th scope="col" className="rounded-t-lg bg-accent px-3.5 py-3.5 text-lg leading-tight font-bold tracking-[-0.02em] text-white">Tapd</th>
+              <th scope="col" className="px-3.5 py-3.5 align-bottom text-lg leading-tight font-bold tracking-[-0.02em]">{RIVALS[rival]}</th></tr></thead>
             <tbody>{ROWS.map(([name, us, ...them], r) => <tr key={name} className="align-top text-[0.9375rem] leading-snug">
               <td className={`border-x-2 border-accent bg-white px-3.5 py-3.5 font-semibold ${r ? LINE : ""} ${r === last ? "rounded-b-lg border-b-2" : ""}`}>
                 <span className="mb-1.5 block text-xs font-semibold text-[#52525B]">{name}</span><Win>{us}</Win></td>
@@ -48,7 +48,7 @@ export function Compare() {
 
         <table aria-labelledby="compare-title" className="mt-12 hidden w-full table-fixed border-separate border-spacing-0 text-left md:table">
           <colgroup><col className="w-28 lg:w-48" /><col className="w-48 lg:w-[17rem]" /><col /><col /><col /></colgroup>
-          <thead><tr><td />{["Tapd", ...RIVALS].map((c, i) => <th key={c} scope="col" className={`px-3 py-5 align-bottom font-display text-2xl leading-none font-bold lg:px-5 ${i ? "" : "rounded-t-lg border-x-2 border-t-2 border-accent bg-accent text-white"}`}>{c}</th>)}</tr></thead>
+          <thead><tr><td />{["Tapd", ...RIVALS].map((c, i) => <th key={c} scope="col" className={`px-3 py-5 align-bottom text-lg leading-tight font-bold tracking-[-0.02em] lg:px-5 ${i ? "" : "rounded-t-lg border-x-2 border-t-2 border-accent bg-accent text-white"}`}>{c}</th>)}</tr></thead>
           <tbody>{ROWS.map(([name, ...cells], r) => <tr key={name} className="text-sm lg:text-base">
             <th scope="row" className={`${LINE} py-5 pr-4 font-semibold`}>{name}</th>
             {cells.map((c, i) => <td key={i} className={`${LINE} px-3 py-5 lg:px-5 ${i ? "text-[#52525B]" : `border-x-2 border-x-accent bg-white font-semibold ${r === last ? "rounded-b-lg border-b-2 border-b-accent" : ""}`}`}>{i ? c : <Win>{c}</Win>}</td>)}</tr>)}</tbody>

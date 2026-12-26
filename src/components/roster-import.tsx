@@ -61,11 +61,11 @@ export function RosterImport({ teams, fixed, reads, className = "" }: { teams: C
   return (
     <>
       <span className={`inline-flex flex-wrap items-center gap-3 ${className}`}>
-        <button type="button" className="btn btn-go" onClick={() => { setDone(""); setError(""); dialog.current?.showModal(); }}>Import Roster</button>
-        <span role="status" className="text-sm text-dim">{done}</span></span>
+        <button type="button" className="btn" onClick={() => { setDone(""); setError(""); dialog.current?.showModal(); }}>Import Roster</button>
+        <span role="status" className="text-sm text-dim empty:hidden">{done}</span></span>
       <dialog ref={dialog} aria-labelledby="import-title" className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-panel text-chalk backdrop:bg-black/75 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-lg sm:border sm:border-white/10">
         <div className="grid grid-cols-1 gap-5 p-5 sm:p-8">
-          <div className="flex items-center justify-between gap-4"><h2 id="import-title" className="font-display text-4xl leading-none font-bold">Import Roster</h2>
+          <div className="flex items-center justify-between gap-4"><h2 id="import-title" className="h1">Import Roster</h2>
             <button type="button" className="btn btn-sm" onClick={() => dialog.current?.close()}>Close</button></div>
 
           {!fixed && <div className="grid gap-4 sm:grid-cols-2">
@@ -82,7 +82,7 @@ export function RosterImport({ teams, fixed, reads, className = "" }: { teams: C
 
           {!rows && tab === "paste" && <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); go(async () => show(parseRoster(text))); }}>
             <label><span className="label">Paste a roster from MaxPreps, Notes or an email</span>
-              <textarea className="field h-56 py-3 font-mono text-sm leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} placeholder={`#4 Marcus Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`} /></label>
+              <textarea className="field h-56 py-3 text-sm tabular-nums leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} placeholder={`#4 Marcus Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`} /></label>
             <button className="btn btn-go justify-self-start" disabled={!text.trim()}>Preview Roster</button></form>}
 
           {!rows && tab === "csv" && <label className="grid cursor-pointer place-items-center gap-1 rounded-lg border-2 border-dashed border-white/20 px-5 py-14 text-center transition-colors focus-within:border-accent-hi hover:border-white/40">

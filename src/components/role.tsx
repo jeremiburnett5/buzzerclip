@@ -29,8 +29,8 @@ export function Segmented<T extends string>({ label, options, value, onPick, cla
   );
 }
 
-/** Opens the side the visitor picked, or asks when they haven't. */
+/** Opens the side the visitor picked. */
 export function OpenApp() {
   const { picked } = useRole();
-  return <Link href={picked === "coach" ? "/dashboard?role=coach" : picked === "player" ? "/athlete" : "/dashboard"} className="btn btn-go btn-sm sm:h-10">Open App</Link>;
+  return <Link href={picked ? `/dashboard?role=${picked}` : "/dashboard"} className="btn btn-go btn-sm sm:h-10">Open App</Link>;
 }

@@ -30,9 +30,9 @@ export function Audience() {
             {on === i && <Slide group="audience" className="rounded-md bg-accent" />}{s.tab}</button>)}
         </div>
         {SIDES.map((s, i) => <div key={s.id} role="tabpanel" id={`panel-${s.id}`} aria-labelledby={`tab-${s.id}`} hidden={on !== i}>
-          <h2 className="display mt-9 max-w-4xl md:mt-12 text-4xl sm:text-5xl">{s.title}</h2>
-          <ol className="mt-7 grid gap-3 md:mt-12 md:gap-4 lg:grid-cols-3 lg:gap-5">{s.steps.map(([title, text], n) => <li key={title} className="grid grid-cols-[2.75rem_1fr] rounded-lg border border-white/10 bg-panel p-5 sm:block sm:p-8">
-            <span className="num text-4xl leading-none text-accent-hi">0{n + 1}</span>
+          <h2 className="display mt-9 max-w-3xl md:mt-12">{s.title}</h2>
+          <ol className="mt-7 grid gap-3 md:mt-12 md:gap-4 lg:grid-cols-3 lg:gap-5">{s.steps.map(([title, text], n) => <li key={title} className="grid grid-cols-[2rem_1fr] rounded-lg border border-white/10 bg-panel p-5 sm:block sm:p-8">
+            <span className="num text-2xl leading-7 text-dim">{n + 1}</span>
             <div><h3 className="text-xl leading-snug font-semibold text-balance sm:mt-5">{title}</h3>
               <p className="mt-1.5 leading-relaxed text-dim sm:mt-2">{text}</p></div></li>)}</ol>
           <div className="mt-8 flex flex-col md:mt-10 items-start justify-between gap-6 lg:flex-row lg:items-center">

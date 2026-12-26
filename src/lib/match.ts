@@ -14,7 +14,6 @@ const NEXT_DOOR: Record<Region, Region[]> = {
   Northeast: ["Southeast", "Midwest"], Southeast: ["Northeast", "Southwest", "Midwest"], Midwest: ["Northeast", "Southeast", "Southwest"],
   Southwest: ["Southeast", "Midwest", "West"], West: ["Southwest"],
 };
-export const PARTS = { level: 45, region: 25, grades: 30 } as const;
 
 export function inches(height: string) {
   const m = height.match(/^\s*(\d)\s*(?:'|’|ft|-|\s)\s*(\d{1,2})?/);
