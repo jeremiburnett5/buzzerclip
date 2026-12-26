@@ -1,32 +1,32 @@
-.court{--lime:#c1ff35;--edge:max(5.6vw,(100vw - 1460px)/2);background:#090a0a;color:#fafaf7}
-.court :focus-visible{outline-color:var(--lime)}
+.court{--brand:#7c3aed;--highlight:#8b5cf6;--lavender:#b69aff;--edge:max(5.6vw,(100vw - 1460px)/2);background:#09090b;color:#fafaf7}
+.court :focus-visible{outline-color:var(--lavender)}
 .court header,.court footer,.nextsport,.actions,.watch,.start,.open,.word,.court nav,.kicker,.rail,.bio>div,.steps h3,.sample{display:flex;align-items:center}
 .court header,.court footer,.nextsport{padding:0 var(--edge);justify-content:space-between}
-.court header{height:82px;border-bottom:1px solid #ffffff20;background:#090a0a}
+.court header{height:82px;border-bottom:1px solid #ffffff20;background:#09090b}
 .word{font:800 36px/.95 var(--font-display);letter-spacing:-.035em;gap:6px;transform:skew(-9deg)}
-.word svg{color:var(--lime);width:37px}
+.word svg{color:var(--highlight);width:37px}
 .court nav{gap:3vw;font-size:14px;font-weight:500;color:#d5d6d5}
-.court nav a:hover,.watch:hover,.steps a:hover h3{color:var(--lime)}
+.court nav a:hover,.watch:hover,.steps a:hover h3{color:var(--lavender)}
 .open,.start{font-size:15px;font-weight:700;gap:18px;padding:0 22px;height:46px;border-radius:8px;transition:transform .2s,background .2s}
 .open{border:1px solid #ffffff60;font-size:14px;height:42px;padding:0 18px;gap:12px}
 .open svg,.steps h3 svg{transform:rotate(-45deg)}
-.start,.court .btn-go,.court .bg-accent{color:#090a0a;background:var(--lime);border-color:var(--lime)}
+.start,.court .btn-go,.court .bg-accent{color:white;background:var(--brand);border-color:var(--brand)}
 .start{height:56px;padding:0 25px;gap:25px;font-size:16px}
 .start:hover,.open:hover,.court .btn-go:hover{transform:translateY(-2px);background:white;color:black}
 .start svg,.rail svg,.steps h3 svg{width:21px;height:21px}
-.cover{position:relative;isolation:isolate;overflow:hidden;border-bottom:1px solid #ffffff26;background:#070808;display:grid;align-items:center;min-height:clamp(640px,51vw,900px)}
+.cover{position:relative;isolation:isolate;overflow:hidden;border-bottom:1px solid #ffffff26;background:#09090b;display:grid;align-items:center;min-height:clamp(640px,51vw,900px)}
 .gallery{position:absolute;inset:0;z-index:-1}
 .shot{position:absolute;right:0;top:0;height:100%;width:64%;isolation:isolate}
 .shot img{height:100%;width:100%;object-fit:cover;object-position:50% 29%;filter:grayscale(1) contrast(1.24) brightness(.87)}
-.shot:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#070808 0%,#070808ed 6%,#0708088c 25%,transparent 53%,#07080829 85%,#07080890),linear-gradient(0deg,#070808ea,transparent 29%,transparent 84%,#07080855)}
+.shot:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#09090b 0%,#09090bed 6%,#09090b8c 25%,transparent 53%,#09090b29 85%,#09090b90),linear-gradient(0deg,#09090bea,transparent 29%,transparent 84%,#09090b55)}
 .pitch{padding:70px 0 80px;margin-left:var(--edge);width:max-content}
 .kicker,.rail,.callout,.bio small,.formats b,.steps h3 small{font:600 12px/1.35 var(--font-mono);letter-spacing:.1em;text-transform:uppercase}
-.kicker{gap:14px;color:var(--lime)}
+.kicker{gap:14px;color:var(--lavender)}
 .kicker i{display:inline-block;transform:skew(-24deg);width:27px;height:13px;background:repeating-linear-gradient(90deg,currentColor 0 6px,transparent 6px 10px)}
 .court h1,.court h2,.court h3,.bio strong{font-family:var(--font-display);text-transform:uppercase;font-weight:800;line-height:.86;letter-spacing:-.035em}
 .court h1,.court h2{transform:skew(-8deg);transform-origin:left bottom}
 .court h1{font-size:clamp(100px,10.7vw,198px);margin:30px 0 34px -.055em}
-.court em{color:var(--lime);font-style:normal}
+.court em{color:var(--highlight);font-style:normal}
 .pitch p,.steps p{color:#c2c4c3;font-size:clamp(17px,1.36vw,22px);line-height:1.5;letter-spacing:-.015em}
 .pitch p{max-width:25em}
 .actions{margin-top:36px;gap:28px}
@@ -34,19 +34,19 @@
 .watch span,.rail>button{border-radius:50%;border:1px solid #ffffff65;display:grid;place-items:center;width:37px;height:37px}
 .watch svg{margin-left:2px}
 .callout{position:absolute;z-index:1;left:64%;top:29%;color:#080908;letter-spacing:.055em}
-.callout span{background:var(--lime);padding:5px 10px;border-radius:5px}
-.callout:before,.callout:after{position:absolute;content:"";background:var(--lime)}
+.callout span{background:var(--brand);color:white;padding:5px 10px;border-radius:5px}
+.callout:before,.callout:after{position:absolute;content:"";background:var(--lavender)}
 .callout:before{width:6vw;height:1.5px;right:100%;top:55%;transform:rotate(-32deg);transform-origin:right}
-.callout:after{width:9px;height:9px;border-radius:50%;right:calc(100% + 5.1vw - 4px);top:calc(55% + 3.18vw - 4px);box-shadow:0 0 0 5px #bdff3940,0 0 0 6px #bdff3980}
+.callout:after{width:9px;height:9px;border-radius:50%;right:calc(100% + 5.1vw - 4px);top:calc(55% + 3.18vw - 4px);box-shadow:0 0 0 5px #8b5cf640,0 0 0 6px #8b5cf680}
 .rail{position:absolute;bottom:38px;right:var(--edge);gap:10px;font-size:13px;letter-spacing:0}
 .rail>div{display:flex;gap:4px}
 .rail button{position:relative;cursor:pointer}
 .rail>div button{height:44px;width:38px;isolation:isolate}
 .rail>div button:before,.rail .active{content:"";position:absolute;inset:calc(50% - 1.5px) 0 auto;height:3px;background:#ffffff55}
-.rail .active{background:var(--lime);z-index:1}
+.rail .active{background:var(--highlight);z-index:1}
 .rail>span:nth-child(3){color:#b9b9b9;margin-right:15px}
 .rail>button{width:46px;height:46px;background:#0005}
-.rail>button:hover{background:var(--lime);color:black}
+.rail>button:hover{background:var(--lavender);color:black}
 .rail>button:first-of-type svg{transform:rotate(180deg)}
 .court main>p{background:#151616;color:#acafad;font-size:12px}
 #how,.court #pricing .wrap{padding:90px var(--edge);max-width:none}
@@ -57,7 +57,7 @@
 .scene img,.vertical img{transition:scale .5s}
 .steps a:hover img{scale:1.04}
 .scene li{font-size:13px;padding:0 10px;height:32px;gap:5px}
-.scene li.bg-accent{color:black}
+.scene li.bg-accent{color:white}
 .formats{position:relative}
 .formats .vertical{position:absolute;bottom:12px;right:12px;height:72%;aspect-ratio:9/16;box-shadow:0 8px 26px #0009;border:2px solid #ffffffb0;padding:10px}
 .formats b{font-size:11px;letter-spacing:0}
@@ -66,15 +66,15 @@
 .bio strong{font-size:clamp(26px,2.4vw,45px)}
 .bio small{color:#a9aba8;margin-top:10px;font-size:10px}
 .bio>div~div{background:#ffffff0d;border-radius:30px;font-size:14px;padding:9px 14px;justify-content:space-between;gap:3px}
-.bio b{color:var(--lime);white-space:nowrap;font:500 12px var(--font-mono)}
+.bio b{color:var(--lavender);white-space:nowrap;font:500 12px var(--font-mono)}
 .steps h3,.nextsport h3{font-size:clamp(29px,2.6vw,48px);gap:12px;margin:26px 0 14px;line-height:1}
-.steps h3 small,.sample{color:var(--lime)}
+.steps h3 small,.sample{color:var(--lavender)}
 .steps h3 svg{margin-left:auto}
 .steps p{font-size:16px}
 .sample{gap:10px;margin-top:16px;font-weight:600;font-size:14px}
 .court #pricing,.nextsport,.court footer{border-top:1px solid #ffffff22}
 .court #pricing article{background:#161717}
-.court #pricing article.bg-accent{background:#1e2516;border:1px solid var(--lime);color:white}
+.court #pricing article.bg-accent{background:#1c142e;border:1px solid var(--lavender);color:white}
 .court #pricing article.bg-accent .text-accent{color:black}
 .court #pricing h3{font-size:26px}
 .court #pricing h2{margin-top:0}
@@ -97,7 +97,7 @@
  .gallery{height:clamp(340px,91vw,560px)}
  .shot{width:100%}
  .shot img{object-position:50% 30%}
- .shot:after{background:linear-gradient(0deg,#070808 0%,#07080899 14%,transparent 46%),linear-gradient(90deg,#07080855,transparent 40%,#07080855)}
+ .shot:after{background:linear-gradient(0deg,#09090b 0%,#09090b99 14%,transparent 46%),linear-gradient(90deg,#09090b55,transparent 40%,#09090b55)}
  .callout{left:69%;font-size:10px;top:30%}
  .pitch{margin:0;width:auto;padding:clamp(284px,76vw,470px) var(--edge) 42px}
  .court h1{font-size:min(18vw,115px);margin:17px 0 22px}
@@ -115,11 +115,11 @@
  .court footer{flex-direction:column;text-align:center}
 }
 @media(max-width:550px){.actions>*{width:100%}.watch{justify-content:center}.watch span{width:30px;height:30px}.scene li{padding:0 8px;font-size:12px}.bio{padding:0 14px}.steps p{font-size:15px}.bio>div~div{font-size:12px}}
-.court #pricing .bg-accent-hi{background:var(--lime)}
+.court #pricing .bg-accent-hi{background:var(--lavender)}
 @media(max-width:800px){
  .rail>div,.rail>span{display:none}
  .rail>button{width:40px;height:40px}
- .shot:after{background:linear-gradient(0deg,#070808 0%,#070808ac 17%,transparent 46%),linear-gradient(90deg,#07080855,transparent 40%,#07080855)}
+ .shot:after{background:linear-gradient(0deg,#09090b 0%,#09090bac 17%,transparent 46%),linear-gradient(90deg,#09090b55,transparent 40%,#09090b55)}
 }
 @media(min-width:801px) and (max-width:1050px){
  .pitch{max-width:50vw}
