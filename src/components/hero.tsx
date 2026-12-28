@@ -16,12 +16,12 @@ type Props = { page: string; film: string; plays: number; score?: number; matche
 export function Hero({ page, film, plays, score, matches, name, line }: Props) {
   const { role, pick } = useRole(), start = useStart();
   const copy = {
-    player: { eyebrow: "While other players wait days for film, yours is already in a coach's inbox.", title: "From game film to college coaches in minutes.",
-      text: "**Your coach doesn't need Hudl.** Upload any game, tap the plays, and leave with a 16:9 coach reel, 9:16 social cut, live recruiting page, and matched college programs __in minutes__.",
-      go: ["Build My First Reel Now", start("player")], more: ["View Sample Recruiting Page", page], price: "Start for $9 (1 game) · $9.92/mo all season" },
-    coach: { eyebrow: "Less than half the price of Hudl. Zero sales calls.", title: "The full team film room for $699 a year.",
-      text: "Full-program film room for __$699/year__—**less than half of Hudl**, with __zero sales calls__. Upload any game or record live, tag with keys 1–9, and deliver reels to every player automatically.",
-      go: ["Open Coach Film Room", start("coach")], more: ["Compare Tapd vs. Hudl", "#compare"], price: "Single team $349/yr · Full program $699/yr · Less than half of Hudl" },
+    player: { eyebrow: "College roster spots don't wait for slow film.", title: "Stop letting worse players get recruited before you.",
+      text: "**Coaches can't offer what they never see.** Drop in Friday's game, tap your best plays, and have a 16:9 coach reel, a 9:16 social cut, and your live recruiting page ready to send to real college programs __before Saturday morning__.",
+      go: ["Build My First Reel ($9)", start("player")], more: ["See Sample Recruiting Page", page], price: "Start for $9 (1 game) · $9.92/mo all season" },
+    coach: { eyebrow: "Why are programs still paying up to $4,000 a year for film?", title: "Keep your film room. Cut your Hudl bill in half.",
+      text: "Hudl runs **$1,500–$4,000/yr** and still makes staffs wait on breakdowns. Upload from any camera, tag your full roster with keys 1–9, and hand every player their own college reel for __$699/yr__.",
+      go: ["Switch Your Program ($699/yr)", start("coach")], more: ["Compare Tapd vs. Hudl", "#compare"], price: "Single team $349/yr · Full program $699/yr · Less than half of Hudl" },
   };
   const badge = "block rounded-lg bg-accent px-4 py-3 shadow-xl shadow-black transition-[translate,background-color] duration-300 ease-out group-hover:-translate-y-1.5 hover:bg-accent-hi";
   return (

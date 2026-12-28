@@ -27,7 +27,11 @@ Copy `.env.example` to `.env.local` and fill in the first section. Without Strip
 3. Once the app has a public address, add a webhook for `<address>/api/billing/webhook` with the events listed in `.env.example`, and copy its signing secret. On your own computer you can skip this: the plan is also switched on when the buyer lands back on the billing page.
 4. Pay with Stripe's test card, 4242 4242 4242 4242. When it all works, swap in the live key and a live webhook.
 
-Uploading and tagging are free. A First-Game Pass covers every reel from one game, chosen at its first export, and opens the recruiting page. The other plans cover all exports and college outreach. Recruiting pages stay up after a plan ends. An ambassador's code counts when someone pays with it.
+A free account can upload and tag one game. A First-Game Pass covers every reel from one game, chosen at its first export, and opens the recruiting page. The other plans cover all exports and college outreach. Recruiting pages stay up after a plan ends. An ambassador's code counts when someone pays with it, or signed up with it and pays later. It takes $2 off a First-Game Pass only. The Ambassadors page also counts who went on to buy a full year of All-Season.
+
+**Refunds.** For 7 days after someone buys their first player plan, their Billing page has a Request First-Reel Refund button. It sends the money back through Stripe, ends the plan, and takes the purchase off the ambassador's count. It covers one purchase per account. Refund anything else from the Stripe dashboard, which does not change the plan in Tapd.
+
+**Password resets.** Add a [Resend](https://resend.com) key, a from address on a domain you verified there, and `NEXT_PUBLIC_APP_URL`. Until then, the Forgot password page shows `SUPPORT_EMAIL`.
 
 Each team has one owner, and only they can open its film. Recruiting pages, reels and photos open for anyone with the link.
 
@@ -45,8 +49,7 @@ An email is saved only if the school prints it next to that coach, with the page
 
 ## What is not real yet
 
-- **Refunds.** The first-reel guarantee is a promise on the page. You send refunds from the Stripe dashboard.
-- **Password resets and email checks.** Tapd can't send email yet, so nobody can reset a forgotten password on their own.
+- **Email checks.** Nobody has to prove they own the email they sign up with.
 - **Plan limits** such as "1 roster, up to 15 players" are shown but not enforced.
 - **Academic tiers and size ranges** in the college list are estimates for ranking, not admission or roster requirements.
 - **Match scores** use height for position, region and GPA. They say nothing about skill.
@@ -54,7 +57,14 @@ An email is saved only if the school prints it next to that coach, with the page
 
 ## Before you put this online
 
-Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up `data/`. There is no limit yet on how much film a free account can upload. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
+Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up `data/`. Free accounts keep one game, and one video can be up to `MAX_UPLOAD_MB` (2 GB unless you change it). Paid accounts can add as many games as they like, so watch the disk. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
+
+### Hosting the real app
+
+`Dockerfile.prod` builds the full app. It needs a permanent disk at `/data`, one running copy only, and the settings in the first section of `.env.example`.
+
+- **Railway:** make a separate project from this repo on the `master` branch. Add the variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.prod`, attach a volume at `/data`, and set the health check path to `/login`. Railway ends any upload that takes over 15 minutes.
+- **Render:** choose New > Blueprint and set the path to `render.prod.yaml`. It uses paid plans.
 
 ### The view-only demo
 
@@ -62,7 +72,7 @@ This is the only version meant for the public. It holds just the made-up demo te
 
 ## Where things are
 
-- `src/lib/auth.ts` handles passwords and sessions, `src/lib/access.ts` decides who may open or change what, `src/lib/billing.ts` talks to Stripe, `src/lib/plans.ts` has the prices
+- `src/lib/auth.ts` handles passwords and sessions, `src/lib/access.ts` decides who may open or change what, `src/lib/billing.ts` talks to Stripe, `src/lib/plans.ts` has the prices, `src/lib/mail.ts` sends email
 - `src/lib/ingest.ts` brings video in and joins live chunks
 - `src/lib/reels.ts` picks clips and renders reels
 - `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email

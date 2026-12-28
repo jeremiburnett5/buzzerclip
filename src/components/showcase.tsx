@@ -33,9 +33,9 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
   const jerseys = [...plays].sort((a, b) => b[1] - a[1]), most = jerseys[0]?.[1] ?? 1;
   return (
     <>
-      <Pillar band title="One tap. Two reels. Zero editors." cta="Build My First Reel Now" href="/athlete?new"
-        text="Tap the jersey, then the play. Tapd cuts the clip and builds both videos."
-        points={["16:9 for college coaches, with your intro card", "9:16 for Instagram and TikTok", "Your starred plays go first"]}>
+      <Pillar band title="One tape for college coaches. One tape for TikTok." cta="Build My First Reel Now" href="/athlete?new"
+        text="Coaches want **clean 16:9 film** with your height, GPA, and jersey up front. Social wants vertical 9:16 cuts. Tap your plays once and export both without paying an editor __$150 a game__."
+        points={["Clean 16:9 coach reel with your measurables and GPA intro card", "Vertical 9:16 cut built for TikTok and Instagram Reels", "Your starred plays lead off the reel"]}>
         <div className="relative pb-24 sm:pr-24 sm:pb-20">
           <Photo name="game-action" alt="A player dunking over two defenders" at="50% 15%" className="flex aspect-video items-end p-4 sm:p-6">
             <Badge size="16:9"><span>Coach reel<span className="hidden sm:inline"> with intro card</span></span></Badge></Photo>
@@ -44,9 +44,9 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         </div>
       </Pillar>
 
-      <Pillar flip wide title="Less than half the price of Hudl. None of the wait." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"}
-        text="Timeline, jersey filters, and 1–9 hotkey tagging for **less than half of Hudl**. __Import your roster in seconds__—paste from MaxPreps, upload a CSV, or snap a scorebook photo."
-        points={["Hudl exports and phone video", "Live sideline recording", "Every play sorted by player"]}>
+      <Pillar flip wide title="The film room your staff knows. Half the price of Hudl." cta={s.game ? "Explore Demo Film Room" : "Open the film room"} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"}
+        text="Timeline scrubbing, jersey filters, and 1–9 hotkeys for **less than half of Hudl**. __Import your roster in 30 seconds__: paste from MaxPreps, upload a CSV, or snap a scorebook photo."
+        points={["Works with Hudl MP4s, camcorders, and phones", "Tag live from the bench or after the buzzer", "Every clip sorted by jersey and play type"]}>
         <div className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black lg:[transform:perspective(1400px)_rotateY(-5deg)_rotateX(2deg)]">
           <div className="grid sm:grid-cols-[minmax(0,1fr)_13rem]">
             <div className="min-w-0">
@@ -64,9 +64,9 @@ export function Pillars({ s, page }: { s: Sample; page: string }) {
         </div>
       </Pillar>
 
-      <Pillar band title="Stop guessing which coaches to email." cta="View Sample Recruiting Page" href={page}
-        text="Tapd scores your height, position, and GPA against what each level typically recruits, then drafts an __under-75-word__, film-first email for each program."
-        points={["D1 to JUCO, men's and women's", "Film link first in every email", "See when coaches view your recruiting page"]}>
+      <Pillar band title="Stop sending blind DMs to schools that never open them." cta="View Sample Recruiting Page" href={page}
+        text="It's easy to burn junior year emailing big-name D1s that aren't recruiting your spot. Tapd scores your height, position, and GPA across **1,300+ D1, D2, D3, NAIA, and JUCO programs**, then drafts short, film-first emails __under 75 words__."
+        points={["1,300+ programs from D1 to JUCO, men's or women's", "Your film link leads every email", "See when your recruiting page gets viewed"]}>
         <ol className="overflow-hidden rounded-lg border border-white/10 bg-panel shadow-2xl shadow-black">
           {s.top.map((m) => <li key={m.program.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-6 py-5 not-first:border-t not-first:border-line sm:px-8">
             <span className="min-w-0"><span className="block text-lg leading-tight font-semibold sm:text-xl">{m.program.name}</span><span className="mt-0.5 block text-dim">{m.program.division}, {m.program.conference}, {m.program.state}</span></span>

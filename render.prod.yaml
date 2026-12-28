@@ -1,0 +1,37 @@
+# The real app on Render: New > Blueprint, connect the repo, and set the Blueprint path to render.prod.yaml.
+# This costs money every month, because saved film needs an always-on service and a disk. The free demo is render.yaml.
+services:
+  - type: web
+    name: tapd
+    runtime: docker
+    dockerfilePath: ./Dockerfile.prod
+    plan: standard
+    branch: master
+    healthCheckPath: /login
+    autoDeployTrigger: commit
+    disk:
+      name: tapd-data
+      mountPath: /data
+      sizeGB: 50
+    envVars:
+      - key: TAPD_DATA_DIR
+        value: /data
+      - key: READ_ONLY_DEMO
+        value: "false"
+      - key: MAX_UPLOAD_MB
+        value: "2048"
+      - key: SESSION_SECRET
+        generateValue: true
+      # Render asks for these when you set it up. They are never saved in the code.
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false

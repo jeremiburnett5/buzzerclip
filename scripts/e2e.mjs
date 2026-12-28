@@ -54,13 +54,17 @@ const ai = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d
 }); }).listen(AI);
 
 // A stand-in for Stripe that remembers what was asked for. Tests change `shop` to act out payments.
-const PAY = 3196, shop = { sessions: {}, subs: {}, events: {}, asked: [] };
+const PAY = 3196, shop = { sessions: {}, subs: {}, events: {}, asked: [], refunds: [], mail: [], broken: false };
 const till = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => {
   const f = Object.fromEntries(new URLSearchParams(b)), [, , kind, a, id] = q.url.split("?")[0].split("/"), send = (o) => { s.statusCode = o ? 200 : 404; s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o ?? { error: { type: "invalid_request_error", code: "resource_missing", message: "No such thing" } })); };
+  if (q.url === "/emails") { shop.mail.push({ ...JSON.parse(b), key: q.headers.authorization }); return send({ id: "mail_1" }); }
+  if (kind === "refunds") { if (shop.broken) return send(null); shop.refunds.push({ ...f, again: q.headers["idempotency-key"] }); return send({ id: "re_1", object: "refund", status: "succeeded" }); }
+  if (kind === "invoices") return send({ id: a, object: "invoice", payments: { object: "list", data: [{ status: "paid", payment: { type: "payment_intent", payment_intent: `pi_${a}` } }] } });
+  if (q.method === "DELETE" && kind === "subscriptions") { shop.subs[a].status = "canceled"; return send(shop.subs[a]); }
   if (q.method === "POST" && kind === "checkout") {
     const n = `cs_test_${Object.keys(shop.sessions).length + 1}`; shop.asked.push(f);
     const metadata = Object.fromEntries(Object.entries(f).filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
-    return send(shop.sessions[n] = { id: n, object: "checkout.session", url: `https://checkout.stripe.test/${n}`, status: "open", payment_status: "unpaid", client_reference_id: f.client_reference_id, metadata, amount_total: Number(f["line_items[0][price_data][unit_amount]"]), customer: f.customer ?? `cus_${n}`, subscription: null, mode: f.mode });
+    return send(shop.sessions[n] = { id: n, object: "checkout.session", url: `https://checkout.stripe.test/${n}`, status: "open", payment_status: "unpaid", client_reference_id: f.client_reference_id, metadata, amount_total: Number(f["line_items[0][price_data][unit_amount]"]), customer: f.customer ?? `cus_${n}`, subscription: null, mode: f.mode, payment_intent: f.mode === "payment" ? `pi_${n}` : null, invoice: f.mode === "payment" ? null : `in_${n}` });
   }
   if (q.method === "POST" && kind === "billing_portal") return send({ id: "bps_1", object: "billing_portal.session", url: `https://billing.stripe.test/${f.customer}` });
   send(kind === "checkout" ? shop.sessions[id] : kind === "subscriptions" ? shop.subs[a] : kind === "events" ? shop.events[a] : null);
@@ -85,7 +89,7 @@ old.exec(`CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEX
 old.close();
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root,
-  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: "",
+  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base, MAX_UPLOAD_MB: "", RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${PAY}`,
     STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: HOOK, STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
@@ -384,7 +388,11 @@ try {
     await as(kid, async () => {
       const { id: p } = await call("/api/athletes", "POST", { name: "Kid One", jersey: "5", position: "PG", height: `6'1"`, state: "IN", gpa: "3.5" }), { team: t } = await call(`/api/players/${p}`), [{ slug }] = sql("SELECT slug FROM players WHERE id=?", p);
       const add = async () => { const { id } = await call("/api/games", "POST", { team_id: t, source: "url", title: "Game", url: path.join(work, "silent.mp4") }); assert.equal((await settled(id)).game.status, "ready"); return { id, tag: (await call(`/api/games/${id}/tags`, "POST", { type: "finish", t: 4, player_id: p })).tag.id }; };
-      const [g1, g2] = [await add(), await add()], cut = (tags, want = 200) => call(`/api/players/${p}/reels`, "POST", { kind: "coach", tags }, want), page = (who) => as(who, () => fetch(`${base}/p/${slug}`));
+      const g1 = await add(), cut = (tags, want = 200) => call(`/api/players/${p}/reels`, "POST", { kind: "coach", tags }, want), page = (who) => as(who, () => fetch(`${base}/p/${slug}`));
+      // One game on a free account. Uploads that never arrived don't use it up.
+      sql("INSERT INTO games (id,team_id,title,source,status) VALUES ('kid-lost',?,'Lost','upload','waiting')", t);
+      const more = await call("/api/games", "POST", { team_id: t, source: "upload", title: "Two" }, 402); assert.equal(more.code, "upgrade"); assert.match(more.error, /1 game upload/);
+      assert.equal((await fetch(`${base}/api/games/kid-lost/file`, { method: "PUT", body: "x" })).status, 402); sql("DELETE FROM games WHERE id='kid-lost'");
       // Free: upload and tag, but not export, publish or see emails.
       assert.equal((await cut([g1.tag], 402)).code, "upgrade"); assert.equal(sql("SELECT count(*) n FROM reels WHERE player_id=?", p)[0].n, 0); assert.equal((await page("")).status, 404); assert.match(await (await page(kid)).text(), /Only you can see this page/);
       assert.equal((await call("/api/outreach", "POST", { player_id: p, program_id: "wabash" }, 402)).code, "upgrade");
@@ -402,6 +410,7 @@ try {
       assert.deepEqual([user().plan, user().gameCredits, user().stripeCustomerId], ["first_game", 1, "cus_cs_test_2"]); assert.deepEqual(sql("SELECT code, userId, plan, amount FROM ambassador_referrals WHERE userId=?", uid), [{ code: "HILL3", userId: uid, plan: "first_game", amount: 700 }]);
       assert.match((await as(coach, async () => (await fetch(`${base}/ambassadors`)).text())).replace(/<!-- -->/g, ""), /HILL3<\/td>.*?text-2xl">1<\/td>/s);
       // One game's worth, spent on the first export.
+      const g2 = await add();
       assert.equal((await page("")).status, 200); await cut([g1.tag, g2.tag], 402); assert.equal(user().gameCredits, 1); assert.equal((await call(`/api/players/${p}/clips`)).passes, 1);
       const { id: r1 } = await cut([g1.tag]); assert.equal(user().gameCredits, 0); assert.equal((await reelDone(p, r1)).status, "ready"); await cut([g1.tag]); assert.equal((await cut([g2.tag], 402)).code, "upgrade"); await call("/api/outreach", "POST", { player_id: p, program_id: "wabash" }, 402);
       // A subscription, confirmed by coming back from Stripe before any webhook. Somebody else's receipt is worth nothing.
@@ -421,13 +430,76 @@ try {
       sql("UPDATE users SET plan='athlete', planExpiresAt='2020-01-01T00:00:00Z' WHERE id=?", uid); await cut([g3.tag], 402);
     });
   });
+  await check("codes follow people who signed up with one, and only discount a First-Game Pass", async () => {
+    const fan = await join("fan@example.com", "player", { code: "HILL3" }), [{ id }] = sql("SELECT id FROM users WHERE email='fan@example.com'"); assert.equal(sql("SELECT referredByCode c FROM users WHERE id=?", id)[0].c, "HILL3");
+    const board = async () => (await as(coach, async () => (await fetch(`${base}/ambassadors`)).text())).match(/HILL3<\/td>.*?text-2xl">(\d+)<\/td>.*?text-2xl">(\d+)<\/td>/s).slice(1).map(Number), [uses, years] = await board();
+    await as(fan, async () => {
+      const buy = async (b) => { const n = new URL((await call("/api/billing/checkout", "POST", b)).url).pathname.slice(1); return [n, shop.asked.at(-1)]; }, cents = (o) => o["line_items[0][price_data][unit_amount]"];
+      const [, pass] = await buy({ plan: "first_game" }); assert.equal(cents(pass), "700"); assert.equal(pass["metadata[promoCode]"], "HILL3");
+      const [, team] = await buy({ plan: "team", interval: "month" }); assert.equal(cents(team), "3900"); assert.equal(team["metadata[promoCode]"], "HILL3");
+      const [n, year] = await buy({ plan: "athlete", interval: "year" }); assert.equal(cents(year), "11900"); assert.equal(year["metadata[promoCode]"], "HILL3");
+      const end = Math.floor(Date.now() / 1000) + 365 * 86400; shop.subs.sub_fan = { id: "sub_fan", object: "subscription", status: "active", customer: `cus_${n}`, metadata: { userId: id, plan: "athlete" }, items: { data: [{ current_period_end: end, price: { id: "price_x", unit_amount: 11900, recurring: { interval: "year" } } }] } };
+      Object.assign(shop.sessions[n], { status: "complete", payment_status: "paid", subscription: "sub_fan" }); assert.equal((await hook({ type: "checkout.session.completed", data: { object: shop.sessions[n] } })).status, 200);
+      assert.deepEqual(await board(), [uses + 1, years + 1]);
+      // A refund ends the subscription, and the ambassador isn't paid for it.
+      const page = async () => (await fetch(`${base}/billing`)).text(), row = () => sql("SELECT plan, stripeSubscriptionId s FROM users WHERE id=?", id)[0];
+      assert.match(await page(), /Request First-Reel Refund/); assert.equal(row().plan, "athlete");
+      sql("UPDATE payments SET createdAt=datetime('now','-8 days') WHERE userId=?", id); assert.doesNotMatch(await page(), /Request First-Reel Refund/); await call("/api/billing/refund", "POST", undefined, 409); sql("UPDATE payments SET createdAt=datetime('now','-6 days') WHERE userId=?", id);
+      const had = shop.refunds.length, both = await Promise.all([1, 2].map(() => fetch(`${base}/api/billing/refund`, { method: "POST" }).then((r) => r.status))); assert.deepEqual(both.sort(), [200, 409]);
+      assert.equal(shop.refunds.length, had + 1); assert.equal(shop.refunds.at(-1).payment_intent, `pi_in_${n}`); assert.equal(shop.subs.sub_fan.status, "canceled"); assert.deepEqual(row(), { plan: "free", s: null }); assert.deepEqual(await board(), [uses, years]);
+      assert.doesNotMatch(await page(), /Request First-Reel Refund/); await hook({ type: "checkout.session.completed", data: { object: shop.sessions[n] } }); assert.equal(row().plan, "free", "an old receipt doesn't bring the plan back");
+      assert.doesNotMatch(await (await fetch(`${base}/billing?session_id=${n}`)).text(), /Payment received/);
+    });
+    // Nobody can earn from their own code.
+    await as(await join("self@example.com"), async () => { await call("/api/codes", "POST", { code: "SELFY", owner: "Me" }); sql("UPDATE users SET referredByCode='SELFY' WHERE email='self@example.com'"); await call("/api/billing/checkout", "POST", { plan: "first_game" }); assert.equal(shop.asked.at(-1)["metadata[promoCode]"], undefined); assert.equal(shop.asked.at(-1)["line_items[0][price_data][unit_amount]"], "900"); });
+  });
+  await check("refunding a First-Game Pass takes back what it opened, once", async () => {
+    await as("", () => call("/api/billing/refund", "POST", undefined, 401));
+    const mel = await join("mel@example.com"), row = () => sql("SELECT id, plan, gameCredits FROM users WHERE email='mel@example.com'")[0];
+    await as(mel, async () => {
+      await call("/api/billing/refund", "POST", undefined, 409); const { id: p } = await call("/api/athletes", "POST", { name: "Mel One", jersey: "5" }), { team: t } = await call(`/api/players/${p}`), [{ slug }] = sql("SELECT slug FROM players WHERE id=?", p), open = async () => (await as("", () => fetch(`${base}/p/${slug}`))).status;
+      const buy = async () => { const n = new URL((await call("/api/billing/checkout", "POST", { plan: "first_game" })).url).pathname.slice(1); Object.assign(shop.sessions[n], { status: "complete", payment_status: "paid" }); await hook({ type: "checkout.session.completed", data: { object: shop.sessions[n] } }); return n; }, n = await buy();
+      assert.equal(row().gameCredits, 1); assert.equal(await open(), 200); sql("INSERT INTO games (id,team_id,title,source,status,duration,unlocked) VALUES ('mel-g',?,'Game','upload','ready',50,1)", t); sql("UPDATE users SET gameCredits=0 WHERE id=?", row().id);
+      // Stripe saying no leaves everything as it was, so it can be tried again.
+      shop.broken = true; await call("/api/billing/refund", "POST", undefined, 502); shop.broken = false; assert.equal(row().plan, "first_game"); assert.equal(sql("SELECT refundedAt r FROM payments WHERE id=?", n)[0].r, null);
+      await call("/api/billing/refund", "POST"); assert.equal(shop.refunds.at(-1).payment_intent, `pi_${n}`); assert.match(shop.refunds.at(-1).again, new RegExp(n)); assert.equal(row().plan, "free"); assert.equal(sql("SELECT unlocked u FROM games WHERE id='mel-g'")[0].u, 0); assert.equal(await open(), 404);
+      // The guarantee is for the first purchase only.
+      await buy(); assert.deepEqual([row().plan, row().gameCredits], ["first_game", 1]); await call("/api/billing/refund", "POST", undefined, 409); assert.doesNotMatch(await (await fetch(`${base}/billing`)).text(), /Request First-Reel Refund/);
+    });
+  });
+  await check("forgotten passwords: one link, one hour, every old sign-in ended", async () => {
+    const gus = await join("gus@example.com"), ask = (email) => post("/api/auth/forgot", { email }), enter = async (c) => (await web(`${base}/dashboard`, { redirect: "manual", headers: { cookie: c } })).status;
+    assert.equal((await ask("nope")).status, 400); const [yes, no] = [await ask(" GUS@example.com"), await ask("nobody-here@example.com")]; assert.deepEqual([yes.status, await yes.text()], [no.status, await no.text()]);
+    await until(async () => shop.mail.length, (n) => n > 0, "email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(shop.mail.length, 1); const [m] = shop.mail; assert.deepEqual([m.to, m.from, m.key], [["gus@example.com"], "Tapd <hi@example.com>", "Bearer re_test"]);
+    const link = m.text.match(/http\S+/)[0], token = new URL(link).searchParams.get("token"); assert.ok(link.startsWith(`${base}/reset-password?token=`)); assert.ok(!JSON.stringify(sql("SELECT * FROM password_resets")).includes(token), "only a hash is kept");
+    const says = async (u) => (await web(u)).text(); assert.match(await says(link), /Choose a new password/); assert.match(await says(`${base}/reset-password?token=zzz`), /This link has expired/); assert.match(await says(`${base}/login`), /Forgot password\?/); assert.match(await says(`${base}/forgot-password`), /Send Link/);
+    for (let i = 0; i < 4; i++) await ask("gus@example.com"); await until(async () => shop.mail.length, (n) => n >= 3, "more email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(shop.mail.length, 3, "an inbox can't be flooded");
+    const set = (token, password) => post("/api/auth/reset", { token, password }), other = new URL(shop.mail[1].text.match(/http\S+/)[0]).searchParams.get("token");
+    assert.equal((await set(token, "short")).status, 400); assert.equal((await set("zzz", "battery staple")).status, 410); const r = await set(token, "battery staple"); assert.equal(r.status, 200); assert.equal(await enter(cookieOf(r)), 200); assert.equal(await enter(gus), 307, "old sign-ins end");
+    for (const x of [token, other]) assert.equal((await set(x, "another one here")).status, 410); assert.equal((await post("/api/auth/login", { email: "gus@example.com", password: "correct horse" })).status, 401); assert.equal((await post("/api/auth/login", { email: "gus@example.com", password: "battery staple" })).status, 200);
+    sql("UPDATE password_resets SET usedAt=NULL, expiresAt=datetime('now','-1 minute')"); assert.equal((await set(token, "another one here")).status, 410, "too late");
+  });
   await check("without a webhook secret, made-up events are refused", async () => {
-    const at = "http://localhost:3195", other = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3195"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "nohook"), READ_ONLY_DEMO: "", TAPD_DEMO: "", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "", STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
+    const at = "http://localhost:3195", other = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3195"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "nohook"), READ_ONLY_DEMO: "", TAPD_DEMO: "", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "", MAX_UPLOAD_MB: "1", RESEND_API_KEY: "", SUPPORT_EMAIL: "help@example.com", STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
     try {
       await until(() => web(at).then((r) => r.ok, () => false), Boolean, "second server");
       const send = (id) => web(`${at}/api/billing/webhook`, { method: "POST", body: JSON.stringify({ id, type: "checkout.session.completed", data: { object: {} } }) });
       assert.equal((await send("evt_fake")).status, 400); shop.events.evt_real = { id: "evt_real", object: "event", type: "ping", data: { object: {} } }; assert.equal((await send("evt_real")).status, 200);
       const c = cookieOf(await web(`${at}/api/auth/signup`, { method: "POST", body: JSON.stringify({ name: "A", email: "a@example.com", password: "correct horse", role: "coach" }) })), { id: t } = await (await web(`${at}/api/teams`, { method: "POST", headers: { cookie: c }, body: '{"name":"T"}' })).json();
+      // Film over the limit is refused by its size, or cut off if the size wasn't given, and nothing is left on the disk.
+      const make = (more) => web(`${at}/api/games`, { method: "POST", headers: { cookie: c }, body: JSON.stringify({ team_id: t, source: "upload", ...more }) }).then((r) => r.json());
+      // Asked again if it lands on the connection the server just closed.
+      const film = (id) => { const ask = async () => (await (await web(`${at}/api/games/${id}`, { headers: { cookie: c } })).json()).game; return ask().catch(ask); };
+      const put = async (id, body) => { const s = await web(`${at}/api/games/${id}/file`, { method: "PUT", headers: { cookie: c }, body, duplex: "half" }).then((r) => r.status, () => 0); return [s, await film(id)]; };
+      const chunks = () => new ReadableStream({ start(s) { for (let i = 0; i < 24; i++) s.enqueue(new Uint8Array(65536)); s.close(); } });
+      assert.match((await make({ size: 2 ** 21 })).error, /over the 1 MB limit/);
+      // The server may hang up while film is still being sent, so an answer isn't guaranteed. What it did with the film is.
+      const [s1, g1] = await put((await make()).id, Buffer.alloc(2 ** 20 + 1)); assert.ok([413, 0].includes(s1), `${s1}`); assert.equal(g1.status, "waiting");
+      const { id: cut } = await make(), [s2] = await put(cut, chunks()); assert.ok([413, 0].includes(s2), `${s2}`);
+      const g2 = await until(() => film(cut), (g) => g.status !== "waiting", "refusal"); assert.equal(g2.status, "failed"); assert.match(g2.error, /over the 1 MB limit/);
+      assert.deepEqual(fs.readdirSync(path.join(work, "nohook/tmp")), []);
+      // Password emails aren't set up here, so the page says who to write to.
+      assert.match(await (await web(`${at}/forgot-password`)).text(), /mailto:help@example\.com/); assert.equal((await web(`${at}/api/auth/forgot`, { method: "POST", body: '{"email":"a@example.com"}' })).status, 503);
       // Without TAPD_LOCAL_FILES, a pasted link can't reach files here or this computer's own network.
       for (const url of [path.join(work, "silent.mp4"), `http://127.0.0.1:${PAY}/x.mp4`, "http://localhost:3195/x.mp4", "http://[::1]/x.mp4"]) {
         const { id } = await (await web(`${at}/api/games`, { method: "POST", headers: { cookie: c }, body: JSON.stringify({ team_id: t, source: "url", url }) })).json();
@@ -508,7 +580,7 @@ try {
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?owner=1`)).text(), /Your recruiting page is live/); assert.doesNotMatch(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
       const home = await (await fetch(at + "/")).text(); if (!fs.existsSync("public/demo/center-loop.mp4")) assert.doesNotMatch(home, /<video/);
-      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "The full team film room"]) assert.ok(home.includes(t), t);
+      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "Cut your Hudl bill in half", "Stop letting worse players get recruited before you.", "Send it to real programs"]) assert.ok(home.includes(t), t);
       const side = async (u) => (await fetch(at + u)).text(); for (const u of ["/dashboard", "/dashboard?role=player", "/dashboard?role=coach"]) assert.match(await side(u), /Upload a Game/); assert.match(await side("/dashboard?role=coach"), /Upload game film or import your roster to start tagging plays/); assert.doesNotMatch(await side("/dashboard?role=coach"), /camera roll/);
       const start = await side("/athlete?new"); for (const x of ["name", "jersey"]) assert.ok(start.includes(`name="${x}"`), x); for (const x of ["height", "gpa", "email", "grad_year"]) assert.ok(!start.includes(`name="${x}"`), `${x} is not asked for before film`);
       const room = await fetch(at + "/film-room", { redirect: "manual" }); assert.equal(room.headers.get("location"), `/games/${games[0].id}`); const studio = await side(`/games/${games[0].id}`); assert.doesNotMatch(studio, /Auto-detect|Not available yet/); assert.match(studio, /<video[^>]+poster="\/media\/game\/[^>]+preload="auto"/); for (const t of ["Play the film", "Make 16:9 Coach Reel", "Make 9:16 Social Reel", "Copy Recruiting Page Link"]) assert.equal(studio.split(t).length, 2, `one ${t}`);

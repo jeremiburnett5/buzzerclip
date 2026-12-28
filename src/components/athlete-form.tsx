@@ -3,12 +3,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, sendFilm } from "@/lib/client";
 import type { Player } from "@/lib/types";
+import { useGate } from "./account-ui";
 import { ContactFields, Err, Field, RecruitingFields, useSubmit } from "./forms";
 
 /** Step 1 is a name, a number and film. The recruiting details are optional and come while the film uploads. */
 export function AthleteForm({ code }: { code: string }) {
   const router = useRouter();
-  const { busy, error, go } = useSubmit();
+  const { busy, error, go } = useSubmit(), gate = useGate();
   const [film, setFilm] = useState<File | null>(null);
   const [player, setPlayer] = useState("");                    // kept, so trying again after an error doesn't make a second profile
   const [game, setGame] = useState("");
@@ -48,16 +49,16 @@ export function AthleteForm({ code }: { code: string }) {
     <form onSubmit={(e) => {
       e.preventDefault();
       const later = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "later", b = Object.fromEntries(new FormData(e.currentTarget));
-      go(async () => {
+      go(() => gate(async () => {
         if (!later && !film) throw new Error("Choose your game film first.");
         let id = player;
         if (!id) setPlayer(id = (await api<{ id: string }>("/api/athletes", "POST", { name: b.name, jersey: b.jersey, code: b.code })).id);
         else await api(`/api/players/${id}`, "PATCH", { name: b.name, jersey: b.jersey });
         if (later) return router.push(`/athlete/${id}`);
         const { team } = await api<{ team: string }>(`/api/players/${id}`);
-        const added = await api<{ id: string }>("/api/games", "POST", { team_id: team, source: "upload", title: "First game" });
+        const added = await api<{ id: string }>("/api/games", "POST", { team_id: team, source: "upload", title: "First game", size: film!.size });
         setGame(added.id); send(added.id);
-      });
+      }));
     }}>
       <h1 className="h1">Build your first reel</h1>
       <p className="mt-1 mb-6 text-dim">A name, a number and a game. That&apos;s all you need to start.</p>

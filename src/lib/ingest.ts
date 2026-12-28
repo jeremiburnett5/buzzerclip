@@ -4,7 +4,7 @@ import dns from "node:dns/promises";
 import fsp from "node:fs/promises";
 import { BlockList, isIP } from "node:net";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { all, dirs, one, run } from "./db";
 import { env } from "./env";
@@ -51,12 +51,25 @@ async function finalize(gameId: string, src: string) {
     path.basename(out), q.duration, q.width, q.height, q.hasAudio ? 1 : 0, gameId);
 }
 
+/** The biggest film one upload or link may bring in, in megabytes. */
+export const maxMb = () => { const n = Number(process.env.MAX_UPLOAD_MB); return n > 0 ? n : 2048; };
+export class TooBig extends Error {
+  constructor() { const mb = maxMb(); super(`That video is over the ${mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`} limit. Export a smaller file, or upload it in halves.`); }
+}
+/** Saves a stream to disk, stopping once it passes the limit. The caller deletes what was written. */
+function save(body: ReadableStream<Uint8Array>, file: string) {
+  let n = 0;
+  const max = maxMb() * 2 ** 20;
+  const count = new Transform({ transform(chunk, _enc, next) { n += chunk.length; if (n > max) next(new TooBig()); else next(null, chunk); } });
+  return pipeline(Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]), count, fs.createWriteStream(file));
+}
+
 const tmpFor = (id: string) => path.join(dirs.tmp, `game-${id}`);
 
 export async function saveUpload(gameId: string, body: ReadableStream<Uint8Array>) {
   const tmp = tmpFor(gameId);
   try {
-    await pipeline(Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(tmp));
+    await save(body, tmp);
   } catch (e) {
     await fsp.rm(tmp, { force: true });
     throw e;
@@ -100,20 +113,21 @@ export function importFrom(gameId: string, input: string) {
         step(gameId, "Downloading");
         const res = await download(url);
         if (!res.ok || !res.body) throw new Error(`The link answered with ${res.status}.`);
-        await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), fs.createWriteStream(tmp));
+        if (Number(res.headers.get("content-length")) > maxMb() * 2 ** 20) { await res.body.cancel(); throw new TooBig(); }
+        await save(res.body, tmp);
         return await finalize(gameId, tmp);
       }
       if (!(await hasTool(YTDLP, "--version")))
         throw new Error("YouTube links aren't available here yet. Download the video and upload it instead.");
       await publicOnly(url);
       step(gameId, "Downloading the video");
-      await exec(YTDLP, ["--no-playlist", "--newline", "--force-overwrites",
+      await exec(YTDLP, ["--no-playlist", "--newline", "--force-overwrites", "--max-filesize", `${maxMb()}M`,
         "-f", "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4]/bv*[height<=1080]+ba/b",
         "--merge-output-format", "mp4", "-o", `${tmp}.%(ext)s`, "--", url.href], {
         onOut: (s) => { const m = s.match(/([\d.]+)%/); if (m) step(gameId, `Downloading ${Math.round(Number(m[1]))}%`); },
       });
       const got = (await fsp.readdir(dirs.tmp)).find((f) => f.startsWith(`game-${gameId}.`) && VIDEO_EXT.test(f));
-      if (!got) throw new Error("That link didn't give us a video.");
+      if (!got) throw new Error("That link didn't give us a video, or it was too big.");
       await finalize(gameId, path.join(dirs.tmp, got));
     } finally {
       for (const f of await fsp.readdir(dirs.tmp))

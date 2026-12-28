@@ -26,10 +26,10 @@ export function Breakdown({ film }: { film: string }) {
     <section id="breakdown" aria-labelledby="breakdown-title" className="overflow-hidden bg-ink">
       <div className="wrap grid items-center gap-10 py-14 md:py-24 lg:py-28 md:gap-14 xl:grid-cols-[2fr_3fr] xl:gap-16">
         <div>
-          <p className="font-medium text-dim">Instant breakdown</p>
-          <h2 id="breakdown-title" className="display mt-3">No wall camera to buy. No waiting days for film.</h2>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6"><Punch>Other platforms sell mounted gym cameras and can take hours to return a breakdown. Tapd works with **the phone, camcorder, or Hudl export you already have**. Tap the plays as you watch, and your breakdown and both reels are ready __in minutes__.</Punch></p>
-          <ul className="bullets mt-6 text-lg text-chalk/80 md:mt-8">{["**No wall camera.** Use the one you have.", "Play-by-play breakdown in __minutes, not days__", "**Zero editing software.** No editor."].map((t) => <li key={t}><Punch>{t}</Punch></li>)}</ul>
+          <p className="font-medium text-dim">Friday night to Saturday morning</p>
+          <h2 id="breakdown-title" className="display mt-3">Friday night&apos;s game. Saturday morning&apos;s inbox.</h2>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6"><Punch>Other platforms push mounted gym hardware and can make you wait overnight for a breakdown. Tapd runs on **the phone, camcorder, or Hudl export you already have**. Tap plays as you watch and finish your full breakdown and both reels __before you leave the parking lot__.</Punch></p>
+          <ul className="bullets mt-6 text-lg text-chalk/80 md:mt-8">{["**Use the camera you already own.** Nothing to mount in the gym.", "Full game breakdown and both reels in __minutes, not overnight__.", "**Zero editing software.** Stop paying $150 a game for mixtapes."].map((t) => <li key={t}><Punch>{t}</Punch></li>)}</ul>
           <Link href={film} className="btn btn-go btn-lg mt-8 w-full sm:w-auto md:mt-10">Try the Film Room<Arrow /></Link>
         </div>
         <Reveal className="min-w-0">

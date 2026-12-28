@@ -32,7 +32,7 @@ export function Compare() {
     <section id="compare" aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
       <div className="wrap py-14 md:py-24 lg:py-28">
         <p className="font-medium text-[#52525B]">Tapd vs. the old way</p>
-        <h2 id="compare-title" className="display mt-3">Stop overpaying to wait.</h2>
+        <h2 id="compare-title" className="display mt-3">Stop paying thousands to wait on your own film.</h2>
 
         <div className="mt-7 md:hidden">
           <div className="rounded-lg bg-ink"><Segmented label="Compare Tapd with" options={TABS} value={tab} onPick={setTab} className="[&_button]:px-1" /></div>

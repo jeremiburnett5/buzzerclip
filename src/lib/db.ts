@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expiresAt TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+-- Links for choosing a new password. Only a hash is kept, and each works once.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tokenHash TEXT NOT NULL UNIQUE,
+  expiresAt TEXT NOT NULL, usedAt TEXT);
+CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(userId);
 -- One row per paid checkout, by Stripe's id, so nothing is handed over twice. Amounts are in cents.
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, plan TEXT NOT NULL, amount INTEGER NOT NULL,
@@ -108,7 +113,9 @@ function migrate(d: Database.Database) {
   // No owner means the sample team, or something made before accounts existed. The latter stays, but only its public links open.
   for (const [table, col, def] of [["teams", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"], ["promo_codes", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"],
     // Set once a First-Game Pass is used on a game.
-    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"]])
+    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"], ["payments", "refundedAt", "TEXT"],
+    // Which checkout a code was used on, and whether it bought a full year.
+    ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId)");
   // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.

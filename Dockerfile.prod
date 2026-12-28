@@ -1,0 +1,19 @@
+# The real app, with accounts, uploads and payments. The public view-only demo is built from Dockerfile instead.
+# Everything people add is saved in /data, so a permanent disk has to be attached there.
+FROM node:24-trixie-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+# better-sqlite3 ships ready-made, so install scripts (which would compile it again) are skipped.
+RUN npm ci --ignore-scripts
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1 READ_ONLY_DEMO=false TAPD_DATA_DIR=/tmp/build-data
+RUN npm run build && npm prune --omit=dev --ignore-scripts && rm -rf .next/cache demo-data
+
+FROM node:24-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 READ_ONLY_DEMO=false TAPD_DATA_DIR=/data
+COPY --from=build --chown=node:node /app ./
+EXPOSE 3100
+# Disks are attached owned by root, so the folder is handed over first and the app then runs without root.
+CMD ["sh", "-c", "mkdir -p \"$TAPD_DATA_DIR\" && chown node:node \"$TAPD_DATA_DIR\" && export HOME=/home/node && exec setpriv --reuid=node --regid=node --init-groups npm run start -- -H 0.0.0.0 -p \"${PORT:-3100}\""]
