@@ -25,7 +25,7 @@ const { addPlayer, readPlayer } = await import("../src/lib/player-input.ts");
 const { createReel, pickTop, playerClips, queueReel } = await import("../src/lib/reels.ts");
 const { draftEmail } = await import("../src/lib/email.ts");
 const { matchPrograms, mixDivisions } = await import("../src/lib/match.ts");
-const { playType } = await import("../src/lib/types.ts");
+const { defaultLook, playType } = await import("../src/lib/types.ts");
 const { courtFilm } = await import("./court-film.mjs");
 
 const BASE = (env("BASE_URL") || "http://localhost:3100").replace(/\/+$/, "");
@@ -139,7 +139,9 @@ try {
   console.log("Cutting reels");
   const marcus = player.get(3), jalen = player.get(24);
   const reels = [...player.values()].filter((id) => one("SELECT id FROM tags WHERE player_id=? AND type<>'turnover'", id)).map((id) => createReel(id, "coach"));
-  reels.push(realSocial ? queueReel(marcus, "social", tallClips(marcus, realSocial, await probe(realSocial))) : createReel(marcus, "social"));
+  // The same starting choices as the Reel Builder: 9:16 gets a beat, 16:9 keeps clean game audio.
+  const look = { ...defaultLook("social"), music: { track: "tip-off", volume: 80, game: "low" } };
+  reels.push(realSocial ? queueReel(marcus, "social", tallClips(marcus, realSocial, await probe(realSocial)), look) : createReel(marcus, "social", undefined, look));
   for (;;) {
     const rows = reels.map((id) => one("SELECT status, error FROM reels WHERE id=?", id));
     const bad = rows.find((r) => r.status === "failed");
