@@ -58,7 +58,7 @@ Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up
 
 ### The view-only demo
 
-This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. It is hosted from the `demo` branch, which is `master` plus a `demo-data` folder holding the sample database and videos. To update it, merge `master` into `demo` and push. `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
+This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. It is hosted from the `demo` branch, which is `master` plus a `demo-data` folder holding the sample database and videos. To update it, merge `master` into `demo` and push. On Railway, make a project from this repo, set the service's branch to `demo`, generate a domain under Settings > Networking, then deploy once more so the sample emails link to it. `railway.json` covers the rest. `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
 
 ## Where things are
 

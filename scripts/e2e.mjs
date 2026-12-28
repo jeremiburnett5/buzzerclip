@@ -494,7 +494,7 @@ try {
     d.close();
   });
   await check("public demo: pages and video open, every write is refused", async () => {
-    const dir = path.join(work, "demo"), at = "http://localhost:3197", own = { ...process.env, TAPD_DEMO: "1", PORT: "3197", RENDER_EXTERNAL_URL: "https://tapd-test.example.com" };
+    const dir = path.join(work, "demo"), at = "http://localhost:3197", own = { ...process.env, TAPD_DEMO: "1", PORT: "3197", TAPD_BASE_URL: "", RENDER_EXTERNAL_URL: "", RAILWAY_PUBLIC_DOMAIN: "tapd-test.example.com" };
     // It must not start on a folder holding real teams.
     await assert.rejects(promisify(execFile)(process.execPath, ["scripts/demo-server.mjs"], { cwd: root, env: { ...own, TAPD_DATA_DIR: path.join(work, "real") } }), /aren't the demo/);
     const demo = spawn(process.execPath, ["scripts/demo-server.mjs"], { cwd: root, env: { ...own, TAPD_DATA_DIR: dir } });

@@ -14,7 +14,7 @@ const dir = path.resolve(import.meta.dirname, "..");
 process.chdir(dir);
 
 // The host's address isn't known when the demo data is made, so the sample emails get it now.
-const url = (process.env.TAPD_BASE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+const url = (process.env.TAPD_BASE_URL || process.env.RENDER_EXTERNAL_URL || (process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`) || "").replace(/\/+$/, "");
 const d = new Database(path.join(path.resolve(process.env.TAPD_DATA_DIR || "data"), "tapd.db"), { fileMustExist: true });
 if (d.prepare("SELECT count(*) n FROM teams WHERE id<>'demo-team'").get().n) {
   console.error("This data folder has teams that aren't the demo. The public demo won't serve them."); process.exit(1);
