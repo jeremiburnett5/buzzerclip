@@ -63,6 +63,10 @@ Their licenses are in those folders. They guide Claude Code and are not part of 
 
 Barlow Condensed, Geist and JetBrains Mono, all under the SIL Open Font License 1.1.
 
+## Music
+
+The beats in `public/audio/beats/` were written for Tapd as code, with no samples or recordings, and are released under CC0 1.0.
+
 ## Photos
 
 The photos in `public/images/` are from Pexels, used under the Pexels License (https://www.pexels.com/license/).

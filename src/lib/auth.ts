@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { db, newId, one, run } from "./db";
+import { devUnlock } from "./env";
 import type { Plan, Role } from "./plans";
 
 export type User = {
@@ -59,7 +60,8 @@ export async function endSession() {
 /** Who is signed in, or null. Looked up once per page. */
 export const currentUser = cache(async (): Promise<User | null> => {
   const t = await token();
-  return (t && one<User>("SELECT u.* FROM sessions s JOIN users u ON u.id=s.userId WHERE s.id=? AND s.expiresAt > datetime('now')", stored(t))) || null;
+  const u = (t && one<User>("SELECT u.* FROM sessions s JOIN users u ON u.id=s.userId WHERE s.id=? AND s.expiresAt > datetime('now')", stored(t))) || null;
+  return u && devUnlock() ? { ...u, plan: u.role === "coach" ? "program" : "athlete", planExpiresAt: null } : u;
 });
 
 export const findUser = (email: string) => one<User>("SELECT * FROM users WHERE email=?", email);

@@ -10,15 +10,23 @@ type Account = {
   user: AccountUser | null; demo: boolean;
   /** Whether this account's recruiting pages are open to coaches. */
   live: boolean;
+  /** Whether the app can email people when slow work ends. */
+  mails: boolean;
   /** Opens the upgrade window, saying why. */
   upgrade: (why: string) => void;
 };
-const Ctx = createContext<Account>({ user: null, demo: false, live: true, upgrade: () => {} });
+const Ctx = createContext<Account>({ user: null, demo: false, live: true, mails: false, upgrade: () => {} });
 export const useAccount = () => useContext(Ctx);
 
 export function AccountProvider({ children, ...a }: Omit<Account, "upgrade"> & { children: React.ReactNode }) {
   const [why, setWhy] = useState<string | null>(null);
   return <Ctx value={{ ...a, upgrade: setWhy }}>{children}{why && <UpgradeModal why={why} onClose={() => setWhy(null)} />}</Ctx>;
+}
+
+/** What to say while video is being worked on. Only promises an email when one can be sent. */
+export function BackgroundNote({ className = "" }: { className?: string }) {
+  const { mails } = useAccount();
+  return <p className={`text-sm text-dim ${className}`}>You can close this tab. We&apos;ll finish in the background{mails ? " and email you when it's ready" : ""}.</p>;
 }
 
 /** Runs something a plan may be needed for. If the server says so, the upgrade window opens instead of an error. */

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { STATES } from "@/lib/programs";
 import { useGate } from "./account-ui";
 import { Avatar } from "./avatar";
@@ -15,6 +15,63 @@ export function useSubmit() {
     try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return { busy, error, go, setError };
+}
+
+/** Asks before the page closes while something is still uploading. */
+export function useLeaveWarning(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [on]);
+}
+
+/** Sends film and keeps track of it for <UploadBar>. */
+export function useUpload() {
+  const [sent, setSent] = useState(0), [lost, setLost] = useState(false), [active, setActive] = useState(false);
+  useLeaveWarning(active);
+  const send = async (game: string, file: File) => { setActive(true); try { await sendFilm(game, file, (n, l) => { setSent(n); setLost(l); }); } finally { setActive(false); setLost(false); } };
+  return { sent, lost, active, send };
+}
+
+export function UploadBar({ sent, lost }: { sent: number; lost: boolean }) {
+  return <div className="grid gap-2"><div className="h-2 overflow-hidden rounded-full bg-ink" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(sent * 100)} aria-label="Upload">
+    <div className="h-full bg-accent transition-[width] duration-300 ease-out" style={{ width: `${sent * 100}%` }} /></div>
+    <p className="text-sm text-dim" role="status">{lost ? "Connection lost. Picking up where it left off." : "Keep this page open until the upload finishes."}</p></div>;
+}
+
+export const FILE = "field h-auto py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-raise file:px-3 file:py-1.5 file:font-semibold file:text-chalk";
+/** For a game whose video never arrived or didn't work. The same file carries on where it stopped. */
+export function UploadAgain({ game, onSent }: { game: string; onSent: () => void }) {
+  const { busy, error, go } = useSubmit(), gate = useGate(), up = useUpload();
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <form className="grid w-full max-w-lg gap-4" onSubmit={(e) => { e.preventDefault(); if (file) go(() => gate(async () => { await up.send(game, file); onSent(); })); }}>
+      <label><span className="label">Video file</span><input type="file" accept="video/*,.mkv,.mts,.m2ts" disabled={busy} className={FILE} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+      {up.active && <UploadBar {...up} />}
+      <Err>{error}</Err>
+      <button className="btn btn-go justify-self-start" disabled={busy || !file}>{up.active ? `Uploading ${Math.floor(up.sent * 100)}%` : "Upload Video Again"}</button>
+    </form>
+  );
+}
+
+/** Changes a team's name and season. */
+export function TeamEdit({ id, name, season }: { id: string; name: string; season: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const { busy, error, go } = useSubmit();
+  if (!open) return <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>Edit Team</button>;
+  return (
+    <form className="panel grid w-full gap-4 p-5 sm:max-w-xl sm:grid-cols-2" onSubmit={(e) => {
+      e.preventDefault();
+      const b = Object.fromEntries(new FormData(e.currentTarget));
+      go(async () => { await api(`/api/teams/${id}`, "PATCH", b); setOpen(false); router.refresh(); });
+    }}>
+      <Field label="Team name" name="name" required maxLength={60} defaultValue={name} autoFocus /><Field label="Season" name="season" maxLength={40} defaultValue={season} />
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><button className="btn btn-go" disabled={busy}>Save</button><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button><Err>{error}</Err></div>
+    </form>
+  );
 }
 
 export const Err = ({ children }: { children: string }) =>
@@ -155,7 +212,8 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
   const router = useRouter();
   const { busy, error, go } = useSubmit(), gate = useGate();
   const [mode, setMode] = useState<"upload" | "url" | "live">("upload");
-  const [sent, setSent] = useState(0);
+  const up = useUpload();
+  const [made, setMade] = useState("");                        // kept, so trying again after a dropped upload doesn't add a second game
   const modes = { upload: "Upload video", url: "Paste a link", live: "Record live" };
   return (
     <form className="panel grid gap-4 p-5" onSubmit={(e) => {
@@ -163,9 +221,9 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
       const f = new FormData(e.currentTarget), file = f.get("file") as File | null;
       go(() => gate(async () => {
         if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
-        const { id } = await api<{ id: string }>("/api/games", "POST",
+        const { id } = mode === "upload" && made ? { id: made } : await api<{ id: string }>("/api/games", "POST",
           { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), size: mode === "upload" ? file!.size : 0 });
-        if (mode === "upload") await sendFilm(id, file!, setSent);
+        if (mode === "upload") { setMade(id); await up.send(id, file!); }
         router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
       }));
     }}>
@@ -179,21 +237,20 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
       <Field label="Game" name="title" required maxLength={80} placeholder="vs. Central High" />
       <Field label="Date" name="game_date" type="date" />
       {mode === "upload" && <label><span className="label">Video file</span>
-        <input type="file" name="file" accept="video/*,.mkv,.mts,.m2ts" className="field h-auto py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-raise file:px-3 file:py-1.5 file:font-semibold file:text-chalk" /></label>}
+        <input type="file" name="file" accept="video/*,.mkv,.mts,.m2ts" className={FILE} /></label>}
       {mode === "url" && <div><Field label={ytdlp ? "Video or YouTube link" : "Video link"} name="url" required placeholder="https://" />
         {!ytdlp && <p className="mt-2 text-sm text-dim">Use a direct link to a video file. YouTube links aren&apos;t available here yet.</p>}</div>}
       {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
-      {busy && mode === "upload" && <div className="h-2 overflow-hidden rounded bg-ink" role="progressbar" aria-valuenow={Math.round(sent * 100)} aria-label="Upload">
-        <div className="h-full bg-accent" style={{ width: `${sent * 100}%` }} /></div>}
+      {up.active && <UploadBar {...up} />}
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>
-        {busy ? (mode === "upload" ? `Uploading ${Math.round(sent * 100)}%` : "Starting") : mode === "live" ? "Open camera" : "Add game"}</button>
+        {busy ? (mode === "upload" ? `Uploading ${Math.floor(up.sent * 100)}%` : "Starting") : mode === "live" ? "Open camera" : made && mode === "upload" ? "Try Again" : "Add game"}</button>
     </form>
   );
 }
 
 /** Two clicks instead of a browser dialog. */
-export function DeleteButton({ url, what, to }: { url: string; what: string; to?: string }) {
+export function DeleteButton({ url, what, to, label = "Delete" }: { url: string; what: string; to?: string; label?: string }) {
   const router = useRouter();
   const [sure, setSure] = useState(false);
   const { busy, error, go } = useSubmit();
@@ -201,7 +258,7 @@ export function DeleteButton({ url, what, to }: { url: string; what: string; to?
     <span className="inline-flex items-center gap-2">
       <button type="button" disabled={busy} className={`btn btn-sm ${sure ? "border-bad text-bad" : ""}`} onBlur={() => setSure(false)}
         onClick={() => sure ? go(async () => { await api(url, "DELETE"); if (to) router.push(to); router.refresh(); }) : setSure(true)}>
-        {sure ? `Delete ${what} for good` : "Delete"}</button>
+        {sure ? `Delete ${what} for good` : label}</button>
       <Err>{error}</Err>
     </span>
   );

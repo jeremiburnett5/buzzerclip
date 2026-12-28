@@ -2,6 +2,7 @@ import "server-only";
 import Stripe from "stripe";
 import type { User } from "./auth";
 import { db, newId, one, run } from "./db";
+import { devUnlock } from "./env";
 import { isPlan, PLANS, PROMO_CENTS, type Interval, type PaidPlan } from "./plans";
 import { findCode } from "./promo";
 
@@ -125,7 +126,7 @@ export function spendPass(user: User, games: string[]) {
 }
 
 /** A recruiting page is public once its owner has bought any plan, and stays up after that, since coaches may have the link. */
-export const everPaid = (userId: string) => !!one("SELECT id FROM users u WHERE id=? AND (plan<>'free' OR EXISTS (SELECT 1 FROM payments WHERE userId=u.id AND refundedAt IS NULL))", userId);
+export const everPaid = (userId: string) => devUnlock() || !!one("SELECT id FROM users u WHERE id=? AND (plan<>'free' OR EXISTS (SELECT 1 FROM payments WHERE userId=u.id AND refundedAt IS NULL))", userId);
 
 export const REFUND_DAYS = 7;
 type Payment = { id: string; plan: PaidPlan };

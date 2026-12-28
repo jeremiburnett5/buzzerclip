@@ -7,6 +7,8 @@ import { fail, sendFile } from "@/lib/http";
 export async function GET(req: Request, ctx: RouteContext<"/media/[kind]/[id]">) {
   const { kind, id } = await ctx.params;
   if (kind === "photo") return one("SELECT id FROM players WHERE id=? AND photo>0", id) ? sendFile(req, path.join(dirs.photos, `${id}.jpg`), "image/jpeg") : fail("Not found", 404);
+  // A song someone uploaded is only for them.
+  if (kind === "song") return await deny("player", id, "read") ?? (one("SELECT player_id FROM songs WHERE player_id=?", id) ? sendFile(req, path.join(dirs.songs, `${id}.m4a`), "audio/mp4") : fail("Not found", 404));
   if (kind !== "game" && kind !== "reel") return fail("Not found", 404);
   const q = new URL(req.url).searchParams;
   // The path comes from a database row, never from the address.

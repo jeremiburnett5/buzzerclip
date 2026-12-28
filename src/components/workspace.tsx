@@ -3,19 +3,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
-import { useAccount } from "./account-ui";
+import { BackgroundNote, useAccount } from "./account-ui";
 import { BoxScore } from "./box-score";
-import { Err } from "./forms";
+import { Err, UploadAgain } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
 import { ReelBuilder } from "./reel-builder";
 import { PAGE_CLOSED } from "./reels";
+import { ShareLink } from "./share-link";
 
 const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
 // The plays people tag most come first. Keys 1–9 stay the same.
 const BUTTONS = (["three", "finish", "steal", "assist", "block", "rebound", "big", "defense", "turnover"] as const).map(playType);
 
-export function Workspace({ initial, initialTags, players, ai, player = null, heading, menu, sample }:
-  { initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
+/** `shared` is where the film plays from on a view-only link. With it, everything that changes the game is left out. */
+export function Workspace({ shared, initial, initialTags, players, ai, player = null, heading, menu, sample }:
+  { shared?: string; initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
   const [game, setGame] = useState(initial);
   const [tags, setTags] = useState(initialTags);
   const [who, setWho] = useState(player);                     // player the next tag goes to
@@ -31,7 +33,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
   const [sheet, setSheet] = useState(false);                   // phones: the export panel is open
   const list = useRef<HTMLElement>(null);
   const [box, setBox] = useState(false);
-  const [shared, setShared] = useState("");
+  const [sharing, setSharing] = useState(false);
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(false);
   const queue = useRef<Tag[]>([]);                             // clips still to play; first is current
@@ -99,7 +101,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input,select,textarea") || document.querySelector("dialog[open]")) return;
       const v = video.current!;
       const k = PLAY_TYPES.find((p) => p.key === e.key);
-      if (k) { if (!e.repeat) add(k.id); }
+      if (k) { if (shared) return; if (!e.repeat) add(k.id); }
       else if (e.key === "ArrowLeft") v.currentTime -= e.shiftKey ? 1 : 5;
       else if (e.key === "ArrowRight") v.currentTime += e.shiftKey ? 1 : 5;
       else if (e.key === " " && !(e.target as HTMLElement).closest("button,a,video,summary")) { if (v.paused) v.play(); else v.pause(); }
@@ -108,27 +110,21 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [add, game.status]);
+  }, [add, game.status, shared]);
 
-  // Phones get the share sheet. Everywhere else the link is copied.
-  const share = async () => {
-    const url = `${location.origin}/games/${game.id}`;
-    if (navigator.maxTouchPoints > 0 && navigator.share) try { await navigator.share({ title: game.title, url }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
-    try { await navigator.clipboard.writeText(url); setShared(sample ? "Film link copied." : "Film link copied. It opens on any device signed in to your account."); } catch { setShared(url); }
-  };
+  const share = () => setSharing(true);
   const score = () => { video.current?.pause(); setBox(true); };
   const shut = (e: React.MouseEvent) => { e.currentTarget.closest("details")!.open = false; };
   const bar = (children?: React.ReactNode) => (
     <header className="relative z-20 mb-3 flex items-center gap-x-4 gap-y-3 md:flex-wrap lg:mb-4">
       <div className="min-w-0 flex-1 md:min-w-48">{heading}</div>{children}
       <div className="ml-auto flex shrink-0 gap-2">
-        {game.status === "ready" && <><button type="button" className="btn btn-sm max-md:hidden" onClick={score}>Box Score</button><button type="button" className="btn btn-sm max-md:hidden" onClick={share}>Share with Team</button></>}
-        <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
+        {game.status === "ready" && <><button type="button" className={`btn btn-sm ${shared ? "" : "max-md:hidden"}`} onClick={score}>Box Score</button>{!shared && <button type="button" className="btn btn-sm max-md:hidden" onClick={share}>Share with Team</button>}</>}
+        {!shared && <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
           <div className="panel absolute right-0 z-10 mt-1 grid gap-2 bg-raise p-2">
             {game.status === "ready" && <><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); score(); }}>Box Score</button><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); share(); }}>Share with Team</button></>}
-            {menu}</div></details></div>
-      {shared && <div className="absolute top-full right-0 z-20 mt-2 flex max-w-full items-center gap-3 rounded-md border border-line bg-raise py-1 pr-1 pl-4 text-sm shadow-lg"><span className="min-w-0 break-words" role="status">{shared}</span>
-        <button type="button" className="h-9 shrink-0 cursor-pointer px-3 text-dim hover:text-chalk" onClick={() => setShared("")}>Close</button></div>}
+            {menu}</div></details>}</div>
+      {sharing && <ShareLink game={game.id} title={game.title} sample={sample} onClose={() => setSharing(false)} />}
       {box && <BoxScore title={game.title} tags={tags} players={players} onClose={() => setBox(false)} />}
     </header>
   );
@@ -136,7 +132,9 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
     <div className="panel grid justify-items-start gap-4 p-8">
       {game.status === "failed" ? <><h2 className="h2">This video didn&apos;t load</h2><p className="max-w-prose break-words text-dim">{game.error}</p></>
         : game.status === "recording" ? <><h2 className="h2">Recording not finished</h2><p className="text-dim">Go back to the camera, or build the game from the video saved so far.</p></>
-          : <><h2 className="h2">Getting the video ready</h2><p className="text-dim" role="status">{game.step || "Waiting for the upload"}</p></>}
+          : game.status === "waiting" ? <><h2 className="h2">Waiting for the video</h2><p className="max-w-prose text-dim">The upload hasn&apos;t finished. If it stopped, choose the file again. The same file carries on where it left off.</p></>
+            : <><h2 className="h2">Getting the video ready</h2><p className="text-dim" role="status">{game.step || "Starting"}</p><BackgroundNote /></>}
+      {game.source !== "live" && !sample && ["failed", "waiting"].includes(game.status) && <UploadAgain game={game.id} onSent={() => setGame({ ...game, status: "processing", step: "", error: null })} />}
       {game.source === "live" && ["failed", "recording"].includes(game.status) && <div className="flex flex-wrap gap-3">
         {game.status === "recording" && <Link className="btn" href={`/live/${game.id}`}>Open camera</Link>}
         <button className="btn btn-go" onClick={() => act(async () => { await api(`/api/games/${game.id}/finish`, "POST"); setGame({ ...game, status: "processing" }); })}>Build from saved video</button></div>}
@@ -145,7 +143,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
   );
 
   // Film close to 16:9 fills the frame. Taller film, such as upright phone video, is shown whole over a blurred copy of itself.
-  const poster = `/media/game/${game.id}?poster`;
+  const film = shared ?? `/media/game/${game.id}`, poster = `${film}?poster`;
   const shape = game.width / game.height, wide = shape > 1.6 && shape < 2;
   const cur = tags.find((t) => t.id === playing);
   const step = RULER.find((s) => game.duration / s <= 9) ?? 1800;
@@ -165,7 +163,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
 
   return (
     <div data-studio>
-    {bar(<Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {bar(!shared && <Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -173,7 +171,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
           <div className="relative aspect-video overflow-hidden bg-black group-[:fullscreen]/stage:aspect-auto group-[:fullscreen]/stage:min-h-0 group-[:fullscreen]/stage:flex-1">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {!wide && <img src={poster} alt="" className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-2xl" />}
-          <video ref={video} src={`/media/game/${game.id}`} poster={poster} playsInline preload="auto" onLoadedMetadata={(e) => firstFrame(e.currentTarget)} aria-label={game.title} onTimeUpdate={onTime} onClick={toggle}
+          <video ref={video} src={film} poster={poster} playsInline preload="auto" onLoadedMetadata={(e) => firstFrame(e.currentTarget)} aria-label={game.title} onTimeUpdate={onTime} onClick={toggle}
             onPlay={() => setPaused(false)} onPause={() => setPaused(true)} onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
             className={`absolute inset-0 size-full cursor-pointer ${wide ? "object-cover" : "object-contain"} group-[:fullscreen]/stage:object-contain`} />
             {paused && now < 0.5 && <button type="button" onClick={toggle} aria-label="Play the film" className="group/play absolute inset-0 grid cursor-pointer place-items-center">
@@ -191,7 +189,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
             <button type="button" className={CONTROL} onClick={fullscreen} aria-label="Full screen"><Full /></button>
           </div>
 
-          <div className="col-span-full grid gap-2.5 p-3 lg:order-3 lg:border-t lg:border-line" aria-label="Tag a play">
+          {!shared && <div className="col-span-full grid gap-2.5 p-3 lg:order-3 lg:border-t lg:border-line" aria-label="Tag a play">
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Player for the next tag">
               {[null, ...players].map((p) => <button key={p?.id ?? "team"} type="button" role="radio" aria-checked={who === (p?.id ?? null)} title={p?.name ?? "No player"} aria-label={p ? `#${p.jersey} ${p.name}` : "Team, no player"}
                 onClick={() => setWho(p?.id ?? null)}
@@ -205,7 +203,7 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
             <p className="min-h-5 truncate text-sm" role="status">{flash || <span className="text-dim"><span className="lg:hidden">Pick a jersey, then tap right after the play.</span>
               <span className="hidden text-xs lg:inline">{[["1–9", "tag a play"], ["Space", "play or pause"], ["← →", "skip 5 seconds"], ["Shift ← →", "skip 1 second"]].map(([k, v]) => <span key={k} className="mr-5"><kbd className="mr-1.5 font-sans font-semibold text-chalk">{k}</kbd>{v}</span>)}</span></span>}</p>
             <Err>{error}</Err>
-          </div>
+          </div>}
 
           <div className="relative h-16 cursor-pointer touch-none bg-[#060608] select-none max-lg:col-span-full lg:order-1 lg:h-14" aria-label="Timeline" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
             onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
@@ -248,9 +246,9 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
                     <span className="min-w-0 flex-1 py-1 text-sm leading-tight break-words text-dim">{t.note || p?.name}{t.source === "ai" && " (AI)"}</span>
                     <span className="stat text-sm text-dim">{clock(t.t)}</span>
                   </button>
-                  <button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
+                  {shared ? <span className={`grid h-11 w-9 shrink-0 place-items-center text-accent-hi ${t.starred ? "" : "invisible"}`} title="Starred"><Star on /></span> : <><button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
                     className={`grid h-11 w-9 cursor-pointer place-items-center ${t.starred ? "text-accent-hi" : "text-dim hover:text-chalk"}`}><Star on={!!t.starred} /></button>
-                  <button aria-label="Edit or delete this play" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)} className="grid h-11 w-9 cursor-pointer place-items-center text-dim hover:text-chalk"><Dots /></button>
+                  <button aria-label="Edit or delete this play" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)} className="grid h-11 w-9 cursor-pointer place-items-center text-dim hover:text-chalk"><Dots /></button></>}
                 </div>
                 {open === t.id && <div className="grid gap-3 border-t border-line p-3">
                   <div className="grid grid-cols-2 gap-2">
@@ -279,9 +277,9 @@ export function Workspace({ initial, initialTags, players, ai, player = null, he
         </div>}
       </aside>
 
-      <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-line bg-band px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+      {!shared && <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-line bg-band px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
         <button type="button" className="btn aria-pressed:bg-white/14" aria-pressed={!sheet} onClick={() => { setSheet(false); stage.current?.scrollIntoView({ block: "start" }); }}>Tag</button>
-        <button type="button" className="btn btn-go" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>Export Reels</button></div>
+        <button type="button" className="btn btn-go" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>Export Reels</button></div>}
     </div>
     </div>
   );
@@ -340,7 +338,7 @@ function Export({ players, tags, initial, open, onBuild, sample }: { sample: boo
       <p className="text-sm text-dim md:hidden">{!players.length ? "Add players to the roster first." : !p ? "Choose a player to cut their reels." : plays ? `${plays} ${plays === 1 ? "play" : "plays"} tagged for #${p.jersey} in this game. You pick the clips next.` : `No plays tagged for #${p.jersey} in this game yet.`}</p>
       {/* Desktop: a note that drops below the buttons, so the film doesn't move. */}
       <div className="flex items-center gap-3 text-sm empty:hidden md:absolute md:top-full md:right-0 md:mt-2 md:max-w-full md:rounded-md md:border md:border-line md:bg-raise md:py-1 md:pr-1 md:pl-4 md:shadow-lg">
-        {said && <><div className="min-w-0 flex-1 break-words"><span role="status">{said} {made && <Link className="underline" href={`/studio/${id}`}>See the reel</Link>}</span></div>
+        {said && <><div className="min-w-0 flex-1 break-words"><span role="status">{said} {made && <Link className="underline" href={`/studio/${id}`}>See the reel</Link>}</span>{made && <BackgroundNote />}</div>
           <button type="button" className="h-9 cursor-pointer px-3 text-dim hover:text-chalk max-md:hidden" onClick={() => { setSaid(""); setMade(false); }}>Close</button></>}</div>
     </section>
     {/* Outside the section, which is hidden on phones until it's opened. */}
