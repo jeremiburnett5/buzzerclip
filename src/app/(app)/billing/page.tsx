@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ManageBilling } from "@/components/billing";
+import { ManageBilling, RefundButton } from "@/components/billing";
 import { PlanChoices, SetupNotice } from "@/components/checkout";
 import { currentUser } from "@/lib/auth";
-import { fulfil, refresh, SETUP, stripe } from "@/lib/billing";
+import { fulfil, refresh, refundable, SETUP, stripe } from "@/lib/billing";
 import { one } from "@/lib/db";
 import { demo } from "@/lib/env";
 import { planName, safeNext, unlimited } from "@/lib/plans";
@@ -12,7 +12,8 @@ import type { User } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Billing" };
 
-const NOTICE: Record<string, string> = { failed: "Your account is ready, but the checkout didn't open. You haven't been charged. Pick a plan below to try again.", subscribed: "You already have a plan, so nothing was bought." };
+const NOTICE: Record<string, string> = { failed: "Your account is ready, but the checkout didn't open. You haven't been charged. Pick a plan below to try again.", subscribed: "You already have a plan, so nothing was bought.",
+  refunded: "Your refund is on its way. Banks usually take 5 to 10 days to show it." };
 
 export default async function Billing({ searchParams }: PageProps<"/billing">) {
   const q = await searchParams;
@@ -24,10 +25,12 @@ export default async function Billing({ searchParams }: PageProps<"/billing">) {
     // Stripe's webhook usually gets here first. This covers the times it is slow, or not set up yet.
     try {
       const session = await s.checkout.sessions.retrieve(id);
-      if (session.client_reference_id === user.id) { paid = await fulfil(s, session); waiting = !paid; }
+      // Coming back to an old receipt after a refund shouldn't say it was paid.
+      if (session.client_reference_id === user.id && !one("SELECT id FROM payments WHERE id=? AND refundedAt IS NOT NULL", id)) { paid = await fulfil(s, session); waiting = !paid; }
     } catch (e) { console.error("[billing]", (e as Error).message); waiting = true; }
     user = one<User>("SELECT * FROM users WHERE id=?", user.id)!;
   } else if (s) user = await refresh(s, user);
+  const refund = s && refundable(user.id);
   const full = unlimited(user), next = safeNext(q.next, "/dashboard");
   const until = user.planExpiresAt && new Date(user.planExpiresAt).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
   return (
@@ -39,10 +42,11 @@ export default async function Billing({ searchParams }: PageProps<"/billing">) {
       <section className="panel grid gap-5 p-6 sm:flex sm:items-center sm:justify-between">
         <div><p className="text-sm text-dim">Your plan</p><p className="mt-0.5 text-2xl font-bold tracking-[-0.02em]">{planName(user.plan)}</p>
           <p className="mt-1 text-dim">{full ? `Paid through ${until}.` : user.plan === "first_game" ? user.gameCredits ? `${user.gameCredits} ${user.gameCredits === 1 ? "game" : "games"} left to export.` : "Your pass is used. Reels from that game stay unlocked."
-            : user.plan === "free" ? "Upload and tag as much as you like. Pick a plan to export." : `Ended ${until}. Update your card to switch it back on.`}</p></div>
+            : user.plan === "free" ? "Your first game is free to upload and tag. Pick a plan to export or add more." : `Ended ${until}. Update your card to switch it back on.`}</p></div>
         {user.stripeCustomerId && <ManageBilling main={full}>{user.stripeSubscriptionId ? "Cancel or Update Card" : "Receipts and Card"}</ManageBilling>}
       </section>
       {!full && <section><h2 className="h2 mb-4">{user.plan === "first_game" ? "Get more" : "Plans"}</h2><PlanChoices role={user.role} next={next} /></section>}
+      {refund && <RefundButton what={planName(refund.plan)} />}
       <p className="text-sm text-dim">Signed in as {user.email}</p>
     </div>
   );

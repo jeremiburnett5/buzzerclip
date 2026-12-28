@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { STATES } from "@/lib/programs";
+import { useGate } from "./account-ui";
 import { Avatar } from "./avatar";
 import { api, sendFilm } from "@/lib/client";
 import { POSITIONS, type Player } from "@/lib/types";
@@ -152,7 +153,7 @@ export function PlayerForm({ teamId, player, hoops, onDone }: { teamId?: string;
 /** With a player, the film room opens ready to tag and cut for them. */
 export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boolean; player?: string }) {
   const router = useRouter();
-  const { busy, error, go } = useSubmit();
+  const { busy, error, go } = useSubmit(), gate = useGate();
   const [mode, setMode] = useState<"upload" | "url" | "live">("upload");
   const [sent, setSent] = useState(0);
   const modes = { upload: "Upload video", url: "Paste a link", live: "Record live" };
@@ -160,13 +161,13 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
     <form className="panel grid gap-4 p-5" onSubmit={(e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget), file = f.get("file") as File | null;
-      go(async () => {
+      go(() => gate(async () => {
         if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
         const { id } = await api<{ id: string }>("/api/games", "POST",
-          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url") });
+          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), size: mode === "upload" ? file!.size : 0 });
         if (mode === "upload") await sendFilm(id, file!, setSent);
         router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
-      });
+      }));
     }}>
       <h2 className="h2">Add a game</h2>
       <div className="grid grid-cols-3 gap-1 rounded-md bg-ink p-1" role="radiogroup" aria-label="How to add the game">

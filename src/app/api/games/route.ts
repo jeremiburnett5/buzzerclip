@@ -1,7 +1,9 @@
 import { deny } from "@/lib/access";
+import { currentUser } from "@/lib/auth";
+import { gameLimit, NeedsPlan } from "@/lib/billing";
 import { newId, run } from "@/lib/db";
 import { fail, str } from "@/lib/http";
-import { importFrom } from "@/lib/ingest";
+import { importFrom, maxMb, TooBig } from "@/lib/ingest";
 
 export async function POST(req: Request) {
   const b = await req.json();
@@ -10,6 +12,8 @@ export async function POST(req: Request) {
   if (!["upload", "url", "live"].includes(b.source)) return fail("Unknown source.");
   const url = str(b.url, 2000);
   if (b.source === "url" && !url) return fail("Paste a link or a file path.");
+  if (Number(b.size) > maxMb() * 2 ** 20) return fail(new TooBig().message, 413);
+  try { gameLimit((await currentUser())!); } catch (e) { if (e instanceof NeedsPlan) return fail(e.message, 402, "upgrade"); throw e; }
   const id = newId();
   run("INSERT INTO games (id,team_id,title,game_date,source,status) VALUES (?,?,?,?,?,?)", id, b.team_id,
     str(b.title, 80) || "Untitled game", str(b.game_date, 10), b.source, b.source === "live" ? "recording" : "waiting");

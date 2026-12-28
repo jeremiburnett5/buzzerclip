@@ -14,9 +14,12 @@ export async function POST(req: Request) {
   const s = stripe();
   // A second subscription would bill twice. Plan changes happen in Stripe's portal.
   if (unlimited(s ? await refresh(s, user) : user)) return fail("You already have an unlimited plan. Open Billing to change it.", 409, "subscribed");
-  const typed = str(b.promoCode, 20), code = typed ? findCode(typed) : undefined;
+  const typed = str(b.promoCode, 20);
+  let code = typed ? findCode(typed) : undefined;
   if (typed && !code) return fail("That promo code isn't active. Check the spelling.");
   if (code?.userId === user.id) return fail("You can't use your own promo code.");
+  // Whoever sent them here still gets the credit, even if the code isn't typed in again.
+  if (!typed && user.referredByCode) { code = findCode(user.referredByCode); if (code?.userId === user.id) code = undefined; }
   if (!s) return fail(SETUP, 503, "setup");
   try {
     const { url } = await createCheckout(s, user, { plan, interval, code: code?.code ?? null, url: appUrl(req), next: safeNext(b.next, PLANS[plan].role === "coach" ? "/dashboard?role=coach" : "/dashboard") });

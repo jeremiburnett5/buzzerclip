@@ -6,12 +6,12 @@ import { Punch } from "./punch";
 import { useRole, useStart } from "./role";
 
 const SIDES = [
-  { id: "players", tab: "Players & Parents", title: "Your coach doesn't need Hudl. Start tonight.",
-    steps: [["Upload your film", "Hudl exports, phone video or a live recording."], ["Tap your plays", "Each tap cuts a 16:9 coach reel and a 9:16 social cut."], ["Publish and send", "Share your page and email matched programs in under 75 words."]],
-    punch: "Hudl starts with a team subscription. Tapd starts with you, for __$9__.", cta: "Build My First Reel Now", role: "player" },
-  { id: "teams", tab: "Coaches & Teams", title: "Less than half the price of Hudl. Zero sales calls.",
-    steps: [["Upload or record live", "Hudl exports, camcorder files and phone video."], ["Tag with keys 1–9", "Pick the jersey. Hit the key. Keep watching."], ["Every player gets a reel", "Cut from the same tags, across the whole roster."]],
-    punch: "Full-program film room, __$699 a year__. Hudl runs $1,500–$4,000.", cta: "Open Coach Film Room", role: "coach" },
+  { id: "players", tab: "Players & Parents", title: "Take recruiting into your own hands tonight.",
+    steps: [["Drop in any game", "Hudl MP4s, gym cameras, or iPhone film from the stands."], ["Tap your best plays", "One pass builds your 16:9 coach reel and 9:16 TikTok cut together."], ["Send it to real programs", "Share your recruiting page and send film-first emails, with 1,300+ programs to pick from."]],
+    punch: "Hudl waits for your school to buy a team plan. Have your film ready to send tonight for __$9__.", cta: "Build My First Reel Now", role: "player" },
+  { id: "teams", tab: "Coaches & Teams", title: "Run varsity, JV, and freshman film for $699/yr.",
+    steps: [["Import your roster in 30 seconds", "Paste from MaxPreps, drop a CSV, or snap a scorebook photo."], ["Tag with keys 1–9", "Pick the jersey, hit the play key, and finish breakdowns without overnight waits."], ["Every player leaves with tape", "Build college reels for the whole roster so parents stop chasing clips."]],
+    punch: "Full-program film room for __$699 a year__. Hudl high school plans run $1,500–$4,000.", cta: "Open Coach Film Room", role: "coach" },
 ] as const;
 
 /** Two versions of How It Works. Both are in the page, so search engines and screen readers get each one. */

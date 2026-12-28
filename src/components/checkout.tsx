@@ -53,7 +53,7 @@ export function PlanChoices({ role, next }: { role: Role; next?: string }) {
   const { user } = useAccount();
   const [applied, setApplied] = useState<Applied>(null);
   const { busy, problem, start } = useCheckout();
-  const go = (plan: PaidPlan, interval: Interval) => start(plan, interval, { code: plan === "first_game" ? applied?.code : undefined, next: next ?? location.pathname + location.search });
+  const go = (plan: PaidPlan, interval: Interval) => start(plan, interval, { code: applied?.code, next: next ?? location.pathname + location.search });
   const card = (plan: PaidPlan, top: boolean, price: string, unit: string, alt: string, month: string | null, extra?: React.ReactNode) => (
     <article className={`flex flex-col rounded-lg p-5 sm:p-6 ${top ? "bg-accent" : "bg-panel"}`}>
       <h3 className="text-lg leading-tight font-semibold tracking-[-0.02em]">{PLANS[plan].name}</h3>

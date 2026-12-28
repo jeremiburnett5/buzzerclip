@@ -25,12 +25,12 @@ export function AuthForm({ mode, want }: { mode: "signup" | "login"; want: Wante
     }}>
       <div><h1 className="h1">{up ? "Create your account" : "Sign in"}</h1>
         <p className="mt-1.5 text-dim">{want.plan ? <>{PLANS[want.plan].name}, {want.plan === "first_game" && want.code ? "$7 with your promo code" : priceLine(want.plan, want.interval ?? "year")}. Payment is the next step.</>
-          : up ? "Free to upload and tag. You only pay to export." : "Pick up where you left off."}</p></div>
+          : up ? "Your first game is free to upload and tag. You only pay to export." : "Pick up where you left off."}</p></div>
       {up && <Segmented label="I am a" options={ROLES} value={role} onPick={setRole} />}
       {up && <Field label="Your name" name="name" required maxLength={60} autoComplete="name" />}
       <Field label="Email" name="email" type="email" required maxLength={200} autoComplete="email" />
       <div><Field label="Password" name="password" type="password" required minLength={up ? 8 : undefined} maxLength={200} autoComplete={up ? "new-password" : "current-password"} />
-        {up && <p className="mt-1.5 text-sm text-dim">At least 8 characters.</p>}</div>
+        {up ? <p className="mt-1.5 text-sm text-dim">At least 8 characters.</p> : <p className="mt-1.5 text-sm"><Link href="/forgot-password" className="inline-block py-1 text-dim underline underline-offset-2 hover:text-chalk">Forgot password?</Link></p>}</div>
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>{up ? want.plan ? "Continue to Payment" : "Create Account" : "Sign In"}</button>
       <p className="text-center text-sm text-dim">{up ? "Already have an account? " : "New to Tapd? "}<Link href={authUrl(up ? "login" : "signup", want)} className="font-semibold text-chalk underline underline-offset-2">{up ? "Sign in" : "Create an account"}</Link></p>

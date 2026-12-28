@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { newId, one, run } from "./db";
+import { db, newId, one, run } from "./db";
 import type { Plan, Role } from "./plans";
 
 export type User = {
@@ -81,3 +81,27 @@ export function missed(email: string) {
   tries.set(email, { n: (tries.get(email)?.n ?? 0) + 1, until: Date.now() + 15 * 60_000 });
 }
 export const forgive = (email: string) => tries.delete(email);
+
+/** Makes a link token for choosing a new password. It lasts an hour. Null after 3 in 15 minutes, so nobody's inbox gets flooded. */
+export function newReset(userId: string) {
+  run("DELETE FROM password_resets WHERE expiresAt < datetime('now','-1 day')");
+  if (one<{ n: number }>("SELECT count(*) n FROM password_resets WHERE userId=? AND expiresAt > datetime('now','+45 minutes')", userId)!.n >= 3) return null;
+  const token = randomBytes(32).toString("base64url");
+  run("INSERT INTO password_resets (id,userId,tokenHash,expiresAt) VALUES (?,?,?,datetime('now','+1 hour'))", newId(), userId, stored(token));
+  return token;
+}
+export const resetFor = (token: string) => one<{ id: string; userId: string }>("SELECT id, userId FROM password_resets WHERE tokenHash=? AND usedAt IS NULL AND expiresAt > datetime('now')", stored(token));
+
+/** Sets the password, and signs out everywhere. Every other link for the account stops working too. Answers whose it was, or null. */
+export function resetPassword(token: string, password: string) {
+  const passwordHash = hashPassword(password);
+  return db().transaction(() => {
+    const r = resetFor(token);
+    if (!r) return null;
+    run("UPDATE password_resets SET usedAt=datetime('now') WHERE userId=? AND usedAt IS NULL", r.userId);
+    run("UPDATE users SET passwordHash=? WHERE id=?", passwordHash, r.userId);
+    run("DELETE FROM sessions WHERE userId=?", r.userId);
+    forgive(one<User>("SELECT * FROM users WHERE id=?", r.userId)!.email);
+    return r.userId;
+  })();
+}
