@@ -1,10 +1,10 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { api, sendFilm } from "@/lib/client";
+import { useState } from "react";
+import { api } from "@/lib/client";
 import type { Player } from "@/lib/types";
 import { useGate } from "./account-ui";
-import { ContactFields, Err, Field, RecruitingFields, useSubmit } from "./forms";
+import { ContactFields, Err, Field, RecruitingFields, UploadBar, useSubmit, useUpload } from "./forms";
 
 /** Step 1 is a name, a number and film. The recruiting details are optional and come while the film uploads. */
 export function AthleteForm({ code }: { code: string }) {
@@ -13,29 +13,23 @@ export function AthleteForm({ code }: { code: string }) {
   const [film, setFilm] = useState<File | null>(null);
   const [player, setPlayer] = useState("");                    // kept, so trying again after an error doesn't make a second profile
   const [game, setGame] = useState("");
-  const [sent, setSent] = useState(0);
+  const up = useUpload();
+  const [why, setWhy] = useState("");
   const [upload, setUpload] = useState<"sending" | "done" | "failed">("sending");
   const room = `/games/${game}?player=${player}`;
 
-  useEffect(() => {
-    if (!game || upload !== "sending") return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [game, upload]);
-
   const send = async (id: string) => {
-    setUpload("sending"); setSent(0);
-    try { await sendFilm(id, film!, setSent); setUpload("done"); } catch { setUpload("failed"); }
+    setUpload("sending");
+    try { await up.send(id, film!); setUpload("done"); } catch (e) { setWhy((e as Error).message); setUpload("failed"); }
   };
 
   if (game) return (
     <div className="grid gap-5">
       <h1 className="h1">{upload === "done" ? "Your film is in" : upload === "failed" ? "The upload stopped" : "Uploading your film"}</h1>
       <section className="panel grid gap-4 p-5" aria-label="Upload">
-        <div className="h-2 overflow-hidden rounded-full bg-ink" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(sent * 100)} aria-label="Upload"><div className="h-full bg-accent" style={{ width: `${sent * 100}%` }} /></div>
+        {upload === "sending" && <UploadBar {...up} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="tabular-nums" role="status">{upload === "done" ? "Open the film room and tap your first play." : upload === "failed" ? "Check your connection and try again." : `${Math.round(sent * 100)}% uploaded. Keep this page open.`}</p>
+          <p className="tabular-nums" role="status">{upload === "done" ? "Open the film room and tap your first play." : upload === "failed" ? why : `${Math.floor(up.sent * 100)}% uploaded`}</p>
           {upload === "failed" ? <button className="btn btn-go" onClick={() => send(game)}>Try again</button>
             : <button className="btn btn-go" disabled={upload !== "done"} onClick={() => router.push(room)}>Open Film Room</button>}</div>
       </section>

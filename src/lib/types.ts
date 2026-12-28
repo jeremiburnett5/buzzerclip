@@ -40,8 +40,17 @@ export type Tag = {
 export type ReelKind = "coach" | "social";
 /** How wide film fits a vertical reel: all of it over a blurred copy, or cropped to fill the screen. */
 export type Framing = "full" | "zoomed";
-/** Seconds of athlete intro card at the start of a coach reel. */
-export const INTRO = 2.5;
+/** What joins two clips. A fade dips to black and a flash to white, both in the clips' own time, so nothing gets longer. */
+export type Transition = "cut" | "fade" | "flash";
+/** `track` is a bundled beat's id, or "song" for the player's own upload. `game` is how loud the film stays underneath. */
+export type Music = { track: string; volume: number; game: "off" | "low" | "full" };
+export type Look = { framing: Framing; transition: Transition; labels: boolean; music: Music | null };
+/** Coaches get clean cuts and game sound. The social edit gets fades and play labels. */
+export const defaultLook = (kind: ReelKind): Look => ({ framing: "full", transition: kind === "coach" ? "cut" : "fade", labels: kind === "social", music: null });
+export type Beat = { id: string; title: string; bpm: number; vibe: string; file: string };
+/** Seconds of player card at the start of each reel, and of the card at the end. */
+export const INTRO: Record<ReelKind, number> = { coach: 2.5, social: 2 };
+export const OUTRO = 2;
 /** A tagged play as the reel builder lists it. `length` is how long its game film runs. */
 export type BuilderClip = Pick<Tag, "id" | "game_id" | "type" | "t" | "start" | "end" | "starred"> & { title: string; length: number };
 export type Reel = {

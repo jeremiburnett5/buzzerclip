@@ -34,6 +34,7 @@ export async function DELETE(_req: Request, ctx: RouteContext<"/api/players/[id]
   const reels = all<{ id: string }>("SELECT id FROM reels WHERE player_id=?", id);
   run("DELETE FROM players WHERE id=?", id);
   await removeMedia("photos", id);
+  await removeMedia("songs", id);
   for (const r of reels) await removeMedia("reels", r.id);
   return Response.json({ ok: true });
 }

@@ -12,10 +12,12 @@ const root = path.resolve(import.meta.dirname, ".."), work = path.join(root, ".t
 const PORT = 3199, AI = 3198, base = `http://localhost:${PORT}`;
 fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
-const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { cwd: work, stdio: ["ignore", "pipe", "inherit"] });
+const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { cwd: work, maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "inherit"] });
 const probe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", f]));
 // Average brightness of one frame. The test film gets brighter by 2 per second, so this reads back the source time.
 const luma = (f, t) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
+/** True when a patch is the purple used on the cards. */
+const purple = (f, t, crop) => { const [r, g, b] = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=rgb24`, "-f", "rawvideo", "-"); return b > 200 && r > 90 && r < 160 && g < 90; };
 const film = (out, ...codec) => ff("-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=100,format=gray,geq=lum='20+2*floor(T)',format=yuv420p",
   "-f", "lavfi", "-i", "sine=440:d=100", "-shortest", ...codec, out);
 
@@ -89,7 +91,7 @@ old.exec(`CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEX
 old.close();
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root,
-  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base, MAX_UPLOAD_MB: "", RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${PAY}`,
+  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base, MAX_UPLOAD_MB: "", RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${PAY}`,
     STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: HOOK, STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
@@ -229,12 +231,14 @@ try {
     assert.equal(r.clip_count, 2, "starred score and big play; turnover and overlapping score left out");
     const f = path.join(work, "data/reels", r.file), j = probe(f), v = j.streams.find((s) => s.codec_type === "video"), a = j.streams.find((s) => s.codec_type === "audio");
     assert.deepEqual([v.width, v.height, a.codec_name], [1280, 720, "aac"]);
-    assert.ok(Math.abs(r.duration - (2.5 + 5 + 10)) < 0.1, `length ${r.duration}`);
+    assert.ok(Math.abs(r.duration - (2.5 + 5 + 10 + 2)) < 0.1, `length ${r.duration}`);
     assert.ok(Math.abs(v.duration - a.duration) < 0.1, `sound drift ${v.duration} ${a.duration}`);
     for (const [at, src] of [[3, 26.5], [7, 30.5], [8, 53.5], [17, 62.5]]) {
       const got = luma(f, at), ref = luma("game.mp4", src);
       assert.ok(Math.abs(got - ref) < 2.5, `reel ${at}s should show game ${src}s: ${got} vs ${ref}`);
     }
+    // The purple bar is on both cards and nowhere else.
+    for (const [at, y, want] of [[1, 315, true], [18.5, 272, true], [8, 315, false], [8, 272, false]]) assert.equal(purple(f, at, `60:3:110:${y}`), want, `card at ${at}s`);
     const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }), cl = d.prepare("SELECT type, t, at FROM reel_clips WHERE reel_id=? ORDER BY idx").all(id); d.close();
     assert.deepEqual(cl, [{ type: "finish", t: 30, at: 2.5 }, { type: "big", t: 60, at: 7.5 }], "each play's place in the reel");
     fs.copyFileSync(f, path.join(work, "coach.mp4"));
@@ -255,26 +259,132 @@ try {
       const r = await reelDone(p7, id); assert.equal(r.status, "ready", r.error); assert.equal(r.clip_count, 2);
       const f = path.join(work, "data/reels", r.file), s = probe(f).streams, v = s.find((x) => x.codec_type === "video"), a = s.find((x) => x.codec_type === "audio");
       assert.deepEqual([v.width, v.height, v.codec_name, v.pix_fmt, a.codec_name], [1080, 1920, "h264", "yuv420p", "aac"]);
-      assert.ok(Math.abs(r.duration - 10.02) < 0.1, `length ${r.duration}`); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound drift");
+      assert.ok(Math.abs(r.duration - 14.02) < 0.1, `length ${r.duration}`); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound drift");
       ff("-v", "error", "-xerror", "-i", f, "-f", "null", "-");
       // Mid-frame shows the trimmed source moment. Only Full Court is darker above and below the film.
-      for (const [at, src] of [[1, 59], [2.8, 60.8], [3.5, 24.5], [9.5, 30.5]]) { const got = band(f, at, "600:300:240:810"), ref = luma("game.mp4", src); assert.ok(Math.abs(got - ref) < 3, `${at}s should show ${src}s: ${got} vs ${ref}`); }
-      const edge = band(f, 1, "600:60:240:560"), mid = band(f, 1, "600:300:240:810"); if (i) assert.ok(Math.abs(edge - mid) < 3, "zoomed fills the frame"); else assert.ok(mid - edge > 20, `full court has a darker backdrop: ${mid} ${edge}`);
-      assert.ok(band(f, 1, "4:4:60:320") < 250 && [...ff("-ss", "1", "-i", f, "-frames:v", "1", "-vf", "crop=900:120:90:280,format=gray", "-f", "rawvideo", "-")].some((x) => x > 230), "the play label is drawn");
+      for (const [at, src] of [[3, 59], [4.8, 60.8], [5.5, 24.5], [11.5, 30.5]]) { const got = band(f, at, "600:300:240:810"), ref = luma("game.mp4", src); assert.ok(Math.abs(got - ref) < 3, `${at}s should show ${src}s: ${got} vs ${ref}`); }
+      const edge = band(f, 3, "600:60:240:560"), mid = band(f, 3, "600:300:240:810"); if (i) assert.ok(Math.abs(edge - mid) < 3, "zoomed fills the frame"); else assert.ok(mid - edge > 20, `full court has a darker backdrop: ${mid} ${edge}`);
+      assert.ok(band(f, 3, "4:4:60:320") < 250 && [...ff("-ss", "3", "-i", f, "-frames:v", "1", "-vf", "crop=900:120:90:280,format=gray", "-f", "rawvideo", "-")].some((x) => x > 230), "the play label is drawn");
     }
     assert.deepEqual((await call(`/api/games/${game}`)).tags, before);
     const { id: out } = await call(url, "POST", { kind: "social", clips: [{ id: tags.big.id, start: -5, end: 2 }, { id: tags.score.id, start: 98, end: 9999 }] });
-    const far = await reelDone(p7, out); assert.equal(far.status, "ready", far.error); assert.ok(Math.abs(far.duration - 4) < 0.15, `times outside the film are pulled in: ${far.duration}`);
-    const bad = [{ clips: [] }, { clips: [null] }, { clips: [{ id: "nope" }] }, { clips: [{ id: tags.big.id, start: "x" }] }, { clips: [{ id: tags.big.id, start: 60, end: 60.5 }] }, { framing: "wide" }];
+    const far = await reelDone(p7, out); assert.equal(far.status, "ready", far.error); assert.ok(Math.abs(far.duration - 8) < 0.15, `times outside the film are pulled in: ${far.duration}`);
+    const bad = [{ clips: [] }, { clips: [null] }, { clips: [{ id: "nope" }] }, { clips: [{ id: tags.big.id, start: "x" }] }, { clips: [{ id: tags.big.id, start: 60, end: 60.5 }] }, { framing: "wide" }, { transition: "spin" }, { labels: "yes" }, { music: { track: "nope" } }, { music: { track: "song" } }, { music: { track: "tip-off", volume: 101 } }, { music: { track: "tip-off", game: "loud" } }];
     for (const b of bad) await call(url, "POST", { kind: "social", ...b }, 400);
   });
   await check("social reel from a plain list of plays", async () => {
     const { id } = await call(`/api/players/${p7}/reels`, "POST", { kind: "social", tags: [tags.big.id, tags.score.id] });
     const r = await reelDone(p7, id); assert.equal(r.status, "ready", r.error);
     const f = path.join(work, "data/reels", r.file), v = probe(f).streams.find((s) => s.codec_type === "video");
-    assert.deepEqual([v.width, v.height], [1080, 1920]); assert.ok(Math.abs(r.duration - 15) < 0.2);
+    assert.deepEqual([v.width, v.height], [1080, 1920]); assert.ok(Math.abs(r.duration - 19) < 0.2);
     fs.copyFileSync(f, path.join(work, "social.mp4"));
     const d = await fetch(`${base}/media/reel/${id}?download`); assert.match(d.headers.get("content-disposition"), /attachment/); await d.arrayBuffer();
+  });
+  await check("9:16 with intro, end card, flash cuts and a bundled beat", async () => {
+    const url = `/api/players/${p7}/reels`, clips = [{ id: tags.big.id, start: 57, end: 61 }, { id: tags.score.id, start: 26, end: 30 }];
+    const { beats } = await call(`/api/players/${p7}/clips?kind=social`); assert.ok(beats.length >= 5);
+    for (const b of beats) { const r = await fetch(`${base}/audio/beats/${b.file}`), size = (await r.arrayBuffer()).byteLength; assert.equal(r.status, 200); assert.ok(size > 200_000 && b.title && b.vibe && b.bpm, b.id); }
+    // A song of their own: a 1000 Hz tone, shorter than the reel so it has to repeat.
+    ff("-f", "lavfi", "-i", "sine=1000:d=3", "song.wav");
+    const song = (body) => fetch(`${base}/api/players/${p7}/song?name=My%20Song.wav`, { method: "PUT", body });
+    assert.equal((await song("not a song")).status, 400); assert.deepEqual(await (await song(fs.readFileSync(path.join(work, "song.wav")))).json(), { title: "My Song" });
+    const kept = await fetch(`${base}/media/song/${p7}`); assert.equal(kept.status, 200); await kept.arrayBuffer(); assert.equal((await as("", () => fetch(`${base}/media/song/${p7}`))).status, 401, "a song is only for its owner");
+    const make = async (more) => { const r = await reelDone(p7, (await call(url, "POST", { kind: "social", clips, ...more })).id); assert.equal(r.status, "ready", r.error); return { ...r, path: path.join(work, "data/reels", r.file) }; };
+    const [plain, beat, own] = await Promise.all([make({ transition: "cut" }), make({ transition: "flash", music: { track: "tip-off", volume: 80, game: "off" } }), make({ transition: "fade", music: { track: "song", volume: 100, game: "low" } })]);
+    // Loudness of one stretch in dB, after a filter.
+    const loud = (f, from, len, af = "anull") => { const b = ff("-ss", String(from), "-t", String(len), "-i", f, "-vn", "-af", af, "-ac", "1", "-f", "f32le", "-"), x = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); return 20 * Math.log10(Math.sqrt(x.reduce((n, v) => n + v * v, 0) / x.length) + 1e-9); };
+    const tone = (hz) => `bandpass=f=${hz}:width_type=h:w=20,bandpass=f=${hz}:width_type=h:w=20`;
+    for (const r of [plain, beat, own]) {
+      const s = probe(r.path).streams, v = s.find((x) => x.codec_type === "video"), a = s.find((x) => x.codec_type === "audio");
+      assert.deepEqual([v.width, v.height], [1080, 1920]); assert.ok(Math.abs(r.duration - 12) < 0.1, `${r.duration}`); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound drift"); ff("-v", "error", "-xerror", "-i", r.path, "-f", "null", "-");
+      assert.ok(purple(r.path, 1, "100:8:120:1015"), "intro card"); assert.ok(purple(r.path, 11, "100:8:120:855"), "end card"); assert.ok(!purple(r.path, 4, "100:8:120:1015"));
+    }
+    assert.ok(loud(plain.path, 0.2, 1.4) < -80 && loud(plain.path, 3, 6) > -40, "without music, the cards are silent and the game isn't");
+    assert.ok(loud(beat.path, 3, 6) > -30, "the beat is there"); assert.ok(loud(beat.path, 0, 0.1) < loud(beat.path, 1, 1) - 12, "fades in"); assert.ok(loud(beat.path, 11.85, 0.12) < loud(beat.path, 8, 2) - 12, "fades out");
+    const game = (f) => loud(f, 3, 6, tone(440)), mine = (at) => loud(own.path, at, 0.5, tone(1000));
+    assert.ok(game(own.path) < game(plain.path) - 6 && game(own.path) > game(plain.path) - 13, `game sound turned down: ${game(own.path)} ${game(plain.path)}`);
+    for (const at of [2, 4, 7, 9]) assert.ok(Math.abs(mine(at) - mine(5)) < 1.5, `the song repeats without a gap at ${at}s`);
+    // The join lands on the same frame in all three: white, black, or straight through.
+    const [lp, lb, lo] = [plain, beat, own].map((r) => luma(r.path, 5.97)); assert.ok(lb > lp + 20 && lo < lp - 20, `joins: ${lp} ${lb} ${lo}`);
+    assert.equal((await fetch(`${base}/api/players/${p7}/song`, { method: "DELETE" })).status, 200); assert.equal((await fetch(`${base}/media/song/${p7}`)).status, 404);
+  });
+  await check("a big upload goes in pieces and carries on after a drop", async () => {
+    const film = fs.readFileSync(path.join(work, "game.mp4")), size = film.length, third = Math.floor(size / 3);
+    const { id } = await call("/api/games", "POST", { team_id: team, source: "upload", title: "In pieces" }), at = (key = "a.mp4|1", n = size) => `${base}/api/games/${id}/file?size=${n}&key=${encodeURIComponent(key)}`;
+    const have = async (key) => (await (await fetch(at(key))).json()), put = (offset, body, u = at(), more) => fetch(`${u}&offset=${offset}`, { method: "PUT", body, ...more }), says = async (r, want = 200) => { const j = await r.json(); assert.equal(r.status, want, JSON.stringify(j)); return j; };
+    assert.deepEqual(await have(), { received: 0, done: false, error: null });
+    assert.deepEqual(await says(await put(0, film.subarray(0, third))), { received: third, done: false });
+    assert.deepEqual(await says(await put(third * 2, film.subarray(third * 2))), { received: third, done: false }, "a piece from too far ahead is not written");
+    assert.equal((await have("other.mp4|2")).received, 0, "a different film starts over");
+    // The connection drops partway through the second piece. What made it is kept.
+    const stop = new AbortController(), half = film.subarray(third, third + Math.floor(third / 2)); let fed = false;
+    const lost = put(third, new ReadableStream({ pull(s) { if (!fed) { fed = true; s.enqueue(half); } } }), at(), { duplex: "half", signal: stop.signal }).catch(() => null);
+    const got = await until(async () => (await have()).received, (n) => n > third, "part of a piece"); stop.abort(); await lost; assert.ok(got <= third + half.length);
+    const now = await until(async () => (await have()).received, (n) => n > third && n <= third + half.length, "the drop");
+    // Sent twice, as when the answer got lost: the second one writes over the first.
+    await says(await put(now, film.subarray(now, third * 2))); assert.equal((await says(await put(now, film.subarray(now, third * 2)))).received, third * 2);
+    for (const [r, want] of [[await put(size, "x"), 400], [await put(0, "x", at("big", 9 * 2 ** 30)), 413], [await put(0, "x", at("a", "abc")), 400]]) await says(r, want);
+    assert.deepEqual(await says(await put(third * 2, film.subarray(third * 2))), { received: size, done: true });
+    const { game: g } = await settled(id); assert.equal(g.status, "ready", g.error); assert.ok(Math.abs(g.duration - 100) < 0.5);
+    for (const t of [5, 50, 95]) assert.ok(Math.abs(luma(path.join(work, "data/games", g.file), t) - luma("game.mp4", t)) < 2, `${t}s`);
+    assert.equal((await have()).done, true); assert.equal((await says(await put(0, "x"), 409)).code, "done");
+    assert.deepEqual(fs.readdirSync(path.join(work, "data/tmp")).filter((f) => f.includes(id)), []);
+  });
+  await check("a waiting or failed game takes its video again, without a new game", async () => {
+    const { id } = await call("/api/games", "POST", { team_id: team, source: "upload", title: "Second try" }), page = async () => (await fetch(`${base}/games/${id}`)).text();
+    const put = async (body) => { assert.equal((await fetch(`${base}/api/games/${id}/file`, { method: "PUT", body })).status, 200); return (await settled(id)).game; };
+    assert.match(await page(), /Upload Video Again/);
+    const bad = await put("this is not a video"); assert.equal(bad.status, "failed"); assert.ok(bad.error); assert.match(await page(), /Upload Video Again/);
+    const good = await put(fs.readFileSync(path.join(work, "silent.mp4"))); assert.equal(good.status, "ready", good.error); assert.equal(good.error, null); assert.doesNotMatch(await page(), /Upload Video Again/);
+  });
+  await check("teams can be renamed, and deleting one takes only its own files", async () => {
+    const { id: t } = await call("/api/teams", "POST", { name: "Old Name", sport: "Basketball", season: "2025" }), { id: p } = await call(`/api/teams/${t}/players`, "POST", { name: "Lee Park", jersey: "4" });
+    assert.deepEqual(await call(`/api/teams/${t}`, "PATCH", { name: " New Name " }), { id: t, name: "New Name", season: "2025" }); await call(`/api/teams/${t}`, "PATCH", { name: " " }, 400); await call(`/api/teams/${t}`, "PATCH", { season: "" });
+    assert.match(await (await fetch(`${base}/teams/${t}`)).text(), /New Name/); assert.deepEqual(sql("SELECT name, season FROM teams WHERE id=?", t), [{ name: "New Name", season: "" }]);
+    const { id: g } = await call("/api/games", "POST", { team_id: t, source: "url", title: "x", url: path.join(work, "silent.mp4") }); await settled(g);
+    const { tag } = await call(`/api/games/${g}/tags`, "POST", { type: "finish", t: 4, player_id: p }), { id: r } = await call(`/api/players/${p}/reels`, "POST", { kind: "coach", tags: [tag.id] });
+    await call(`/api/teams/${t}`, "DELETE", undefined, 409); await reelDone(p, r);
+    await fetch(`${base}/api/players/${p}/photo`, { method: "PUT", body: fs.readFileSync(path.join(work, "face.jpg")) }); await fetch(`${base}/api/players/${p}/song`, { method: "PUT", body: fs.readFileSync(path.join(work, "song.wav")) });
+    const files = () => fs.readdirSync(path.join(work, "data"), { recursive: true }).filter((f) => [g, p, r].some((x) => f.includes(x))), rest = () => sql("SELECT (SELECT count(*) FROM teams) t, (SELECT count(*) FROM games) g, (SELECT count(*) FROM players) p")[0], was = rest(); assert.equal(files().length, 6, files().join());
+    await call(`/api/teams/${t}`, "DELETE"); assert.deepEqual(files(), []); assert.deepEqual(rest(), { t: was.t - 1, g: was.g - 1, p: was.p - 1 }); await call(`/api/teams/${t}`, "DELETE", undefined, 404);
+    for (const x of ["games WHERE team_id", "players WHERE team_id", "reels WHERE player_id", "tags WHERE player_id", "songs WHERE player_id"]) assert.equal(sql(`SELECT count(*) n FROM ${x}=?`, x.includes("team_id") ? t : p)[0].n, 0, x);
+  });
+  await check("a view-only link opens the film without an account, until it's reset", async () => {
+    sql("UPDATE players SET email='kid.private@example.com', phone='8045550199' WHERE id=?", p7); sql("UPDATE tags SET note='needs work on defense' WHERE id=?", tags.big.id);
+    const url = `/api/games/${game}/share`, { path: link } = await call(url, "POST"); assert.match(link, /^\/share\/game\/[\w-]{32}$/); assert.equal((await call(url, "POST")).path, link, "asking again gives the same link");
+    const open = (u, o) => as("", () => fetch(base + u, { redirect: "manual", ...o })), r = await open(link), html = (await r.text()).replace(/<!-- -->/g, ""); assert.equal(r.status, 200);
+    for (const s of ["View only", "vs. Central", "Test Wolves", "Box Score", "Big Play", `${link}/video`, "noindex"]) assert.ok(html.includes(s), s);
+    for (const s of ["kid.private", "8045550199", "needs work on defense", "Share with Team", "Export Reels", "Make 16:9", "Tag a play", "Edit play", `/media/game/${game}`, "pat@example.com"]) assert.ok(!html.includes(s), `${s} must not be on a shared page`);
+    assert.equal((await open(`${link}/video`, { headers: { Range: "bytes=0-99" } })).status, 206); const still = await open(`${link}/video?poster`); assert.equal(still.headers.get("content-type"), "image/jpeg"); await still.arrayBuffer();
+    // The link is for watching. It doesn't open the game itself, or anything that changes it.
+    for (const [u, o, want] of [[`/api/games/${game}`, {}, 401], [`/media/game/${game}`, {}, 401], [`/api/games/${game}/tags`, { method: "POST", body: "{}" }, 401], [`${link}/video`, { method: "DELETE" }, 405]]) assert.equal((await open(u, o)).status, want, u);
+    const { path: fresh } = await call(url, "POST", { reset: true }); assert.notEqual(fresh, link); for (const u of [link, `${link}/video`, "/share/game/nope"]) assert.equal((await open(u)).status, 404, u); assert.equal((await open(fresh)).status, 200);
+    await call(url, "DELETE"); for (const u of [fresh, `${fresh}/video`]) assert.equal((await open(u)).status, 404); sql("UPDATE players SET email='', phone='' WHERE id=?", p7); sql("UPDATE tags SET note='' WHERE id=?", tags.big.id);
+  });
+  await check("emails go out when a game or reel is ready, and only then", async () => {
+    const got = (s) => shop.mail.filter((m) => m.subject === s), [r] = sql("SELECT id FROM reels WHERE player_id=? AND status='ready' ORDER BY rowid DESC", p7);
+    const g = (await until(async () => got("Your game is ready to tag"), (x) => x.some((m) => m.text.includes(`/games/${game}`)), "game email")).filter((m) => m.text.includes(`${base}/games/${game}`)); assert.equal(g.length, 1); assert.deepEqual(g[0].to, ["pat@example.com"]);
+    const reel = await until(async () => got("Your highlight reel is ready").find((m) => m.text.includes(`${base}/media/reel/${r.id}?download`)), Boolean, "reel email"); assert.match(reel.text, /Watch it:/);
+    for (const { id } of sql("SELECT id FROM games WHERE status='failed'")) assert.ok(!shop.mail.some((m) => m.text.includes(id)), "no email for a game that failed");
+  });
+  await check("a restart picks up the games and reels it interrupted", async () => {
+    const dir = path.join(work, "again"), at = (...x) => path.join(dir, ...x), start = () => spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3194"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: dir, BUZZERCLIP_DATA_DIR: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_LOCAL_FILES: "1", RESEND_API_KEY: "", STRIPE_SECRET_KEY: "" } });
+    for (const d of ["games", "tmp"]) fs.mkdirSync(at(d), { recursive: true }); sql("VACUUM INTO ?", at("tapd.db"));
+    const [src] = sql("SELECT file, width gw, height gh, has_audio FROM games WHERE id=?", game); fs.copyFileSync(path.join(work, "data/games", src.file), at("games", src.file));
+    const d = new Database(at("tapd.db")), spec = (file) => JSON.stringify({ clips: [{ id: tags.big.id, game_id: game, type: "big", title: "x", t: 60, start: 58, end: 61, ...src, file }], look: { framing: "full", transition: "cut", labels: false, music: null } });
+    for (const [id, link, tries] of [["r-file", null, 0], ["r-link", path.join(work, "silent.mp4"), 0], ["r-gone", null, 0], ["r-stuck", null, 3]]) { d.prepare("INSERT INTO games (id,team_id,title,source,status) VALUES (?,?,'x','upload','processing')").run(id, team); d.prepare("INSERT INTO game_jobs (game_id,link,tries) VALUES (?,?,?)").run(id, link, tries); }
+    for (const id of ["r-file", "r-stuck"]) fs.copyFileSync(path.join(work, "silent.mp4"), at("tmp", `game-${id}`));
+    for (const [id, status, file] of [["r-reel", "rendering", src.file], ["r-next", "queued", src.file], ["r-lost", "rendering", "missing.mp4"]]) { d.prepare("INSERT INTO reels (id,player_id,kind,status,clip_count) VALUES (?,?,'coach',?,1)").run(id, p7, status); d.prepare("INSERT INTO reel_jobs (reel_id,spec) VALUES (?,?)").run(id, spec(file)); }
+    fs.mkdirSync(at("tmp/reel-old")); fs.writeFileSync(at("tmp/reel-old/x.mov"), "x"); fs.writeFileSync(at("tmp/game-up.0123456789abcdef.part"), "half");
+    const again = start();
+    try {
+      const rows = () => d.prepare("SELECT id, status, error FROM games WHERE id LIKE 'r-%' UNION ALL SELECT id, status, error FROM reels WHERE id LIKE 'r-%'").all();
+      const done = Object.fromEntries((await until(async () => rows(), (x) => x.every((r) => ["ready", "failed"].includes(r.status)), "recovery")).map((r) => [r.id, r]));
+      for (const id of ["r-file", "r-link", "r-reel", "r-next"]) assert.equal(done[id].status, "ready", `${id}: ${done[id].error}`);
+      assert.match(done["r-gone"].error, /is gone/); assert.match(done["r-lost"].error, /is gone/); assert.match(done["r-stuck"].error, /kept stopping/);
+      assert.ok(Math.abs(probe(at("reels/r-reel.mp4")).format.duration - 7.5) < 0.1); await until(async () => d.prepare("SELECT (SELECT count(*) FROM game_jobs)+(SELECT count(*) FROM reel_jobs) n").get().n, (n) => n === 0, "jobs cleared");
+      assert.deepEqual(fs.readdirSync(at("tmp")).filter((f) => f !== "game-r-stuck"), ["game-up.0123456789abcdef.part"], "leftovers go, a half-finished upload stays");
+    } finally { d.close(); again.kill(); }
   });
   await check("other formats convert, silent video works, junk is refused", async () => {
     const add = async (url) => settled((await call("/api/games", "POST", { team_id: team, source: "url", title: "x", url })).id);
@@ -366,8 +476,10 @@ try {
     for (const f of fs.readdirSync(path.join(root, "src/app/api"), { recursive: true }).map((x) => x.replaceAll("\\", "/")).filter((x) => x.includes("[id]") && x.endsWith("route.ts")))
       for (const [, method] of fs.readFileSync(path.join(root, "src/app/api", f), "utf8").matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)/g))
         for (const [who, ids, want] of [[stranger, mine, 404], ["", mine, 401], [stranger, sample, method === "GET" ? 200 : 403], ["", sample, method === "GET" ? 200 : 401]]) {
+          // How far an upload got is only for the owner, sample team or not.
+          const inside = ids === sample && f.endsWith("file/route.ts") && method === "GET" ? (who ? 403 : 401) : want;
           const url = "/api/" + f.replace("/route.ts", "").replace(/(\w+)\/\[id\]/, (_, k) => `${k}/${ids[k]}`), r = await as(who, () => fetch(base + url, { method, ...(method !== "GET" && { body: "{}" }) }));
-          assert.equal(r.status, want, `${method} ${url} as ${who ? "a stranger" : "nobody"}`); tried++;
+          assert.equal(r.status, inside, `${method} ${url} as ${who ? "a stranger" : "nobody"}`); tried++;
         }
     assert.ok(tried >= 60, `only ${tried} tries`);
     await as(stranger, async () => {
@@ -468,13 +580,13 @@ try {
     });
   });
   await check("forgotten passwords: one link, one hour, every old sign-in ended", async () => {
-    const gus = await join("gus@example.com"), ask = (email) => post("/api/auth/forgot", { email }), enter = async (c) => (await web(`${base}/dashboard`, { redirect: "manual", headers: { cookie: c } })).status;
+    const box = () => shop.mail.filter((m) => m.to[0] === "gus@example.com"), gus = await join("gus@example.com"), ask = (email) => post("/api/auth/forgot", { email }), enter = async (c) => (await web(`${base}/dashboard`, { redirect: "manual", headers: { cookie: c } })).status;
     assert.equal((await ask("nope")).status, 400); const [yes, no] = [await ask(" GUS@example.com"), await ask("nobody-here@example.com")]; assert.deepEqual([yes.status, await yes.text()], [no.status, await no.text()]);
-    await until(async () => shop.mail.length, (n) => n > 0, "email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(shop.mail.length, 1); const [m] = shop.mail; assert.deepEqual([m.to, m.from, m.key], [["gus@example.com"], "Tapd <hi@example.com>", "Bearer re_test"]);
+    await until(async () => box().length, (n) => n > 0, "email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(box().length, 1); const [m] = box(); assert.deepEqual([m.to, m.from, m.key], [["gus@example.com"], "Tapd <hi@example.com>", "Bearer re_test"]);
     const link = m.text.match(/http\S+/)[0], token = new URL(link).searchParams.get("token"); assert.ok(link.startsWith(`${base}/reset-password?token=`)); assert.ok(!JSON.stringify(sql("SELECT * FROM password_resets")).includes(token), "only a hash is kept");
     const says = async (u) => (await web(u)).text(); assert.match(await says(link), /Choose a new password/); assert.match(await says(`${base}/reset-password?token=zzz`), /This link has expired/); assert.match(await says(`${base}/login`), /Forgot password\?/); assert.match(await says(`${base}/forgot-password`), /Send Link/);
-    for (let i = 0; i < 4; i++) await ask("gus@example.com"); await until(async () => shop.mail.length, (n) => n >= 3, "more email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(shop.mail.length, 3, "an inbox can't be flooded");
-    const set = (token, password) => post("/api/auth/reset", { token, password }), other = new URL(shop.mail[1].text.match(/http\S+/)[0]).searchParams.get("token");
+    for (let i = 0; i < 4; i++) await ask("gus@example.com"); await until(async () => box().length, (n) => n >= 3, "more email"); await new Promise((r) => setTimeout(r, 300)); assert.equal(box().length, 3, "an inbox can't be flooded");
+    const set = (token, password) => post("/api/auth/reset", { token, password }), other = new URL(box()[1].text.match(/http\S+/)[0]).searchParams.get("token");
     assert.equal((await set(token, "short")).status, 400); assert.equal((await set("zzz", "battery staple")).status, 410); const r = await set(token, "battery staple"); assert.equal(r.status, 200); assert.equal(await enter(cookieOf(r)), 200); assert.equal(await enter(gus), 307, "old sign-ins end");
     for (const x of [token, other]) assert.equal((await set(x, "another one here")).status, 410); assert.equal((await post("/api/auth/login", { email: "gus@example.com", password: "correct horse" })).status, 401); assert.equal((await post("/api/auth/login", { email: "gus@example.com", password: "battery staple" })).status, 200);
     sql("UPDATE password_resets SET usedAt=NULL, expiresAt=datetime('now','-1 minute')"); assert.equal((await set(token, "another one here")).status, 410, "too late");

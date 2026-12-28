@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { GameForm } from "@/components/forms";
+import { DeleteButton, GameForm, TeamEdit } from "@/components/forms";
 import { Roster } from "@/components/roster";
 import { aiEnabled } from "@/lib/ai";
 import { SampleNote } from "@/components/account";
@@ -25,7 +25,10 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
     <>
       {sample && <SampleNote />}
       <h1 className="h1 break-words">{team.name}</h1>
-      <p className="mt-2 mb-8 text-dim">{[team.sport, team.season].filter(Boolean).join(", ")}</p>
+      <div className="mt-2 mb-8 grid justify-items-start gap-4"><p className="text-dim">{[team.sport, team.season].filter(Boolean).join(", ")}</p>
+        {!sample && <div className="flex w-full flex-wrap items-start gap-2"><TeamEdit id={id} name={team.name} season={team.season} />
+          <DeleteButton url={`/api/teams/${id}`} to="/dashboard?role=coach" label="Delete Team"
+            what={[`${players.length} ${players.length === 1 ? "player" : "players"}`, `${games.length} ${games.length === 1 ? "game" : "games"}`, "every reel"].join(", ")} /></div>}</div>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid min-w-0 grid-cols-1 gap-6">
           <section>

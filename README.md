@@ -31,9 +31,11 @@ A free account can upload and tag one game. A First-Game Pass covers every reel 
 
 **Refunds.** For 7 days after someone buys their first player plan, their Billing page has a Request First-Reel Refund button. It sends the money back through Stripe, ends the plan, and takes the purchase off the ambassador's count. It covers one purchase per account. Refund anything else from the Stripe dashboard, which does not change the plan in Tapd.
 
-**Password resets.** Add a [Resend](https://resend.com) key, a from address on a domain you verified there, and `NEXT_PUBLIC_APP_URL`. Until then, the Forgot password page shows `SUPPORT_EMAIL`.
+**Trying everything without paying.** Put `TAPD_DEV_UNLOCK=1` in `.env.local` and restart `npm run dev`. Your signed-in account can then export and use outreach freely. Take it out to test Stripe checkout and the locked screens. A production build ignores it.
 
-Each team has one owner, and only they can open its film. Recruiting pages, reels and photos open for anyone with the link.
+**Emails.** Password reset links, "Your game is ready to tag" and "Your highlight reel is ready" all need email set up. Add a [Resend](https://resend.com) key, a from address on a domain you verified there, and `NEXT_PUBLIC_APP_URL`. Until then, no email is sent and the Forgot password page shows `SUPPORT_EMAIL`.
+
+Each team has one owner, and only they can open its film. Share with Team on a game makes a view-only link: anyone who has it can watch, filter and read the box score without an account, until the owner resets it or turns it off. Recruiting pages, reels and photos open for anyone with the link.
 
 ## College coaches
 
@@ -57,13 +59,13 @@ An email is saved only if the school prints it next to that coach, with the page
 
 ## Before you put this online
 
-Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up `data/`. Free accounts keep one game, and one video can be up to `MAX_UPLOAD_MB` (2 GB unless you change it). Paid accounts can add as many games as they like, so watch the disk. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
+Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up `data/`. Free accounts keep one game, and one video can be up to `MAX_UPLOAD_MB` (8 GB unless you change it). Paid accounts can add as many games as they like, so watch the disk. Player pages hold minors' names and GPAs: they use unguessable links and are hidden from search engines, but anyone with the link can open them.
 
 ### Hosting the real app
 
 `Dockerfile.prod` builds the full app. It needs a permanent disk at `/data`, one running copy only, and the settings in the first section of `.env.example`.
 
-- **Railway:** make a separate project from this repo on the `master` branch. Add the variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.prod`, attach a volume at `/data`, and set the health check path to `/login`. Railway ends any upload that takes over 15 minutes.
+- **Railway:** make a separate project from this repo on the `master` branch. Add the variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.prod`, attach a volume at `/data`, and set the health check path to `/login`. Railway ends any request over 15 minutes, which doesn't stop long uploads because film is sent in 10 MB pieces.
 - **Render:** choose New > Blueprint and set the path to `render.prod.yaml`. It uses paid plans.
 
 ### The view-only demo
@@ -74,7 +76,9 @@ This is the only version meant for the public. It holds just the made-up demo te
 
 - `src/lib/auth.ts` handles passwords and sessions, `src/lib/access.ts` decides who may open or change what, `src/lib/billing.ts` talks to Stripe, `src/lib/plans.ts` has the prices, `src/lib/mail.ts` sends email
 - `src/lib/ingest.ts` brings video in and joins live chunks
-- `src/lib/reels.ts` picks clips and renders reels
+- `src/lib/reels.ts` picks clips and renders reels. The recruiting link on the end card needs a public `NEXT_PUBLIC_APP_URL`, and is left off without one
+- `src/lib/recover.ts` restarts video work that a server restart cut off, `src/lib/notify.ts` sends the "ready" emails
+- `src/lib/music.ts` handles reel music. The beats in `public/audio/beats` are made from scratch by `scripts/make-beats.mjs` (`npm run beats`)
 - `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
 - `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
 - `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table

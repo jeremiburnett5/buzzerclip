@@ -1,0 +1,5 @@
+These beats are original. They were made for Tapd by scripts/make-beats.mjs, which works out every sound from
+sine waves and noise. No samples, loops or other people's recordings were used.
+
+They are released under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/): use them anywhere, for
+anything, including TikTok, Instagram and paid posts, without asking or giving credit.

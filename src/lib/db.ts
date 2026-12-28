@@ -12,12 +12,13 @@ export const dirs = {
   reels: path.join(DATA_DIR, "reels"),
   live: path.join(DATA_DIR, "live"),
   photos: path.join(DATA_DIR, "photos"),
+  songs: path.join(DATA_DIR, "songs"),
   tmp: path.join(DATA_DIR, "tmp"),
 };
 
-/** Deletes the video and poster belonging to a game or reel, or a player's photo. */
-export async function removeMedia(kind: "games" | "reels" | "photos", id: string) {
-  for (const x of ["mp4", "jpg"])
+/** Deletes the video and poster belonging to a game or reel, or a player's photo or song. */
+export async function removeMedia(kind: "games" | "reels" | "photos" | "songs", id: string) {
+  for (const x of kind === "songs" ? ["m4a"] : ["mp4", "jpg"])
     await fs.promises.rm(path.join(/* turbopackIgnore: true */ dirs[kind], `${id}.${x}`), { force: true });
 }
 
@@ -84,6 +85,18 @@ CREATE TABLE IF NOT EXISTS reels (
 CREATE TABLE IF NOT EXISTS reel_clips (
   reel_id TEXT NOT NULL REFERENCES reels(id) ON DELETE CASCADE, idx INTEGER NOT NULL,
   type TEXT NOT NULL, title TEXT NOT NULL, t REAL NOT NULL, at REAL NOT NULL, PRIMARY KEY (reel_id, idx));
+-- What it takes to pick a job up again after a restart. Rows go away when the job ends.
+CREATE TABLE IF NOT EXISTS game_jobs (
+  game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, link TEXT, tries INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS reel_jobs (
+  reel_id TEXT PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE, spec TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0);
+-- View-only links to a game's film room. Anyone with the token can watch until the owner resets it.
+CREATE TABLE IF NOT EXISTS shares (
+  game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+-- The song a player last uploaded for their reels. The file is songs/<player id>.m4a.
+CREATE TABLE IF NOT EXISTS songs (
+  player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS views (
@@ -167,14 +180,6 @@ export function db() {
   d.pragma("foreign_keys = ON");
   d.exec(SCHEMA);
   d.transaction(() => migrate(d))();
-  // Jobs live in this process, so anything still "running" belongs to a server that stopped.
-  // A script opening the same data is not a restart, so it leaves them alone.
-  if (!env("SCRIPT")) {
-    const msg = "The server restarted while this was running. Try again.";
-    d.prepare("UPDATE games SET status='failed', error=? WHERE status='processing'").run(msg);
-    d.prepare("UPDATE games SET ai_status='failed', ai_message=? WHERE ai_status='running'").run(msg);
-    d.prepare("UPDATE reels SET status='failed', error=? WHERE status IN ('queued','rendering')").run(msg);
-  }
   // The public demo (scripts/demo-server.mjs) must never change its data.
   if (demo()) d.pragma("query_only = ON");
   return (g.__tapd = d);

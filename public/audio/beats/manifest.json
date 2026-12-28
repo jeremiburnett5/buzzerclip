@@ -1,0 +1,44 @@
+[
+  {
+    "id": "tip-off",
+    "title": "Tip-Off",
+    "bpm": 140,
+    "vibe": "Hard trap",
+    "file": "tip-off.mp3"
+  },
+  {
+    "id": "full-court",
+    "title": "Full Court",
+    "bpm": 144,
+    "vibe": "Drill",
+    "file": "full-court.mp3"
+  },
+  {
+    "id": "game-seven",
+    "title": "Game Seven",
+    "bpm": 130,
+    "vibe": "Big brass",
+    "file": "game-seven.mp3"
+  },
+  {
+    "id": "blacktop",
+    "title": "Blacktop",
+    "bpm": 92,
+    "vibe": "Old-school hip-hop",
+    "file": "blacktop.mp3"
+  },
+  {
+    "id": "heat-check",
+    "title": "Heat Check",
+    "bpm": 152,
+    "vibe": "Fast and loud",
+    "file": "heat-check.mp3"
+  },
+  {
+    "id": "film-session",
+    "title": "Film Session",
+    "bpm": 84,
+    "vibe": "Laid back",
+    "file": "film-session.mp3"
+  }
+]
