@@ -2,6 +2,7 @@
 data
 public/demo
 .testdata
+.testdata-clips
 .env*
 .git
 .next
@@ -9,3 +10,4 @@ public/demo
 node_modules
 *.pem
 certificates
+vision

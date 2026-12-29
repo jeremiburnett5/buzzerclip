@@ -1,14 +1,17 @@
 import "server-only";
 import { spawn } from "node:child_process";
+import os from "node:os";
 
 export const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 export const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 export const YTDLP = process.env.YTDLP_PATH || "yt-dlp";
 
 /** Runs a program without a shell, so user text can never be read as a command. */
-export function exec(cmd: string, args: string[], opts: { cwd?: string; onOut?: (s: string) => void } = {}) {
+export function exec(cmd: string, args: string[], opts: { cwd?: string; low?: boolean; onOut?: (s: string) => void } = {}) {
   return new Promise<string>((resolve, reject) => {
     const p = spawn(cmd, args, { cwd: opts.cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    // Work nobody is waiting on gives way to everything else on the computer.
+    if (opts.low && p.pid) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch { /* it already ended, or this system doesn't allow it */ }
     let out = "", err = "";
     p.stdout.on("data", (d) => { const s = String(d); if (opts.onOut) opts.onOut(s); else out += s; });
     p.stderr.on("data", (d) => { err = (err + d).slice(-4000); });
@@ -23,9 +26,9 @@ export async function hasTool(cmd: string, flag: string) {
   try { await exec(cmd, [flag]); return true; } catch { return false; }
 }
 
-export function ffmpeg(args: string[], opts: { cwd?: string; duration?: number; onProgress?: (f: number) => void } = {}) {
+export function ffmpeg(args: string[], opts: { cwd?: string; low?: boolean; duration?: number; onProgress?: (f: number) => void } = {}) {
   return exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-progress", "pipe:1", ...args], {
-    cwd: opts.cwd,
+    cwd: opts.cwd, low: opts.low,
     onOut: (s) => {
       const m = [...s.matchAll(/out_time_us=(\d+)/g)].pop();
       if (m && opts.duration) opts.onProgress?.(Math.min(1, Number(m[1]) / 1e6 / opts.duration));
@@ -57,7 +60,11 @@ export async function probe(file: string): Promise<Probe> {
 }
 
 // One heavy job at a time keeps the computer usable during a game.
-const g = globalThis as unknown as { __bcq?: Promise<unknown> };
+const g = globalThis as unknown as { __bcq?: Promise<unknown>; __tapdAi?: Promise<unknown> };
 export function enqueue(job: () => Promise<void>) {
   g.__bcq = (g.__bcq ?? Promise.resolve()).then(job).catch((e) => console.error("[job]", e));
+}
+/** A line of its own for finding plays, which mostly waits on the AI. In the other one it would hold up every reel. */
+export function enqueueAi(job: () => Promise<void>) {
+  g.__tapdAi = (g.__tapdAi ?? Promise.resolve()).then(job).catch((e) => console.error("[autoclip]", e));
 }

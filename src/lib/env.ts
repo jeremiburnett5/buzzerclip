@@ -9,3 +9,9 @@ export const demo = () => {
   const v = process.env.READ_ONLY_DEMO;
   return v ? /^(1|true|yes|on)$/i.test(v.trim()) : !!env("DEMO");
 };
+
+/** A setting that is a number, 0 or more. Anything else gives `otherwise`. */
+export const envNumber = (name: string, otherwise: number) => {
+  const v = env(name)?.trim(), n = Number(v);
+  return v && Number.isFinite(n) && n >= 0 ? n : otherwise;
+};

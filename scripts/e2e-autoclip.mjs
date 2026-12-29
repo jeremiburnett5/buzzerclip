@@ -1,0 +1,258 @@
+// End-to-end check of automatic clipping and scouting albums, against a production build with made-up AI answers.
+// Run: npm run build && npm run test:e2e
+import { execFile, execFileSync, spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import { promisify } from "node:util";
+import Database from "better-sqlite3";
+
+registerHooks({ resolve(spec, ctx, next) {
+  if (spec === "server-only") return { url: "data:text/javascript,", shortCircuit: true };
+  return next(spec.startsWith("./") && !path.extname(spec) && ctx.parentURL?.includes("/src/lib/") ? `${spec}.ts` : spec, ctx);
+} });
+const root = path.resolve(import.meta.dirname, ".."), work = path.join(root, ".testdata-clips"), data = path.join(work, "data");
+const PORT = 3189, AI = 3188, VISION = 3187, base = `http://localhost:${PORT}`, SECRET = "tracking-secret-for-tests";
+fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(data, { recursive: true });
+const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { cwd: work, maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "inherit"] });
+const probe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", f]));
+const luma = (f, t) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
+/** The middle of everything purple in one frame, as parts of its width and height. Null when there is none. */
+const ring = (f, t) => {
+  const W = 180, H = Math.round(W * probe(f).streams[0].height / probe(f).streams[0].width), b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `scale=${W}:${H},format=rgb24`, "-f", "rawvideo", "-"), at = [];
+  // The bottom of a reel carries a purple tag of its own.
+  for (let i = 0; i < W * H * 0.8; i++) if (b[i * 3 + 2] - b[i * 3 + 1] > 50) at.push([(i % W) / W, Math.floor(i / W) / H]);
+  return at.length > 20 ? [0, 1].map((k) => (Math.min(...at.map((p) => p[k])) + Math.max(...at.map((p) => p[k]))) / 2) : null;
+};
+
+const web = globalThis.fetch;
+let me = "", passed = 0;
+globalThis.fetch = (u, o = {}) => web(u, String(u).startsWith(base) ? { ...o, headers: { ...(me && { cookie: me }), ...o.headers } } : o);
+const as = async (who, fn) => { const was = me; me = who; try { return await fn(); } finally { me = was; } };
+const sql = (q, ...p) => { const d = new Database(path.join(data, "tapd.db")); try { const s = d.prepare(q); return s.reader ? s.all(...p) : s.run(...p); } finally { d.close(); } };
+const check = async (name, fn) => { const t = Date.now(); await fn(); passed++; console.log(`ok  ${name} (${Date.now() - t}ms)`); };
+const call = async (url, method = "GET", body, want = 200) => {
+  const r = await fetch(base + url, { method, body: body && JSON.stringify(body) }), j = await r.json();
+  assert.equal(r.status, want, `${method} ${url}: ${JSON.stringify(j)}`);
+  return j;
+};
+const until = async (get, done, what) => { for (let i = 0; i < 300; i++) { const v = await get(); if (done(v)) return v; await new Promise((r) => setTimeout(r, 200)); } throw new Error(`Timed out: ${what}`); };
+const join = async (email, role) => { const r = await web(`${base}/api/auth/signup`, { method: "POST", body: JSON.stringify({ name: "Test Person", email, password: "correct horse", role }) }); assert.equal(r.status, 200); return r.headers.get("set-cookie").split(";")[0]; };
+
+// ---- Stand-ins for Anthropic, the email service and the tracking service ----
+/** What the fake model sees in each test game, picked out by the jersey color in the prompt. Every play is told in seconds of film. */
+const no = { location_seconds: 0, x: 0, y: 0, location_confidence: 0 }, at = (t, x, y, c = 0.9) => ({ location_seconds: t, x, y, location_confidence: c });
+const play = (seconds, type, confidence, jersey, place = no) => ({ seconds, type, confidence, jersey, note: `${type} at ${seconds}`, ...place });
+const event = (seconds, labels, more = {}) => ({ seconds, start: seconds - 6, end: seconds + 3, labels, shot: "unknown", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "", ...no, ...more });
+const verdict = (seconds, type, target, jersey, more = {}) => ({ keep: true, type, seconds, confidence: 0.95, target, jersey, note: "Checked", x: 320, y: 180, location_confidence: 0.5, ...more });
+const GAMES = {
+  // 95 and 96 are one play, seen by both requests that cover that stretch.
+  white: { scan: (from) => (from === 0 ? [play(30, "finish", 0.6, "", at(29, 200, 200)), play(50, "finish", 0.7, "12"), play(60, "steal", 0.5, "23"), play(95, "three", 0.9, "23", at(94, 160, 240))] : [play(96, "three", 0.8, "", at(95, 170, 240))]),
+    check: { 30: verdict(30, "finish", "unsure", ""), 50: verdict(50.5, "finish", "no", "12"), 60: verdict(60, "steal", "yes", "23", { keep: false }), 95: verdict(95, "three", "yes", "23", { x: 160, y: 240, location_confidence: 0.95 }) } },
+  gold: { bill: 40e6, // Charged for the first stretch only, so its play is always found.
+    scan: (from) => (from === 0 ? [play(20, "three", 0.9, "23")] : []), check: {} },
+  green: { slow: true, scan: (from) => [play(from + 15, "finish", 0.9, "23")], check: { 15: verdict(15, "finish", "yes", "23"), 105: verdict(105, "finish", "yes", "23") } },
+  red: { scan: (from) => (from === 0 ? [event(20, ["scoring"], { shot: "three", jersey: "4" }), event(40, ["turnover"], { turnover: "bad pass" }), event(60, ["fastbreak"], { result: "missed" }), event(80, ["scoring"], { shot: "rim", ...at(79, 320, 180) }), event(95, ["scoring", "freethrow"])] : [event(112, ["allowed"], { shot: "midrange", confidence: 0.4 })]),
+    check: { 112: { real: false, seconds: 112, labels: [], shot: "unknown", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "" } } },
+  blue: { scan: (from) => (from === 0 ? [event(30, ["scoring", "fastbreak"], { shot: "rim", result: "made", jersey: "4" })] : []), check: {} },
+};
+const asked = [], mail = [];
+let hold = null, seenBySecret = [], vision = "down";
+const read = (q) => new Promise((ok) => { const b = []; q.on("data", (d) => b.push(d)); q.on("end", () => ok(Buffer.concat(b))); });
+const ai = http.createServer(async (q, s) => {
+  const body = JSON.parse(await read(q)), send = (o) => { s.setHeader("content-type", "application/json"); s.end(JSON.stringify(o)); };
+  if (q.url === "/emails") { mail.push(body); return send({ id: "m" }); }
+  const parts = body.messages[0].content, prompt = parts.at(-1).text, props = body.output_config.format.schema.properties, times = parts.filter((p) => p.type === "text" && /^[\d.]+s$/.test(p.text)).map((p) => parseFloat(p.text));
+  const color = Object.keys(GAMES).find((c) => prompt.includes(`${c} jersey`) || prompt.includes(`wears ${c}`) || prompt.includes(`is ${c}`)), g = GAMES[color];
+  const stage = props.plays || props.events ? "scan" : props.keep || props.real ? "check" : "jersey", ask = { color, stage, model: body.model, from: times[0], body };
+  asked.push(ask);
+  if (g.slow && stage === "scan" && ask.from > 0 && hold) await hold;
+  const near = Number(/near ([\d.]+)s/.exec(prompt)?.[1]);
+  const out = stage === "jersey" ? { jersey: "5" } : stage === "check" ? g.check[near] : props.plays ? { plays: g.scan(ask.from) } : { events: g.scan(ask.from) };
+  if (!out) { s.statusCode = 400; return send({ type: "error", error: { type: "invalid_request_error", message: `Nothing planned for ${color} ${stage} ${near}` } }); }
+  send({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: ask.from === 0 && g.bill || 10_000, output_tokens: 1000 }, content: [{ type: "text", text: JSON.stringify(out) }] });
+}).listen(AI);
+const tracker = http.createServer(async (q, s) => {
+  const b = await read(q); seenBySecret.push({ url: q.url, key: q.headers.authorization, form: b.toString("latin1") });
+  if (vision === "down") { s.statusCode = 500; return s.end("broken"); }
+  const box = (id, x) => ({ id, x1: x - 0.05, y1: 0.3, x2: x + 0.05, y2: 0.7 });
+  s.setHeader("content-type", "application/json");
+  s.end(JSON.stringify({ confidence: 0.9, track: 2, team: "target", frames: Array.from({ length: 80 }, (_, i) => ({ t: i / 15, boxes: [box(1, 0.2), box(2, 0.5)] })), crops: [{ data: crop, w: 100, h: 120 }] }));
+}).listen(VISION);
+
+const env = { ...process.env, BUZZERCLIP_DATA_DIR: "", TAPD_DATA_DIR: data, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_AUTOCLIP: "on", TAPD_AUTOCLIP_MAX_USD_PER_GAME: "", TAPD_AUTOCLIP_GAMES_PER_MONTH: "5",
+  TAPD_AUTOCLIP_MAX_VERIFY: "", TAPD_AUTOCLIP_SPOTLIGHT: "", TAPD_AUTOCLIP_VERIFY_MODEL: "", TAPD_SCOUT_MAX_VERIFY: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "", TAPD_LOCAL_FILES: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base,
+  RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${AI}`, STRIPE_SECRET_KEY: "", TAPD_VISION_TIMEOUT: "10" };
+let log = "", server;
+const start = async (more) => {
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root, env: { ...env, ...more } });
+  server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
+  await until(() => web(base).then((r) => r.ok, () => false), Boolean, "server");
+};
+const stop = async () => { const gone = new Promise((ok) => server.once("exit", ok)); server.kill(); await gone; };
+
+let crop, team, p23, p12, game, coach;
+const game1 = (more) => call("/api/games", "POST", { team_id: team, source: "url", url: path.join(work, "game.mp4"), title: "vs. Central", ...more }).then((r) => r.id);
+const searched = (id) => until(() => call(`/api/games/${id}`), (r) => r.game.status === "failed" || ["done", "failed"].includes(r.game.ai_status), "plays");
+const found = (id) => sql("SELECT * FROM ai_candidates WHERE game_id=? ORDER BY t", id);
+
+try {
+  ff("-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=120,format=gray,geq=lum='20+1.5*floor(T)',format=yuv420p", "-f", "lavfi", "-i", "sine=440:d=120", "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "game.mp4");
+  crop = ff("-f", "lavfi", "-i", "color=red:s=100x120", "-frames:v", "1", "-f", "mjpeg", "-").toString("base64");
+
+  await check("cost math, including Haiku's higher price for long prompts", async () => {
+    const { costOf, imageTokens } = await import("../src/lib/cost.ts"), { chunks } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts"), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+    near(costOf("claude-haiku-5-5", { input: 100_000, output: 1000 }), 0.0105); near(costOf("claude-haiku-5-5", { input: 100_001, output: 1000 }), 0.0525005);
+    near(costOf("claude-haiku-5-5", { input: 60_000, output: 0, cacheRead: 60_000 }), (0.006 + 0.0006) * 5);
+    near(costOf("claude-sonnet-5-6", { input: 200_000, output: 1000 }), 0.41); near(costOf("claude-sonnet-5-6", { input: 0, output: 0, cacheRead: 1e6, cacheWrite: 1e6 }), 2.6);
+    near(costOf("something-new", { input: 1e6, output: 0 }), 5); assert.equal(imageTokens(1280, 720), 46 * 26); assert.equal(imageTokens(29, 28), 2);
+    // Every request for a whole game stays under the price step, covers all the film, and overlaps its neighbour.
+    for (const [width, height] of [[1920, 1080], [1080, 1920], [640, 360]]) {
+      const film = { file: "", duration: 5400, width, height }, c = chunks(film, autoclipFor("Basketball"), false), long = Math.min(1280, Math.max(width, height)), k = long / Math.max(width, height);
+      assert.equal(c[0].start, 0); assert.equal(c.at(-1).end, 5400);
+      for (const [i, x] of c.entries()) { assert.ok((x.end - x.start) * (imageTokens(width * k, height * k) + 12) < 95_000); if (i) assert.equal(c[i - 1].end - x.start, 10); }
+    }
+  });
+
+  await start({ TAPD_VISION_URL: `http://127.0.0.1:${VISION}/`, TAPD_VISION_SECRET: SECRET });
+  coach = await join("coach@example.com", "coach"); sql("UPDATE users SET plan='program'"); me = coach;
+  team = (await call("/api/teams", "POST", { name: "Test Wolves", sport: "Basketball" })).id;
+  p23 = (await call(`/api/teams/${team}/players`, "POST", { name: "Ana Ruiz", jersey: "23" })).id; p12 = (await call(`/api/teams/${team}/players`, "POST", { name: "Bo Tran", jersey: "12" })).id;
+
+  await check("an upload with a jersey is searched by itself, and an email says when", async () => {
+    game = await game1({ clip_mode: "player", target_jersey: "#23", target_color: "White" });
+    const { game: g, tags } = await searched(game); assert.equal(g.ai_status, "done", g.ai_message); assert.equal(g.ai_message, "Found 3 plays."); assert.equal(tags.length, 0, "nothing is tagged until someone keeps it");
+    const scans = asked.filter((a) => a.stage === "scan"), checks = asked.filter((a) => a.stage === "check");
+    assert.deepEqual(scans.map((a) => a.from).sort((a, b) => a - b), [0, 90]); assert.ok(scans.every((a) => a.model === "claude-haiku-5-5" && !a.body.fallbacks)); assert.equal(checks.length, 4); assert.ok(checks.every((a) => a.model === "claude-sonnet-5-6" && a.body.fallbacks === "default"));
+    // The picture labeled 60s really is the film at 60 seconds.
+    const parts = scans.find((a) => a.from === 0).body.messages[0].content, i = parts.findIndex((p) => p.text === "60s"); fs.writeFileSync(path.join(work, "f.jpg"), Buffer.from(parts[i + 1].source.data, "base64"));
+    assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60.5)) < 1.2, "the label matches the picture");
+    const got = await until(async () => mail, (m) => m.length > 0, "email"); assert.equal(got.length, 1, "one email, not two"); assert.equal(got[0].subject, "Your plays are ready to review"); assert.ok(got[0].text.includes(`${base}/games/${game}/review`));
+  });
+  await check("plays seen twice are merged, mistakes dropped, and only the player's own are kept", async () => {
+    const c = found(game); assert.deepEqual(c.map((x) => [x.t, x.type, x.status, x.review, x.player_id]), [[30, "finish", "checked", "", null], [50.5, "finish", "checked", "", p12], [60, "steal", "rejected", "", null], [95, "three", "checked", "keep", p23]]);
+    assert.deepEqual([c[3].spot_by, c[3].loc_t, +c[3].loc_x.toFixed(3), +c[3].loc_y.toFixed(3)], ["auto", 93.5, 0.25, 0.667]); assert.equal(c[0].spot_by, "", "an unsure position isn't circled by itself");
+    const [u] = sql("SELECT count(*) n, sum(usd) usd FROM ai_usage WHERE game_id=?", game); assert.equal(u.n, 6); assert.ok(Math.abs(u.usd - (2 * 0.0015 + 4 * 0.03)) < 1e-9, `cost ${u.usd}`);
+  });
+  await check("a tracking service that fails changes nothing, and gets the secret", async () => {
+    assert.equal(seenBySecret.length, 2, "it stops asking after two failures"); assert.ok(seenBySecret.every((v) => v.key === `Bearer ${SECRET}` && v.url === "/track"));
+    for (const f of ['name="clip"', 'name="t"', 'name="x"', 'name="y"', 'name="color"']) assert.ok(seenBySecret[0].form.includes(f), f);
+  });
+  await check("a game is searched once", async () => {
+    const n = asked.length; assert.match((await call(`/api/games/${game}/detect`, "POST", { clip_mode: "team", target_color: "White" }, 409)).error, /already been searched/);
+    assert.equal(asked.length, n); assert.equal((await call(`/api/games/${game}`)).game.clip_mode, "player");
+  });
+  await check("review: keep, drop, reassign and circle, and tags are made once", async () => {
+    const [a, b, , d] = found(game), url = `/api/games/${game}/review`, tags = async () => (await call(`/api/games/${game}`)).tags;
+    const page = await (await fetch(`${base}/games/${game}/review`)).text(); assert.match(page, /Ana Ruiz/); assert.doesNotMatch(page, /\$0\.\d|usd/i, "costs never show");
+    await call(`/api/candidates/${a.id}`, "PATCH", { review: "keep", player_id: p12 }); await call(`/api/candidates/${a.id}`, "PATCH", { player_id: "nobody" }, 400);
+    await call(`/api/candidates/${a.id}`, "PATCH", { spot: { t: 5, x: 0.5, y: 0.5 } }, 400); await call(`/api/candidates/${a.id}`, "PATCH", { spot: { t: 28, x: 0.5, y: 0.4 } });
+    await call(url, "PATCH", { ids: [b.id], review: "drop" });
+    assert.equal((await call(url, "POST")).added, 2); assert.equal((await call(url, "POST")).added, 0); let t = await tags(); assert.equal(t.length, 2);
+    assert.deepEqual(t.map((x) => [x.player_id, x.type, x.source, x.spot_t]), [[p12, "finish", "ai", 28], [p23, "three", "ai", 93.5]]);
+    await call(`/api/candidates/${a.id}`, "PATCH", { review: "drop" }); await call(url, "POST"); t = await tags(); assert.deepEqual(t.map((x) => x.type), ["three"], "dropping it later takes its tag away");
+    // Someone else can't read or change any of it.
+    const other = await join("other@example.com", "coach"); await as(other, async () => { await call(`/api/candidates/${d.id}`, "PATCH", { review: "drop" }, 404); await call(url, "POST", undefined, 404); assert.equal((await fetch(`${base}/games/${game}/review`)).status, 404); });
+  });
+  await check("tagging by hand still works on a searched game", async () => {
+    const { tag } = await call(`/api/games/${game}/tags`, "POST", { type: "finish", t: 40, player_id: p23 }); assert.deepEqual([tag.source, tag.start, tag.end, tag.spot_t], ["manual", 34, 42.5, null]);
+    await call(`/api/games/${game}/review`, "POST"); assert.equal((await call(`/api/games/${game}`)).tags.length, 2, "building again leaves hand tags alone");
+  });
+  await check("reels stand still for a second and circle the player, in 16:9 and 9:16", async () => {
+    const t = (await call(`/api/games/${game}`)).tags.find((x) => x.source === "ai"), url = `/api/players/${p23}/reels`, clips = [{ id: t.id, start: 92, end: 96 }], made = [];
+    for (const b of [{ kind: "coach" }, { kind: "social", framing: "full" }]) made.push((await call(url, "POST", { ...b, clips })).id);
+    for (const [i, id] of made.entries()) {
+      const r = await until(async () => (await call(url)).reels.find((x) => x.id === id), (x) => ["ready", "failed"].includes(x.status), "reel"); assert.equal(r.status, "ready", r.error);
+      const f = path.join(data, "reels", r.file), s = probe(f).streams, v = s.find((x) => x.codec_type === "video"), a = s.find((x) => x.codec_type === "audio"); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound and picture end together");
+      // The clip starts after the opening card, and its player is 1.5 seconds in.
+      const from = i ? 2 : 2.5, mid = ring(f, from + 2); assert.equal(v.height > v.width, !!i); assert.ok(Math.abs(r.duration - (from + 4 + 1 + 2)) < 0.3, `length ${r.duration}`);
+      assert.ok(mid, "there is a circle"); assert.ok(Math.abs(mid[0] - 0.25) < 0.04, `across ${mid}`); assert.ok(Math.abs(mid[1] - (i ? 0.5 + (0.667 - 0.5) * (607.5 / 1920) : 0.667)) < 0.04, `down ${mid}`);
+      assert.equal(ring(f, from + 1), null, "no circle before"); assert.equal(ring(f, from + 3.5), null, "no circle after");
+    }
+  });
+  await check("the spending limit stops a game and keeps what it found", async () => {
+    const id = await game1({ clip_mode: "team", target_color: "Gold" }), { game: g } = await searched(id); assert.equal(g.ai_status, "done"); assert.match(g.ai_message, /Found 1 play\. Stopped early to stay within this game's limit/);
+    assert.ok(!asked.some((a) => a.color === "gold" && a.stage === "check"), "no more calls once the money is gone"); assert.deepEqual(found(id).map((c) => c.status), ["unchecked"]);
+  });
+
+  let opp, book, scout1;
+  await check("scouting works without a roster and keeps turnovers and missed fast breaks", async () => {
+    vision = "up"; seenBySecret = [];
+    const empty = (await call("/api/teams", "POST", { name: "No roster", sport: "Basketball" })).id;
+    await call("/api/games", "POST", { team_id: empty, source: "upload", title: "x", clip_mode: "scout", target_color: "Red" }, 400); await call("/api/games", "POST", { team_id: empty, source: "upload", title: "x", clip_mode: "scout", opponent_name: "East" }, 400);
+    scout1 = await game1({ team_id: empty, title: "East film", clip_mode: "scout", opponent_name: "East High", target_color: "Red" });
+    const { game: g } = await searched(scout1); assert.equal(g.ai_status, "done", g.ai_message); opp = g.opponent_id; book = await call(`/api/opponents/${opp}`);
+    assert.deepEqual(book.clips.map((c) => [c.t, c.labels.join("+"), c.shot, c.turnover, c.result, c.jersey]), [[20, "scoring", "three", "", "", "4"], [40, "turnover", "", "bad pass", "", ""], [60, "fastbreak", "", "", "missed", ""], [80, "scoring", "rim", "", "", "5"], [95, "freethrow", "", "", "", ""]]);
+    assert.equal(seenBySecret.length, 1); assert.ok(asked.some((a) => a.stage === "jersey" && a.model === "claude-haiku-5-5"), "the shirt number came from the tracking service's close-ups");
+    assert.ok(book.clips.every((c) => c.end - c.start >= 8 && c.end - c.start <= 20 && c.start < c.t && c.end > c.t)); assert.ok(mail.some((m) => m.subject === "Your scouting clips are ready" && m.text.includes(`/scouting/${opp}`)));
+  });
+  const { topPlayers } = await import("../src/lib/scouting.ts"), top = () => topPlayers(book.clips).players.map((p) => [p.jersey, p.points]);
+  await check("two games fill the same albums, and fixing a jersey updates Top players", async () => {
+    const id = await game1({ title: "East again", clip_mode: "scout", opponent_id: opp, target_color: "Blue" }); await searched(id); book = await call(`/api/opponents/${opp}`);
+    assert.equal(book.games.length, 2); assert.equal(book.clips.length, 6); assert.deepEqual(top(), [["4", 5], ["5", 2]]);
+    const n = asked.length; await call(`/api/scout/${book.clips.find((c) => c.jersey === "5").id}`, "PATCH", { jersey: "4" }); book = await call(`/api/opponents/${opp}`); assert.deepEqual(top(), [["4", 7]]); assert.equal(asked.length, n, "a correction never calls the AI");
+    for (const u of ["/scouting", `/scouting/${opp}`]) { const h = await (await fetch(base + u)).text(); assert.match(h, /East High/); assert.doesNotMatch(h, /\$0\.\d/); }
+  });
+  let album;
+  await check("one clip sits in two albums, next to a play tagged by hand", async () => {
+    album = (await call(`/api/opponents/${opp}/albums`, "POST", { name: "Press break" })).id; const two = (await call(`/api/opponents/${opp}/albums`, "POST", { name: "Film day" })).id, clip = book.clips[1].id;
+    for (const a of [album, album, two]) await call(`/api/albums/${a}/clips`, "POST", { clip_id: clip });
+    const hand = (await call(`/api/games/${game}`)).tags.find((t) => t.source === "manual"), { clip: added } = await call(`/api/albums/${album}/clips`, "POST", { tag_id: hand.id }); assert.equal(added.source, "manual");
+    book = await call(`/api/opponents/${opp}`); assert.deepEqual(book.albums.map((a) => a.clips), [[clip, added.id], [clip]]);
+    await call(`/api/albums/${album}`, "PATCH", { clips: [added.id, clip] }); assert.deepEqual((await call(`/api/opponents/${opp}`)).albums[0].clips, [added.id, clip]);
+    await call(`/api/albums/${two}`, "DELETE"); assert.equal((await call(`/api/opponents/${opp}`)).clips.length, book.clips.length, "deleting an album keeps its clips");
+    assert.deepEqual((await call(`/api/games/${game}`)).tags.find((t) => t.id === hand.id), hand, "the hand tag is untouched");
+  });
+  let video;
+  await check("an album exports as one video in order", async () => {
+    const [{ clips }] = (await call(`/api/opponents/${opp}`)).albums, cut = clips.map((id) => book.clips.find((c) => c.id === id)); await call(`/api/opponents/${opp}/exports`, "POST", { title: "x", clips: [] }, 400);
+    video = (await call(`/api/opponents/${opp}/exports`, "POST", { title: "Press break", clips })).id;
+    const x = await until(async () => (await call(`/api/opponents/${opp}`)).exports.find((e) => e.id === video), (e) => ["ready", "failed"].includes(e.status), "export"); assert.equal(x.status, "ready", x.error);
+    const r = await fetch(`${base}/media/album/${video}?download`); assert.equal(r.status, 200); assert.match(r.headers.get("content-disposition"), /attachment/); fs.writeFileSync(path.join(work, "album.mp4"), Buffer.from(await r.arrayBuffer()));
+    const s = probe(path.join(work, "album.mp4")).streams, len = cut.map((c) => c.end - c.start); assert.deepEqual([s[0].width, s[0].height], [1280, 720]); assert.ok(Math.abs(s[0].duration - len[0] - len[1]) < 0.15);
+    assert.ok(Math.abs(luma("album.mp4", 1.5) - luma("game.mp4", cut[0].start + 1.5)) < 2.5); assert.ok(Math.abs(luma("album.mp4", len[0] + 1.5) - luma("game.mp4", cut[1].start + 1.5)) < 2.5);
+  });
+  await check("nobody else can open or change a coach's scouting", async () => {
+    const other = await join("rival@example.com", "coach"), id = book.clips[0].id;
+    for (const [who, want] of [[other, 404], ["", 401]]) await as(who, async () => {
+      for (const [u, m, b] of [[`/api/opponents/${opp}`, "GET"], [`/api/opponents/${opp}`, "PATCH", { name: "Mine" }], [`/api/opponents/${opp}`, "DELETE"], [`/api/scout/${id}`, "PATCH", { jersey: "9" }], [`/api/scout/${id}`, "DELETE"], [`/api/albums/${album}`, "DELETE"], [`/api/albums/${album}/clips`, "POST", { clip_id: id }], [`/api/opponents/${opp}/exports`, "POST", { clips: [id] }], [`/api/exports/${video}`, "DELETE"]]) await call(u, m, b, want);
+      assert.equal((await fetch(`${base}/media/album/${video}`)).status, want);
+    });
+    await as(other, async () => { assert.equal((await fetch(`${base}/scouting/${opp}`)).status, 404); assert.doesNotMatch(await (await fetch(`${base}/scouting`)).text(), /East High/);
+      const mine = (await call("/api/opponents", "POST", { name: "Mine" })).id, a = (await call(`/api/opponents/${mine}/albums`, "POST", { name: "A" })).id; await call(`/api/albums/${a}/clips`, "POST", { clip_id: id }, 404); await call(`/api/opponents/${mine}/exports`, "POST", { clips: [id] }, 400); });
+  });
+
+  await check("a restart carries on from the last finished stretch, without the tracking service", async () => {
+    let let_go; hold = new Promise((ok) => (let_go = ok));
+    const id = await game1({ clip_mode: "player", target_jersey: "23", target_color: "Green" });
+    await until(async () => sql("SELECT status FROM ai_jobs WHERE game_id=? AND stage='scan' ORDER BY idx", id), (j) => j[0]?.status === "done" && asked.some((a) => a.color === "green" && a.from === 90), "first stretch"); assert.equal(sql("SELECT status FROM ai_jobs WHERE game_id=? AND idx=1", id)[0].status, "todo");
+    await stop(); hold = null; let_go(); await start({ TAPD_VISION_URL: "", TAPD_VISION_SECRET: "" });
+    const { game: g } = await searched(id); assert.equal(g.ai_message, "Found 2 plays."); assert.equal(asked.filter((a) => a.color === "green" && a.stage === "scan" && a.from === 0).length, 1, "the finished part isn't paid for twice");
+    assert.deepEqual(found(id).map((c) => [c.t, c.review]), [[15, "keep"], [105, "keep"]]); assert.ok(!fs.readdirSync(path.join(data, "tmp")).some((f) => f.startsWith("ai-")), "no frames left behind");
+  });
+  await check("the monthly limit refuses another game, which can still be tagged by hand", async () => {
+    const n = asked.length, id = await game1({ clip_mode: "player", target_jersey: "23", target_color: "White" }), { game: g } = await until(() => call(`/api/games/${id}`), (r) => r.game.ai_message, "message");
+    assert.equal(g.status, "ready"); assert.equal(g.ai_status, "idle"); assert.match(g.ai_message, /limit reached this month/); assert.match((await call(`/api/games/${id}/detect`, "POST", undefined, 409)).error, /limit reached/);
+    assert.equal(asked.length, n); await call(`/api/games/${id}/tags`, "POST", { type: "three", t: 20, player_id: p23 }); await until(async () => mail, (m) => m.some((x) => x.subject === "Your game is ready to tag" && x.text.includes(id)), "the usual email");
+  });
+  await check("deleting an opponent takes its clips and videos, and leaves the games", async () => {
+    await call(`/api/opponents/${opp}`, "DELETE"); assert.equal(sql("SELECT count(*) n FROM scout_clips")[0].n, 0); assert.deepEqual(fs.readdirSync(path.join(data, "albums")), []); assert.equal((await call(`/api/games/${scout1}`)).game.status, "ready");
+  });
+
+  await check("the evaluation command counts hits, misses and extras, and won't run without a key", async () => {
+    const run = (args, more) => promisify(execFile)(process.execPath, ["--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/eval-autoclip.mjs", ...args], { cwd: root, env: { ...env, ...more } });
+    const write = (f, v) => { fs.writeFileSync(path.join(work, f), JSON.stringify(v)); return path.join(work, f); }, result = (f) => JSON.parse(fs.readFileSync(path.join(work, f), "utf8")).results, video = ["--video", path.join(work, "game.mp4")];
+    const tags = write("tags.json", [{ t: 94, type: "three", jersey: "23" }, { t: "0:31", type: "finish" }, { t: 70, type: "block", jersey: "23" }]), args = [...video, "--tags", tags, "--target-jersey", "23", "--target-color", "white", "--minutes", "2", "--out", path.join(work, "eval.json")];
+    await assert.rejects(run(args, { ANTHROPIC_API_KEY: "" }), /needs an Anthropic key/); const n = asked.length; await assert.rejects(run(args), /Add --yes/); assert.equal(asked.length, n, "nothing is sent before a yes");
+    const { stdout } = await run([...args, "--yes"]); assert.match(stdout, /Estimated maximum cost: \$/); assert.match(stdout, /cost per hour/);
+    const r = result("eval.json"); assert.deepEqual(Object.keys(r), ["haiku", "hybrid"]); assert.deepEqual([r.hybrid.found, r.hybrid.missed, r.hybrid.extra], [2, 1, 0]); assert.deepEqual(r.hybrid.jersey, { right: 1, of: 1 }); assert.ok(Math.abs(r.hybrid.cost.usd - 0.123) < 1e-6, `${r.hybrid.cost.usd}`); assert.ok(r.haiku.cost.usd < 0.02);
+    assert.equal(asked.slice(n).filter((a) => a.stage === "scan").length, 2, "both share one first look");
+    const s = write("scout.json", [{ t: 21, labels: ["scoring"], shot: "three", jersey: "4" }, { t: 60, label: "fastbreak" }, { t: 100, type: "turnover" }]); await run([...video, "--mode", "scout", "--tags", s, "--target-color", "red", "--minutes", "2", "--yes", "--out", path.join(work, "scout-eval.json")]);
+    const c = result("scout-eval.json").hybrid; assert.deepEqual([c.categories.scoring, c.categories.fastbreak, c.categories.turnover], [{ found: 1, missed: 0, extra: 1 }, { found: 1, missed: 0, extra: 0 }, { found: 0, missed: 1, extra: 1 }]); assert.deepEqual([c.shot, c.jersey], [{ right: 1, of: 1 }, { right: 1, of: 1 }]);
+  });
+  console.log(`\n${passed} checks passed`);
+} catch (e) {
+  console.error("\nFAILED:", e.message, e.stack?.split("\n").find((l) => l.includes("e2e-autoclip")), "\n--- server log ---\n", log.slice(-2500)); process.exitCode = 1;
+} finally { server?.kill(); for (const s of [ai, tracker]) { s.close(); s.closeAllConnections(); } }

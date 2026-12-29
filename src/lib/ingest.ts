@@ -7,6 +7,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createHash } from "node:crypto";
+import { autoStart } from "./autoclip";
 import { all, dirs, newId, one, run } from "./db";
 import { env } from "./env";
 import { enqueue, exec, ffmpeg, hasTool, probe, YTDLP } from "./ffmpeg";
@@ -28,7 +29,8 @@ function job(gameId: string, work: () => Promise<void>, link: string | null = nu
       run("UPDATE games SET status='failed', step='', error=? WHERE id=?", (e as Error).message, gameId);
     }
     run("DELETE FROM game_jobs WHERE game_id=?", gameId);
-    void gameReady(gameId);
+    // One email per game: when plays are being found, the one that says they're ready comes later.
+    if (!autoStart(gameId)) void gameReady(gameId);
   });
 }
 

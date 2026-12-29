@@ -44,6 +44,14 @@ next-env.d.ts
 # Real footage for the demo. Kept off GitHub, since it can show real players.
 /public/demo/
 
+# Results from npm run eval:autoclip
+/eval-*.json
+
+# Python for the optional tracking service
+/vision/.venv/
+__pycache__/
+
 # Tapd local data (video, database)
 /data/
 /.testdata/
+/.testdata-clips/

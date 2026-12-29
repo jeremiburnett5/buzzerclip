@@ -1,0 +1,186 @@
+// Measures how well automatic clipping does on part of a real game, against plays tagged by hand.
+//   npm run eval:autoclip -- --game <game id> --start 10:00 --minutes 15
+//   npm run eval:autoclip -- --video game.mp4 --tags tags.json --target-jersey 23 --target-color white
+//   npm run eval:autoclip -- --mode scout --video game.mp4 --tags tags.json --target-color white --start 10:00 --minutes 10
+// It runs the same code as the app and spends real money, so it says how much first and stops at --max-usd.
+import { registerHooks } from "node:module";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import Database from "better-sqlite3";
+
+registerHooks({ resolve(spec, ctx, next) {
+  if (spec === "server-only") return { url: "data:text/javascript,", shortCircuit: true };
+  return next(spec.startsWith("./") && !path.extname(spec) && ctx.parentURL?.includes("/src/lib/") ? `${spec}.ts` : spec, ctx);
+} });
+const root = path.resolve(import.meta.dirname, "..");
+const stop = (why) => { console.error(why); process.exit(1); };
+let args;
+try {
+  args = parseArgs({ options: { game: { type: "string" }, video: { type: "string" }, tags: { type: "string" }, start: { type: "string", default: "0" }, minutes: { type: "string", default: "15" }, mode: { type: "string", default: "highlights" },
+    models: { type: "string" }, "target-jersey": { type: "string" }, "target-color": { type: "string" }, within: { type: "string", default: "3" }, "max-usd": { type: "string", default: "3" }, out: { type: "string" }, yes: { type: "boolean", default: false } } }).values;
+} catch (e) { stop(e.message); }
+
+const [{ env, envNumber }, { asker, askTokens, OverBudget, picTokens, worstCost, hopeless }, { costOf }, sports, plays, { probe }] =
+  await Promise.all(["env", "model", "cost", "sports", "plays", "ffmpeg"].map((f) => import(`../src/lib/${f}.ts`)));
+const { check, checkEvent, chunks, frameSize, jerseyOf, labelsOf, mergeEvents, mergeFinds, rank, scan, scout, toCheck } = plays;
+const SPORT = sports.autoclipFor("Basketball"), scouting = args.mode === "scout";
+if (!["highlights", "scout"].includes(args.mode)) stop('--mode is "highlights" or "scout".');
+if (!process.env.ANTHROPIC_API_KEY && env("AI") !== "on") stop("This needs an Anthropic key. Put ANTHROPIC_API_KEY in .env.local, then run it again.");
+
+const seconds = (s) => { const n = String(s).split(":").map(Number); if (n.length > 3 || n.some((x) => !Number.isFinite(x) || x < 0)) stop(`"${s}" isn't a time. Use minutes and seconds, like 10:00.`); return n.reduce((a, b) => a * 60 + b, 0); };
+const number = (name) => { const n = Number(args[name]); if (!Number.isFinite(n) || n <= 0) stop(`--${name} has to be a number above 0.`); return n; };
+const within = number("within"), cap = number("max-usd"), HAIKU = "claude-haiku-5-5", SONNET = env("AUTOCLIP_VERIFY_MODEL") || "claude-sonnet-5-6", OPUS = env("AI_MODEL") || "claude-opus-5-6";
+const names = (args.models ?? (scouting ? "hybrid" : "haiku,hybrid")).split(",").map((m) => m.trim()).filter(Boolean);
+for (const m of names) if (!["haiku", "hybrid", "opus"].includes(m)) stop(`"${m}" isn't one of haiku, hybrid or opus.`);
+if (scouting && names.includes("opus")) stop("The old single-pass settings never looked for scouting plays, so opus only works for highlights.");
+
+// The film, the hand tags, and who to look for.
+let file = args.video && path.resolve(args.video), hand = [], roster = "", jersey = jerseyOf(args["target-jersey"]), color = args["target-color"] ?? "";
+if (args.game) {
+  const data = path.resolve(root, env("DATA_DIR") || "data"), old = path.join(data, "buzzerclip.db"), at = fs.existsSync(old) ? old : path.join(data, "tapd.db");
+  if (!fs.existsSync(at)) stop("There is no Tapd data on this computer yet.");
+  const d = new Database(at, { readonly: true }), g = d.prepare("SELECT * FROM games WHERE id=?").get(args.game);
+  if (!g?.file) stop("No finished game has that id. It's the last part of the Film Room's address.");
+  file ??= path.join(data, "games", g.file); color ||= g.target_color; if (!scouting) jersey ||= g.target_jersey;
+  roster = scouting ? "" : d.prepare("SELECT jersey FROM players WHERE team_id=?").all(g.team_id).map((p) => p.jersey).filter(Boolean).join(", ");
+  // Only what a person tagged counts. Plays the AI made would be marking its own work.
+  if (scouting) {
+    hand = d.prepare("SELECT t, labels, shot, turnover, jersey FROM scout_clips WHERE game_id=? AND source='manual' AND hidden=0").all(g.id).map((c) => ({ ...c, labels: JSON.parse(c.labels) })).filter((c) => c.labels.length);
+    if (!hand.length && g.clip_mode === "scout") hand = d.prepare("SELECT t, type FROM tags WHERE game_id=? AND source<>'ai' AND type IN ('three','finish','turnover')").all(g.id).map((t) => ({ t: t.t, labels: [t.type === "turnover" ? "turnover" : "scoring"], shot: t.type === "three" ? "three" : "" }));
+  } else hand = d.prepare("SELECT x.t, x.type, coalesce(p.jersey,'') jersey FROM tags x LEFT JOIN players p ON p.id=x.player_id WHERE x.game_id=? AND x.source<>'ai'").all(g.id);
+  d.close();
+}
+if (args.tags) try { hand = JSON.parse(fs.readFileSync(args.tags, "utf8")); } catch (e) { stop(`${args.tags} couldn't be read: ${e.message}`); }
+if (!file) stop("Pick a game with --game <id>, or a file with --video and --tags.");
+if (!Array.isArray(hand)) stop("The tags file has to be a list. See the README for an example.");
+if (!fs.existsSync(file)) stop(`${file} isn't there.`);
+hand = hand.map((h, i) => {
+  const t = typeof h.t === "number" ? h.t : seconds(h.t), labels = labelsOf(h.labels ?? (h.label ? [h.label] : [h.type]));
+  if (scouting ? !labels.length : !sports.isPlayType(h.type)) stop(`Tag ${i + 1} has no ${scouting ? `label this knows. Use ${sports.SCOUT_LABELS.map((l) => l.id).join(", ")}` : `play type this knows. Use ${sports.PLAY_TYPES.map((p) => p.id).join(", ")}`}.`);
+  return { t, type: h.type, labels, shot: h.shot ?? "", jersey: jerseyOf(h.jersey) };
+});
+if (scouting && !color) stop("Say which team to scout with --target-color.");
+if (!scouting && !jersey && !color) stop("Say who to look for with --target-jersey, --target-color or both.");
+
+const p = await probe(file), film = { file, duration: p.duration, width: p.width, height: p.height }, from = seconds(args.start), to = Math.min(film.duration, from + number("minutes") * 60), hours = (to - from) / 3600;
+if (from >= film.duration - 5) stop("That start is past the end of the video.");
+const target = { mode: scouting ? "scout" : jersey ? "player" : "team", jersey: scouting ? "" : jersey, color: color.toLowerCase(), roster };
+// In a player's highlights, ordinary rebounds and turnovers aren't looked for, so they don't count as missed.
+const finds = SPORT.highlights.finds;
+const skipped = hand.filter((h) => h.t >= from && h.t <= to && !scouting && (!finds.includes(h.type) || (target.mode === "player" && h.jersey && h.jersey !== jersey))).length;
+const truth = hand.filter((h) => h.t >= from && h.t <= to && (scouting || (finds.includes(h.type) && (target.mode !== "player" || !h.jersey || h.jersey === jersey))));
+if (!truth.length) stop(`There are no hand tags between ${from}s and ${Math.round(to)}s${args.game ? ". Tag that part of the game in the Film Room first" : ""}.`);
+
+// The most it could cost: every request at its longest answer, and every check used.
+const set = scouting ? SPORT.scouting : SPORT.highlights, most = scouting ? envNumber("SCOUT_MAX_VERIFY", 40) : envNumber("AUTOCLIP_MAX_VERIFY", 60), parts = chunks(film, SPORT, scouting, from, to);
+const words = (s) => ({ pics: [], prompt: s, schema: {} }), scanMax = parts.reduce((n, c) => n + worstCost(HAIKU, (c.end - c.start) * set.scan.fps * picTokens(...frameSize(film, set.scan.width)) + askTokens(words(set.scanPrompt(target))) + 800, 8000), 0);
+const look = (set.verify.before + set.verify.after) * set.verify.fps + 1, checkMax = (model) => most * worstCost(model, look * picTokens(...frameSize(film, set.verify.width)) + 3 * picTokens(448, 448) + 3000, 6000);
+const OLD = { every: 3, batch: 40, width: 640 }, oldMax = Math.ceil((to - from) / OLD.every / OLD.batch) * worstCost(OPUS, OLD.batch * picTokens(...frameSize(film, OLD.width)) + 1500, 16000);
+const highest = (names.some((n) => n !== "opus") ? scanMax : 0) + (names.includes("haiku") ? checkMax(HAIKU) : 0) + (names.includes("hybrid") ? checkMax(SONNET) : 0) + (names.includes("opus") ? oldMax : 0);
+console.log(`${path.basename(file)}, ${Math.round((to - from) / 6) / 10} minutes from ${args.start}. ${truth.length} hand tags to find${skipped ? ` (${skipped} left out, since this doesn't look for them)` : ""}.`);
+console.log(`Models: ${names.join(", ")}. Still frames from the video go to Anthropic.`);
+console.log(`Estimated maximum cost: $${Math.min(highest, cap).toFixed(2)}${highest > cap ? ` (it would be up to $${highest.toFixed(2)} without the --max-usd limit)` : ""}. It usually costs much less.`);
+if (!args.yes) {
+  if (!process.stdin.isTTY) stop("Add --yes to run without being asked.");
+  const rl = createInterface({ input: process.stdin, output: process.stdout }), yes = await rl.question("Go ahead? (y/n) "); rl.close();
+  if (!/^y(es)?$/i.test(yes.trim())) stop("Nothing was sent.");
+}
+
+/** Counts money like the app does, with one limit over everything this run does. */
+let held = 0;
+const spent = [];
+const till = (who) => ({ hold(stage, model, usd) {
+  if (held + spent.reduce((n, s) => n + s.usd, 0) + usd > cap) throw new OverBudget();
+  held += usd;
+  return (uses) => { held -= usd; if (uses === "keep") spent.push({ who, stage, model, input: 0, output: 0, usd }); else for (const u of uses ?? []) spent.push({ who, stage, model: u.model, input: u.input + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), output: u.output, usd: costOf(u.model, u) }); };
+} });
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tapd-eval-")), notes = [];
+/** Three at a time, like the app. Reports whether the money lasted. */
+async function each(list, fn) {
+  let next = 0, enough = true;
+  await Promise.all([0, 1, 2].map(async () => { while (enough && next < list.length) { const i = next++; try { await fn(list[i], i); } catch (e) {
+    if (e instanceof OverBudget) enough = false; else if (hopeless(e)) throw new Error(`Anthropic refused the request: ${e.message}`); else notes.push(`One request failed: ${e.message}`); } } }));
+  if (!enough) notes.push(`Stopped at the $${cap} limit, so the numbers below cover less than the whole stretch.`);
+}
+const where = (who, model) => ({ film, dir, sport: SPORT, target, model, ask: asker(till(who)) }), took = {};
+
+/** The settings the app used before: one pass, a small frame every 3 seconds, 40 to a request. */
+async function single() {
+  const out = [], [w, h] = frameSize(film, OLD.width), ask = asker(till("opus")), groups = [];
+  for (let t = from; t < to; t += OLD.every * OLD.batch) groups.push(t);
+  await each(groups, async (start) => {
+    const at = fs.mkdtempSync(path.join(dir, "old-"));
+    await new Promise((ok, no) => { const c = spawn(process.env.FFMPEG_PATH || "ffmpeg", ["-loglevel", "error", "-ss", String(start), "-t", String(Math.min(to, start + OLD.every * OLD.batch) - start), "-i", file, "-an", "-vf", `fps=1/${OLD.every}:start_time=0:round=up,scale=${w}:${h}`, "-q:v", "4", path.join(at, "%05d.jpg")], { stdio: "inherit" }); c.on("error", no); c.on("close", (n) => (n ? no(new Error("FFmpeg stopped.")) : ok())); });
+    const pics = fs.readdirSync(at).sort().map((f, i) => ({ label: `${start + i * OLD.every}s`, data: fs.readFileSync(path.join(at, f)).toString("base64"), w, h }));
+    const { data } = await ask("scan", { model: OPUS, pics, max: 16000, effort: "medium",
+      prompt: `These are frames from a Basketball game, one every ${OLD.every} seconds, each labeled with its time. List the plays a coach would want to review. Only include plays the frames actually support; an empty list is a fine answer. "three" is a made three, "finish" any other made basket, "defense" a stop that isn't a steal or block, "big" a standout play. Our roster's jersey numbers: ${roster || "unknown"}.`,
+      schema: { type: "object", additionalProperties: false, required: ["plays"], properties: { plays: { type: "array", items: { type: "object", additionalProperties: false, required: ["seconds", "type", "jersey", "note"],
+        properties: { seconds: { type: "number" }, type: { type: "string", enum: sports.PLAY_TYPES.map((x) => x.id) }, jersey: { type: "string" }, note: { type: "string" } } } } } } });
+    // It couldn't say which team a play was by, so a number that isn't ours is the only sign that it's someone else's.
+    for (const x of data?.plays ?? []) if (finds.includes(x.type) && (target.mode !== "player" || !x.jersey || jerseyOf(x.jersey) === jersey)) out.push({ t: x.seconds, type: x.type, jersey: jerseyOf(x.jersey), loc: null });
+  });
+  return out;
+}
+
+const results = {};
+try {
+  let seen = [];
+  if (names.some((n) => n !== "opus")) {
+    const began = Date.now(), again = [], see = scouting ? scout : scan;
+    await each(parts, async (c, i) => { console.log(`Looking through part ${i + 1} of ${parts.length}`); const r = await see(where("scan", HAIKU), c.start, c.end); if (r.refused) again.push(c); seen.push(...r.found); });
+    await each(again, async (c) => { seen.push(...(await see(where("scan", SONNET.includes("haiku") ? "claude-sonnet-5-6" : SONNET), c.start, c.end)).found); });
+    seen = scouting ? mergeEvents(seen, set.same) : mergeFinds(seen, set.same).sort((a, b) => rank(b, target) - rank(a, target));
+    took.scan = Date.now() - began;
+  }
+  for (const name of names) {
+    const began = Date.now(), found = [];
+    if (name === "opus") found.push(...await single());
+    else {
+      const model = name === "haiku" ? HAIKU : SONNET, list = scouting ? toCheck(seen) : seen, todo = list.slice(0, most), dropped = new Set(), better = new Map();
+      console.log(`${name}: checking ${todo.length} plays`);
+      await each(todo, async (f) => { const v = await (scouting ? checkEvent : check)(where(name, model), f); if (!v) return; if (scouting ? !v.real : !v.keep || v.mine === "no") dropped.add(f); else better.set(f, { ...f, ...v, jersey: v.jersey || f.jersey }); });
+      if (scouting) found.push(...seen.filter((f) => !dropped.has(f)).map((f) => better.get(f) ?? f));
+      // Unchecked plays sit under "More possible plays" in the app, so they don't count as found.
+      else found.push(...mergeFinds([...better.values()], set.same));
+    }
+    took[name] = Date.now() - began;
+    results[name] = score(found.filter((f) => f.t >= from && f.t <= to), name);
+  }
+} catch (e) { stop(e.message); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+/** Pairs each hand tag with the nearest find of the same kind. One find can't answer for two tags. */
+function pair(tags, found) {
+  const pairs = tags.flatMap((h) => found.map((f) => ({ h, f, off: Math.abs(h.t - f.t) }))).filter((x) => x.off <= within).sort((a, b) => a.off - b.off), h = new Set(), f = new Set(), out = [];
+  for (const x of pairs) if (!h.has(x.h) && !f.has(x.f)) { h.add(x.h); f.add(x.f); out.push(x); }
+  return out;
+}
+function score(found, name) {
+  const mine = spent.filter((s) => s.who === name || (s.who === "scan" && name !== "opus")), sum = (k) => mine.reduce((n, s) => n + s[k], 0), usd = sum("usd"), ms = took[name] + (name === "opus" ? 0 : took.scan);
+  const cost = { tokensIn: sum("input"), tokensOut: sum("output"), usd, usdPerHour: usd / hours, usdFullGame: (usd / hours) * film.duration / 3600, seconds: ms / 1000 };
+  const right = (pairs, key, known) => { const n = pairs.filter((x) => known(x.h)); return n.length ? { right: n.filter((x) => x.f[key] === x.h[key]).length, of: n.length } : null; };
+  if (scouting) {
+    const categories = Object.fromEntries(sports.SCOUT_LABELS.map(({ id }) => { const a = truth.filter((h) => h.labels.includes(id)), b = found.filter((f) => f.labels.includes(id)), ok = pair(a, b); return [id, { found: ok.length, missed: a.length - ok.length, extra: b.length - ok.length }]; }));
+    const all = pair(truth, found);
+    return { categories, shot: right(all, "shot", (h) => h.shot && h.shot !== "unknown"), jersey: right(all, "jersey", (h) => h.jersey), cost, events: found };
+  }
+  const ok = pair(truth, found);
+  return { found: ok.length, missed: truth.length - ok.length, extra: found.length - ok.length, sameType: right(ok, "type", (h) => h.type), jersey: right(ok, "jersey", (h) => h.jersey), located: { right: found.filter((f) => f.loc && f.loc.conf >= 0.5).length, of: found.length }, cost, events: found };
+}
+
+const of = (x) => (x ? `${x.right} of ${x.of}` : "-"), money = (n) => `$${n.toFixed(3)}`, rows = {};
+for (const [name, r] of Object.entries(results)) {
+  const c = { "tokens in": r.cost.tokensIn, "tokens out": r.cost.tokensOut, cost: money(r.cost.usd), "cost per hour": money(r.cost.usdPerHour), "full game (est.)": money(r.cost.usdFullGame), "time taken": `${Math.round(r.cost.seconds)}s` };
+  rows[name] = scouting ? { "right shot type": of(r.shot), "right jersey": of(r.jersey), ...c } : { found: r.found, missed: r.missed, extra: r.extra, "right play type": of(r.sameType), "right jersey": of(r.jersey), "player located": of(r.located), ...c };
+  if (scouting) { console.log(`\n${name}`); console.table(r.categories); }
+}
+// Turned on its side, so it fits a normal window.
+console.log(); console.table(Object.fromEntries(Object.keys(Object.values(rows)[0]).map((k) => [k, Object.fromEntries(Object.entries(rows).map(([n, r]) => [n, r[k]]))])));
+console.log(`A find counts when it's within ${within} seconds of a hand tag${scouting ? " with the same label" : ""}. haiku and hybrid share one first look, so its cost is in both columns. Spent in all: ${money(spent.reduce((n, s) => n + s.usd, 0))}.`);
+for (const n of new Set(notes)) console.log(n);
+const out = path.resolve(args.out ?? `eval-${args.mode}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`);
+fs.writeFileSync(out, JSON.stringify({ video: path.basename(file), from, to, within, target, truth, results, spent, notes }, null, 2));
+console.log(`Details saved to ${out}`);

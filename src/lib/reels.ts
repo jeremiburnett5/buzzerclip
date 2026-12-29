@@ -7,7 +7,7 @@ import { enqueue, exec, FFMPEG, ffmpeg, probe } from "./ffmpeg";
 import { mailUrl } from "./mail";
 import { beatFile, holdSong, reelSong } from "./music";
 import { reelReady } from "./notify";
-import { defaultLook, INTRO, OUTRO, playType, type BuilderClip, type Look, type Player, type ReelKind, type Tag, type Team } from "./types";
+import { defaultLook, HOLD, holdOf, INTRO, OUTRO, playType, spotIn, type BuilderClip, type Look, type Player, type ReelKind, type Tag, type Team } from "./types";
 
 export type Clip = Tag & { file: string; has_audio: number; gw: number; gh: number; title: string; length: number };
 /** One play in a reel, in order. Without times, the play's own start and end are used. */
@@ -44,7 +44,8 @@ export function builderClips(playerId: string, kind: ReelKind): { clips: Builder
   const rest = clips.filter((c) => !top.includes(c))
     .sort((a, b) => b.starred - a.starred || playType(b.type).weight - playType(a.type).weight || a.t - b.t);
   return {
-    clips: [...top, ...rest].map(({ id, game_id, type, t, start, end, starred, title, length }) => ({ id, game_id, type, t, start, end, starred, title, length })),
+    clips: [...top, ...rest].map((c) => ({ id: c.id, game_id: c.game_id, type: c.type, t: c.t, start: c.start, end: c.end, starred: c.starred, spot_t: c.spot_t, title: c.title, length: c.length,
+      off_zoom: c.spot_t != null && !spotIn(c, 1080, 1920, true) })),
     picks: top.map((c) => c.id),
   };
 }
@@ -61,7 +62,7 @@ export function createReel(playerId: string, kind: ReelKind, cuts?: Cut[], look:
     return { ...c, start, end };
   });
   if (!chosen.length) throw new Error("Tag at least one play for this player first. Turnovers are left out unless starred.");
-  if (chosen.reduce((n, c) => n + c.end - c.start, 0) > LONGEST) throw new Error("A reel can be up to 10 minutes long. Take out or shorten some plays.");
+  if (chosen.reduce((n, c) => n + c.end - c.start + holdOf(c), 0) > LONGEST) throw new Error("A reel can be up to 10 minutes long. Take out or shorten some plays.");
   allow?.([...new Set(chosen.map((c) => c.game_id))]);
   return queueReel(playerId, kind, chosen, look);
 }
@@ -208,9 +209,16 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
 
     // Whole frames only, so each clip's sound and picture end together.
     const span = (c: Clip) => Math.max(15, Math.round((c.end - c.start) * 30)) / 30;
+    /** The spotlight a clip gets in this picture, with the frame it freezes on. */
+    const spotlight = (c: Clip) => {
+      const at = holdOf(c) ? spotIn(c, W, H, tall && look.framing === "zoomed") : null;
+      return at && { ...at, frame: Math.min(Math.round((c.spot_t! - c.start) * 30), Math.round(span(c) * 30) - 1) };
+    };
+    /** How long a clip runs in the reel. A spotlight adds the time it stands still. */
+    const runs = (c: Clip) => span(c) + (spotlight(c) ? HOLD : 0);
     let done = 0;
     const cut = async (c: Clip, i: number) => {
-      const len = span(c);
+      const film = span(c), len = runs(c), spot = spotlight(c);
       const inside = `scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`, fill = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
       // The backdrop is blurred at quarter size. It looks the same as boxblur=24:6 at full size and takes a fifth of the time.
       const picture = !tall ? `${inside},pad=${W}:${H}:-1:-1` : look.framing === "zoomed" ? fill
@@ -223,12 +231,25 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
         items.push({ text: "TAPD", size: 52, x: "(w-text_w)/2", y: 1540, color: "white@0.65" });
       } else if (look.labels) items.push({ text: `#${player.jersey} · ${play}`, size: 38 * u, x: String(Math.round(W * 0.035)), y: `h-text_h-${Math.round(H * 0.06)}`, color: "white@0.9", box: "0x09090b@0.55", pad: Math.round(14 * u) });
       const text = letter ? await new Card(dir, `c${i}`).draw(items) : "";
-      await ffmpeg(["-ss", c.start.toFixed(3), "-t", len.toFixed(3), "-i", path.join(dirs.games, c.file),
+      const fades = `afade=t=in:d=${fadeIn || 0.05},afade=t=out:st=${(len - (fadeOut || 0.08)).toFixed(3)}:d=${fadeOut || 0.08}`;
+      // The last frame is held if the film's picture stops a moment before its sound.
+      const tail = `setsar=1,tpad=stop=-1:stop_mode=clone${joins(len)}[v]`, sound = c.has_audio ? "0:a:0" : "1:a:0";
+      let graph = `[0:v:0]fps=30,format=yuv420p,${picture}${text},${tail};[${sound}]aresample=async=1:first_pts=0,apad,${fades}[a]`;
+      if (spot) {
+        const at = (spot.frame / 30).toFixed(3), ring = `ring${i}.png`, r = spot.size / 2, line = Math.max(3, spot.size * 0.028);
+        // A purple ring with a thin dark edge, so it shows on a light floor and a dark crowd alike.
+        const off = `abs(hypot(X-${r}+0.5,Y-${r}+0.5)-${(r - line * 2).toFixed(2)})`, edge = `clip(${(line * 1.6).toFixed(2)}-${off},0,1)`, core = `clip(${line.toFixed(2)}-${off},0,1)`;
+        await ffmpeg(["-f", "lavfi", "-i", `color=black:s=${spot.size}x${spot.size},format=rgba,geq=r='9+130*${core}':g='9+83*${core}':b='11+235*${core}':a='255*max(${core},0.55*${edge})'`, "-frames:v", "1", "-update", "1", ring], { cwd: dir });
+        // The picture freezes on one frame, and the game sound drops out until it moves again.
+        const same = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
+        graph = `[0:v:0]fps=30,format=yuv420p,${picture},loop=loop=${HOLD * 30}:size=1:start=${spot.frame},setpts=N/30/TB[p];movie=${ring}[ring];`
+          + `[p][ring]overlay=x=${Math.round(spot.x - r)}:y=${Math.round(spot.y - r)}:eof_action=repeat:enable='between(n,${spot.frame},${spot.frame + HOLD * 30})',format=yuv420p${text},${tail};`
+          + `[${sound}]aresample=async=1:first_pts=0,${same},apad,atrim=0:${film.toFixed(3)},asplit[a0][a1];[a0]atrim=0:${at},afade=t=out:st=${Math.max(0, spot.frame / 30 - 0.04).toFixed(3)}:d=0.04[b];`
+          + `anullsrc=r=48000:cl=stereo,${same},atrim=0:${HOLD}[q];[a1]atrim=${at},asetpts=PTS-STARTPTS,afade=t=in:d=0.04[e];[b][q][e]concat=n=3:v=0:a=1,apad,${fades}[a]`;
+      }
+      await ffmpeg(["-ss", c.start.toFixed(3), "-t", film.toFixed(3), "-i", path.join(dirs.games, c.file),
         ...(c.has_audio ? [] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]),
-        // The last frame is held if the film's picture stops a moment before its sound.
-        "-filter_complex", `[0:v:0]fps=30,format=yuv420p,${picture}${text},setsar=1,tpad=stop=-1:stop_mode=clone${joins(len)}[v]`,
-        "-map", "[v]", "-map", c.has_audio ? "0:a:0" : "1:a:0", "-t", len.toFixed(3),
-        "-af", `aresample=async=1:first_pts=0,apad,afade=t=in:d=${fadeIn || 0.05},afade=t=out:st=${(len - (fadeOut || 0.08)).toFixed(3)}:d=${fadeOut || 0.08}`,
+        "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", len.toFixed(3),
         ...enc, `clip${i}.mov`], { cwd: dir });
       run("UPDATE reels SET progress=? WHERE id=?", ++done / (clips.length + 1), id);
     };
@@ -263,7 +284,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
 
     const parts = [...(intro ? ["intro.mov"] : []), ...clips.map((_, i) => `clip${i}.mov`), ...(outro ? ["outro.mov"] : [])];
     await fsp.writeFile(path.join(dir, "list.txt"), parts.map((p) => `file '${p}'`).join("\n"));
-    const file = `${id}.mp4`, total = intro + clips.reduce((n, c) => n + span(c), 0) + outro, m = look.music;
+    const file = `${id}.mp4`, total = intro + clips.reduce((n, c) => n + runs(c), 0) + outro, m = look.music;
     let sound = ["-map", "0:v:0", "-map", "0:a:0"], song: string[] = [];
     if (m) {
       // As plain sound, a track repeats exactly on its last sample, however short it is.
@@ -284,7 +305,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
     run("DELETE FROM reel_clips WHERE reel_id=?", id);
     clips.forEach((c, i) => {
       run("INSERT INTO reel_clips (reel_id,idx,type,title,t,at) VALUES (?,?,?,?,?,?)", id, i, c.type, c.title, moment(c), at);
-      at += span(c);
+      at += runs(c);
     });
     run("UPDATE reels SET status='ready', progress=1, file=?, duration=? WHERE id=?", file, p.duration, id);
     void reelReady(id);

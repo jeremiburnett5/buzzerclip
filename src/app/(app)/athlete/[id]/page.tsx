@@ -4,6 +4,7 @@ import { RecruitingForm } from "@/components/athlete-form";
 import { GameForm } from "@/components/forms";
 import { SampleNote } from "@/components/account";
 import { view } from "@/lib/access";
+import { findable } from "@/lib/autoclip";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { clock, type Game, type Player, type Team } from "@/lib/types";
@@ -43,7 +44,7 @@ export default async function AthletePage({ params, searchParams }: PageProps<"/
             <summary className="cursor-pointer p-5 hover:text-accent-hi"><span className="font-semibold">{missing ? "Add recruiting details for college matches" : "Edit recruiting details"}</span></summary>
             <div className="px-5 pb-5"><RecruitingForm id={id} player={p} team={alone ? team.name : undefined} /></div></details>}
         </div>
-        {!sample && <GameForm teamId={team.id} player={id} ytdlp={await hasTool(YTDLP, "--version")} />}
+        {!sample && <GameForm teamId={team.id} player={id} jersey={p.jersey} finder={{ auto: findable(team.sport), opponents: null }} ytdlp={await hasTool(YTDLP, "--version")} />}
       </div>
     </>
   );

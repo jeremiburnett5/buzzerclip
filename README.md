@@ -49,6 +49,44 @@ Leave off `--limit` for every program (roughly an hour or two). `--division=D3`,
 
 An email is saved only if the school prints it next to that coach, with the page and date it came from. Nothing is guessed. Sites that refuse automated visits are skipped, and the app links to their staff page instead. The contacts stay in `data/` and are never part of the code.
 
+## Finding plays automatically
+
+Off unless `.env.local` has both `ANTHROPIC_API_KEY` and `TAPD_AUTOCLIP=on`. The limits are in `.env.example`. Basketball only.
+
+- **Highlights.** Give a jersey number and color with the upload. When the video is ready, a fast model looks at one frame a second, then a stronger one checks each possible play. The plays wait on a review screen, and nothing is tagged until someone keeps it.
+- **Scouting.** Coaches can pick "Scout an opponent" and a jersey color. The clips go straight into albums on the Scouting page, which only that coach can open. Albums also work by hand with all of this off.
+
+Each game is searched once. It stops at its spending limit and keeps what it found, and it carries on after a restart. What each call cost is in the `ai_usage` table and the server log. Costs never show in the app outside development.
+
+**What leaves your computer.** Still frames from the game film are sent to Anthropic, the company behind the Claude models. Game film can show minors, including players on the other team, so get whatever permission your school or league asks for first. Anthropic's terms for the API decide how long it keeps them. The newest models need a 30-day retention setting on the account, so expect up to about 30 days and check the current terms. Tapd deletes its own copy of the frames as soon as each game is done. The film, clips and notes stay in `data/` until you delete the game or opponent. Players are told apart only by jersey number, jersey color and where they are on the court. There is no face recognition.
+
+If you turn on the optional tracking service, short clips go to wherever you run it. See `vision/README.md`.
+
+### Measure it on a real game
+
+1. Upload a game and tag 10 to 15 minutes of it by hand in the Film Room. The more careful the tags, the more the numbers mean.
+2. Copy the game's id from the end of the Film Room's address, then run:
+
+       npm run eval:autoclip -- --game <game id> --start 10:00 --minutes 15 --target-jersey 23 --target-color white
+
+It shows the most it could cost and asks before it sends anything. It stops at `--max-usd` (3 unless you change it). It prints a table and saves the details to an `eval-….json` file. `--models haiku,hybrid,opus` compares the cheap setup, the one the app uses (hybrid) and the old single pass. `--within 5` accepts plays up to 5 seconds off. `--yes` skips the question.
+
+For a video that isn't in Tapd, use `--video game.mp4 --tags tags.json`. Times are seconds into the whole video, or "12:34":
+
+    [
+      { "t": 612.5, "type": "three", "jersey": "23" },
+      { "t": "14:05", "type": "steal" }
+    ]
+
+For scouting, add `--mode scout --target-color white`. Tags take one or more labels, and the rest is optional:
+
+    [
+      { "t": 640, "labels": ["scoring", "fastbreak"], "shot": "rim", "jersey": "4" },
+      { "t": 702, "labels": ["turnover"] }
+    ]
+
+Labels are `scoring`, `turnover`, `fastbreak`, `allowed` and `freethrow`. Shots are `three`, `rim` and `midrange`. With `--game`, it uses the clips you added to that opponent's albums by hand.
+
 ## What is not real yet
 
 - **Email checks.** Nobody has to prove they own the email they sign up with.
@@ -80,11 +118,13 @@ This is the only version meant for the public. It holds just the made-up demo te
 - `src/lib/recover.ts` restarts video work that a server restart cut off, `src/lib/notify.ts` sends the "ready" emails
 - `src/lib/music.ts` handles reel music. The beats in `public/audio/beats` are made from scratch by `scripts/make-beats.mjs` (`npm run beats`)
 - `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
-- `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
+- `src/lib/sports.ts` has the play types, clip lengths and what the AI is asked for. `src/lib/plays.ts` finds and checks plays, `src/lib/autoclip.ts` runs that in the background, `src/lib/model.ts` makes the AI calls within the budget, `src/lib/cost.ts` has the prices
+- `src/lib/review.ts` turns kept plays into tags, `src/lib/albums.ts` has the scouting albums and their exports, `src/lib/target.ts` reads who to look for
+- `src/lib/ai.ts` reads roster photos. `vision/` is the optional tracking service
 - `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table
 
 ## Test
 
     npm run build && npm run test:e2e
 
-Runs the whole pipeline with generated video in a throwaway folder, `.testdata`.
+Runs the whole pipeline with generated video in a throwaway folder, `.testdata`. The second half checks automatic clipping and scouting in `.testdata-clips`, with made-up answers in place of the AI, so it costs nothing.

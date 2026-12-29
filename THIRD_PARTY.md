@@ -1,5 +1,9 @@
 # Third-party work in this project
 
+## Player tracking (optional, in `vision/`)
+
+`vision/team.py` is copied from Roboflow Sports under the MIT license. Its notice is at the top of the file. The packages the service installs are listed in `vision/README.md`.
+
 ## Interface motion
 
 `src/components/motion.tsx` is adapted from two MIT-licensed libraries.
