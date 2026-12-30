@@ -1,12 +1,13 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ffmpeg } from "./ffmpeg";
+import { exec, FFMPEG, ffmpeg } from "./ffmpeg";
 import { picTokens, type Asker, type Pic } from "./model";
-import { isPlayType, RESULTS, SCOUT_LABELS, SHOTS, TURNOVERS, type PlayType, type ScoutLabel, type Sport, type Target } from "./sports";
+import { isPlayType, RESULTS, SCOUT_LABELS, SHOTS, TURNOVERS, UNSURE, type PlayType, type ScoutLabel, type Sport, type Target } from "./sports";
 
 // Looks for plays in game film. Knows nothing about the database, so the evaluation script runs exactly what the app does.
 
-export type Film = { file: string; duration: number; width: number; height: number };
+/** `times` are the seconds worth looking at, from `pace`. Without them, every second is. */
+export type Film = { file: string; duration: number; width: number; height: number; times?: number[] };
 /** Where a player is: when, how far across and down the picture from 0 to 1, and how sure the model is. */
 export type Loc = { t: number; x: number; y: number; conf: number };
 export type Find = { t: number; type: PlayType; confidence: number; jersey: string; note: string; loc: Loc | null };
@@ -35,31 +36,84 @@ export function frameSize(film: Pick<Film, "width" | "height">, long: number): [
 
 // Well under Haiku's 100,000-token price step, with room for the instructions.
 const TOKENS = 89_000, FRAMES = 100;
+/** The moments of a stretch of film that get a picture. */
+export function sampled(film: Film, fps: number, from: number, to: number) {
+  return film.times?.filter((t) => t >= from && t < to) ?? Array.from({ length: Math.max(0, Math.ceil((to - from) * fps - 1e-6)) }, (_, i) => from + i / fps);
+}
+
 /** Splits film into stretches that each fit one request under 100,000 tokens. Neighbours share a few seconds, so a play on the line is seen whole. */
 export function chunks(film: Film, sport: Sport, scout: boolean, from = 0, to = film.duration) {
   const { scan } = scout ? sport.scouting : sport.highlights, [w, h] = frameSize(film, scan.width);
-  const len = Math.max(scan.overlap * 2, Math.min(FRAMES, Math.floor(TOKENS / picTokens(w, h))) / scan.fps), out: { start: number; end: number }[] = [];
-  for (let start = from; ; start += len - scan.overlap) {
-    const end = Math.min(to, start + len);
-    out.push({ start, end });
+  const most = Math.max(scan.overlap * 2, Math.min(FRAMES, Math.floor(TOKENS / picTokens(w, h)))), times = sampled(film, scan.fps, from, to), out: { start: number; end: number }[] = [];
+  for (let i = 0; ; ) {
+    const end = times[i + most] ?? to;
+    out.push({ start: i ? times[i] : from, end });
     if (end >= to) return out;
+    i = Math.max(i + 1, times.findIndex((t) => t >= end - scan.overlap));
   }
 }
 
-/** Takes pictures from the film at a steady rate. The first is at `from`. */
-async function grab(film: Film, from: number, to: number, fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string): Promise<Pic[]> {
+/** A still camera is what a timeout looks like, but also a free throw or a patient offense. No possession outlasts a 35-second shot clock, so past that it's a break. */
+const PACE = { apart: 1.9, panning: 6, still: 3.5, slow: 5, longStill: 36, longSlow: 8, margin: 4, breakEvery: 10, slowEvery: 2 };
+/** Turns how much the picture changed between moments into the seconds worth looking at. Undefined when the camera never moves, because then stillness says nothing. */
+export function timesFrom(moves: { t: number; by: number }[], from: number, to: number): number[] | undefined {
+  const middle = (list: { by: number }[]) => list.map((m) => m.by).sort((a, b) => a - b)[list.length >> 1] ?? 0, mid = middle(moves);
+  if (moves.length < 30 || mid < PACE.panning) return undefined;
+  // The middle of five, so one nudge of the camera or a cut doesn't end a quiet stretch.
+  const calm = moves.map((_, i) => middle(moves.slice(Math.max(0, i - 2), i + 3)));
+  const runs = (under: number, long: number) => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < moves.length; i++) {
+      if (calm[i] >= under) continue;
+      const first = i;
+      while (i + 1 < moves.length && calm[i + 1] < under) i++;
+      if (moves[i].t - moves[first].t >= long) out.push([moves[first].t, moves[i].t]);
+    }
+    return out;
+  };
+  const slow = runs(Math.min(PACE.slow, mid * 0.55), PACE.longSlow), still = runs(Math.min(PACE.still, mid * 0.4), PACE.longStill), out: number[] = [];
+  // A shot goes up just before the camera swings the other way, so the last seconds of a quiet stretch are seen in full.
+  const inside = (list: [number, number][], t: number) => list.some(([a, b]) => t > a + PACE.margin && t < b - PACE.margin);
+  for (let t = from; t < to; t++) if (!out.length || t - out.at(-1)! >= (inside(still, t) ? PACE.breakEvery : inside(slow, t) ? PACE.slowEvery : 1)) out.push(t);
+  return out;
+}
+
+/** Finds timeouts and slow play by how much the picture moves, so they get fewer pictures. Runs here and costs nothing. */
+export async function pace(film: Film, from = 0, to = film.duration): Promise<number[] | undefined> {
+  const measure = async (quick: boolean) => {
+    const said = await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "4", ...(quick ? ["-skip_frame", "nokey"] : []), "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", film.file, "-an",
+      "-vf", `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${PACE.apart})',scale=96:54,format=yuv420p,signalstats,metadata=mode=print:key=lavfi.signalstats.YDIF:file=-`, "-f", "null", "-"], { low: true });
+    return [...said.matchAll(/pts_time:([\d.]+)\s+lavfi\.signalstats\.YDIF=([\d.]+)/g)].slice(1).map((m) => ({ t: from + Number(m[1]), by: Number(m[2]) }));
+  };
+  // Reading only the film's complete pictures takes seconds, but some films have too few of them.
+  const quick = await measure(true);
+  return timesFrom(quick.length * 3 >= to - from ? quick : await measure(false), from, to);
+}
+
+/** Takes pictures at moments that sit on a grid of `fps` a second, counted from the first. */
+async function grab(film: Film, times: number[], fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string): Promise<Pic[]> {
+  if (!times.length) return [];
   const at = await fsp.mkdtemp(path.join(dir, "f-"));
   try {
+    const from = times[0], wanted = times.map((t) => `eq(n,${Math.round((t - from) * fps)})`).join("+");
     // Rounding up makes picture n the one on screen at exactly n/fps.
-    await ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", film.file, "-an", "-vf", `fps=${fps}:start_time=0:round=up,${vf}`, "-threads", "1", "-q:v", "4", path.join(at, "%05d.jpg")], { low: true });
+    await ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (times.at(-1)! - from + 1 / fps).toFixed(3), "-i", film.file, "-an", "-vf", `fps=${fps}:start_time=0:round=up,select='${wanted}',${vf}`, "-fps_mode", "passthrough", "-threads", "1", "-q:v", "4", path.join(at, "%05d.jpg")], { low: true });
     const files = (await fsp.readdir(at)).sort();
-    return await Promise.all(files.map(async (f, i) => ({ label: label(from + i / fps), data: (await fsp.readFile(path.join(at, f))).toString("base64"), w, h })));
+    return await Promise.all(files.map(async (f, i) => ({ label: label(times[i]), data: (await fsp.readFile(path.join(at, f))).toString("base64"), w, h })));
   } finally { await fsp.rm(at, { recursive: true, force: true }); }
 }
-const frames = (film: Film, from: number, to: number, fps: number, long: number, dir: string) => {
+const frames = (film: Film, times: number[], fps: number, long: number, dir: string) => {
   const size = frameSize(film, long);
-  return grab(film, from, to, fps, dir, `scale=${size[0]}:${size[1]}`, size, secs);
+  return grab(film, times, fps, dir, `scale=${size[0]}:${size[1]}`, size, secs);
 };
+const half = (t: number) => Math.round(t * 2) / 2;
+/** The pictures around one moment, large near it and small further out. `also` is a moment that has to be among the large ones. */
+async function around(film: Film, t: number, v: Sport["highlights"]["verify"], dir: string, [near, far]: [number, number], also?: number) {
+  const on = (list: readonly number[]) => list.map((by) => half(t) + by).filter((x) => x >= 0 && x < film.duration - 0.1);
+  const close = [...new Set([...on(v.near), ...(also === undefined ? [] : [also])])].sort((a, b) => a - b), rest = on(v.far).filter((x) => !close.includes(x));
+  const [a, b] = await Promise.all([frames(film, close, 2, near, dir), frames(film, rest, 2, far, dir)]);
+  return { from: Math.min(...close, ...rest), to: Math.max(...close, ...rest), pics: [...a, ...b].sort((x, y) => parseFloat(x.label) - parseFloat(y.label)) };
+}
 const sized = (pics: Pic[]) => (pics.length ? `Every frame is ${pics[0].w} by ${pics[0].h} pixels.\n\n` : "");
 /** Models place things best in pixels, so they answer in pixels and we store fractions. */
 function place(p: { location_seconds: number; x: number; y: number; location_confidence: number }, pic: Pic | undefined, from: number, to: number): Loc | null {
@@ -74,7 +128,7 @@ type Seen<T> = { ok: boolean; refused: boolean; found: T[] };
 const within = (t: number, from: number, to: number) => Number.isFinite(t) && t >= from - 1 && t <= to + 1;
 
 export async function scan({ film, dir, sport, target, ask, model }: Where, start: number, end: number): Promise<Seen<Find>> {
-  const set = sport.highlights, pics = await frames(film, start, end, set.scan.fps, set.scan.width, dir);
+  const set = sport.highlights, pics = await frames(film, sampled(film, set.scan.fps, start, end), set.scan.fps, set.scan.width, dir);
   if (!pics.length) return { ok: true, refused: false, found: [] };
   type Raw = { seconds: number; type: string; confidence: number; jersey: string; note: string; location_seconds: number; x: number; y: number; location_confidence: number };
   const r = await ask<{ plays: Raw[] }>("scan", { model, pics, prompt: sized(pics) + set.scanPrompt(target), effort: "medium", max: 8000,
@@ -103,23 +157,22 @@ export function rank(f: Pick<Find, "jersey" | "confidence">, target: Target) {
 
 /** Looks again at one play, closer and with a stronger model. Null when there was no usable answer. */
 export async function check({ film, dir, sport, target, ask, model }: Where, f: Find): Promise<Checked | null> {
-  const { verify: v, ...set } = sport.highlights, grid = (t: number) => Math.round(t * v.fps) / v.fps;
-  const from = Math.max(0, grid(f.t - v.before)), to = Math.min(film.duration, f.t + v.after), spot = Math.max(from, grid(f.t - set.spotLead));
-  const pics = await frames(film, from, to, v.fps, v.width, dir);
+  const { verify: v, ...set } = sport.highlights, spot = Math.max(0, half(f.t) - set.spotLead);
+  const { pics, from, to } = await around(film, f.t, v, dir, [v.width, v.farWidth], spot), marked = pics.find((p) => p.label === secs(spot));
   if (!pics.length) return null;
   if (f.loc) {
     // A square around the player, a third of the picture's height or so, cut from the full-size film.
     const side = Math.round((Math.max(film.width, film.height) * 0.22) / 2) * 2, at = (n: number, all: number) => Math.round(clamp(n * all - side / 2, 0, Math.max(0, all - side)));
     const s = Math.min(side, film.width, film.height), a = Math.max(0, f.loc.t - 0.5);
-    pics.push(...await grab(film, a, Math.min(film.duration, a + 1.1), 2, dir, `crop=${s}:${s}:${at(f.loc.x, film.width)}:${at(f.loc.y, film.height)},scale=448:448`, [448, 448], (t) => `Close-up at ${secs(t)}`));
+    pics.push(...await grab(film, [a, a + 0.5, a + 1].filter((x) => x < film.duration), 2, dir, `crop=${s}:${s}:${at(f.loc.x, film.width)}:${at(f.loc.y, film.height)},scale=448:448`, [448, 448], (t) => `Close-up at ${secs(t)}`));
   }
   const r = await ask<{ keep: boolean; type: string; seconds: number; confidence: number; target: "yes" | "no" | "unsure"; jersey: string; note: string; x: number; y: number; location_confidence: number }>("check", {
-    model, pics, prompt: sized(pics) + set.verifyPrompt(target, { t: +f.t.toFixed(1), type: f.type, jersey: f.jersey, note: f.note }, spot), effort: "low", max: 6000,
+    model, pics, prompt: (marked ? `The frame labeled ${marked.label} is ${marked.w} by ${marked.h} pixels.\n\n` : "") + set.verifyPrompt(target, { t: +f.t.toFixed(1), type: f.type, jersey: f.jersey, note: f.note }, spot), effort: "low", max: 6000,
     schema: thing({ keep: { type: "boolean" }, type: pick(set.finds), seconds: num, confidence: num, target: pick(["yes", "no", "unsure"]), jersey: text, note: text, x: num, y: num, location_confidence: num }) });
   const d = r.data;
   if (!d) return null;
   return { keep: !!d.keep, type: isPlayType(d.type) ? d.type : f.type, t: within(d.seconds, from, to) ? clamp(d.seconds, 0, film.duration) : f.t, confidence: sure(d.confidence),
-    mine: ["yes", "no"].includes(d.target) ? d.target : "unsure", jersey: jerseyOf(d.jersey), note: note(d.note) || f.note, loc: place({ ...d, location_seconds: spot }, pics[0], from, to) };
+    mine: ["yes", "no"].includes(d.target) ? d.target : "unsure", jersey: jerseyOf(d.jersey), note: note(d.note) || f.note, loc: place({ ...d, location_seconds: spot }, marked, from, to) };
 }
 
 /** Keeps a scouting clip between its shortest and longest, with the key moment inside. */
@@ -142,7 +195,7 @@ export const labelsOf = (v: unknown): ScoutLabel[] => {
 };
 
 export async function scout({ film, dir, sport, target, ask, model }: Where, start: number, end: number): Promise<Seen<Event>> {
-  const set = sport.scouting, pics = await frames(film, start, end, set.scan.fps, set.scan.width, dir);
+  const set = sport.scouting, pics = await frames(film, sampled(film, set.scan.fps, start, end), set.scan.fps, set.scan.width, dir);
   if (!pics.length) return { ok: true, refused: false, found: [] };
   type Raw = Event & { seconds: number; location_seconds: number; x: number; y: number; location_confidence: number };
   const r = await ask<{ events: Raw[] }>("scan", { model, pics, prompt: sized(pics) + set.scanPrompt(target), effort: "medium", max: 8000,
@@ -168,8 +221,6 @@ export function mergeEvents(events: Event[], apart: number): Event[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
-/** Below this, a scouting clip is marked "Check this". */
-export const UNSURE = 0.6;
 const ORDER: ScoutLabel[] = ["scoring", "turnover", "fastbreak", "allowed", "freethrow"];
 /** The events worth a second look, most useful first: unsure ones, and baskets with no jersey. */
 export const toCheck = <T extends Pick<Event, "labels" | "confidence" | "jersey" | "t">>(events: T[]) => {
@@ -177,16 +228,46 @@ export const toCheck = <T extends Pick<Event, "labels" | "confidence" | "jersey"
   return events.filter((e) => e.confidence < UNSURE || (e.labels.includes("scoring") && !e.jersey)).sort((a, b) => at(a) - at(b) || a.t - b.t);
 };
 
-export async function checkEvent({ film, dir, sport, target, ask, model }: Where, e: Pick<Event, "t" | "labels" | "jersey" | "note">) {
-  const { verify: v, ...set } = sport.scouting, from = Math.max(0, Math.round((e.t - v.before) * v.fps) / v.fps), to = Math.min(film.duration, e.t + v.after);
-  const pics = await frames(film, from, to, v.fps, v.width, dir);
+type Told = Pick<Event, "t" | "labels" | "jersey" | "note">;
+export async function checkEvent({ film, dir, sport, target, ask, model }: Where, e: Told) {
+  // Pictures cost the small model next to nothing, so it gets bigger ones.
+  const { verify: v, ...set } = sport.scouting, { pics, from, to } = await around(film, e.t, v, dir, model.includes("haiku") ? [set.scan.width, v.width] : [v.width, v.farWidth]);
   if (!pics.length) return null;
-  const { data: d } = await ask<Event & { real: boolean; seconds: number }>("check", { model, pics, prompt: set.verifyPrompt(target, { t: +e.t.toFixed(1), labels: e.labels, jersey: e.jersey, note: e.note }), effort: "low", max: 6000,
-    schema: thing({ real: { type: "boolean" }, seconds: num, ...EVENT }) });
+  const [w, h] = frameSize(film, model.includes("haiku") ? set.scan.width : v.width);
+  const { data: d } = await ask<Event & { real: boolean; seconds: number; location_seconds: number; x: number; y: number; location_confidence: number }>("check", { model, pics, prompt: `The frames up to ${secs(half(e.t) + v.near.at(-1)!)} are ${w} by ${h} pixels. Later ones are smaller and only there for the score.\n\n` + set.verifyPrompt(target, { t: +e.t.toFixed(1), labels: e.labels, jersey: e.jersey, note: e.note }), effort: "low", max: 6000,
+    schema: thing({ real: { type: "boolean" }, seconds: num, ...EVENT, ...PLACE }) });
   if (!d) return null;
   const labels = labelsOf(d.labels);
   return { real: !!d.real && labels.length > 0, ...tidyEvent({ labels, shot: d.shot, turnover: d.turnover, result: d.result }), t: within(d.seconds, from, to) ? clamp(d.seconds, 0, film.duration) : e.t,
-    confidence: sure(d.confidence), jersey: jerseyOf(d.jersey) || e.jersey, note: note(d.note) || e.note };
+    confidence: sure(d.confidence), jersey: jerseyOf(d.jersey) || e.jersey, note: note(d.note) || e.note,
+    loc: place(d, pics.find((p) => p.w === w), from, Math.min(to, half(e.t) + v.near.at(-1)!)) };
+}
+
+/** Reads the scorer's number from pieces of the film at its full size, where a number is about twice as big as in a whole picture. Empty unless it's clearly the scorer's. */
+async function readScorer({ film, dir, target, ask, model }: Where, loc: Loc, what: string) {
+  // Wide enough that a moving camera or a rough position still leaves the player inside.
+  const side = Math.min(Math.round(Math.max(film.width, film.height) / 8) * 2, film.width, film.height), out = clamp(side, 448, 640), at = (n: number, all: number) => Math.round(clamp(n * all - side / 2, 0, all - side));
+  const mid = half(loc.t), times = [-1, -0.5, 0, 0.5, 1].map((by) => mid + by).filter((t) => t >= 0 && t < film.duration - 0.1);
+  const pics = await grab(film, times, 2, dir, `crop=${side}:${side}:${at(loc.x, film.width)}:${at(loc.y, film.height)},scale=${out}:${out}`, [out, out], secs);
+  const { data } = await ask<{ jersey: string }>("jersey", { model, pics, effort: "low", max: 3000, schema: thing({ jersey: text }),
+    prompt: `These are full-size pieces of basketball film, half a second apart, around the player who scored. The jersey is ${target.color}. What happened: ${what}\n\nFind the player in ${target.color} who takes the shot, usually near the middle at ${secs(mid)}, and follow them through the pictures. Give their jersey number if you can clearly read it in at least one. Give an empty string if you can't read it, or can't tell which player took the shot. Never give a teammate's number. Identify players only by jersey number and color.` });
+  return jerseyOf(data?.jersey);
+}
+
+/** A second look by the small model, then the scorer's number from full-size crops. Where that doesn't settle it, the stronger model looks at the whole play too:
+ * when the small one saw something else, wasn't sure, or nobody could agree on who scored. */
+export async function recheck(where: Where, small: string, e: Told) {
+  if (small === where.model) return checkEvent(where, e);
+  const v = await checkEvent({ ...where, model: small }, e);
+  if (v?.real && v.confidence >= 0.6 && v.labels.join() === e.labels.join()) {
+    if (!v.labels.includes("scoring")) { if (v.jersey === e.jersey || !e.jersey) return v; }
+    else {
+      const read = v.loc ? await readScorer(where, v.loc, v.note) : "";
+      if (read && (!v.jersey || v.jersey === read) && (!e.jersey || e.jersey === read)) return { ...v, jersey: read };
+    }
+  }
+  const sure = await checkEvent(where, e);
+  return sure?.real && sure.labels.includes("scoring") && !sure.jersey && sure.loc ? { ...sure, jersey: await readScorer(where, sure.loc, sure.note) } : sure;
 }
 
 /** Reads one player's number from a few close-ups of their shirt. Empty when it can't be read. */

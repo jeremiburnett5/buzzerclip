@@ -53,8 +53,9 @@ An email is saved only if the school prints it next to that coach, with the page
 
 Off unless `.env.local` has both `ANTHROPIC_API_KEY` and `TAPD_AUTOCLIP=on`. The limits are in `.env.example`. Basketball only.
 
-- **Highlights.** Give a jersey number and color with the upload. When the video is ready, a fast model looks at one frame a second, then a stronger one checks each possible play. The plays wait on a review screen, and nothing is tagged until someone keeps it.
-- **Scouting.** Coaches can pick "Scout an opponent" and a jersey color. The clips go straight into albums on the Scouting page, which only that coach can open. Albums also work by hand with all of this off.
+- **Highlights.** Give a jersey number and color with the upload. When the video is ready, a fast model looks through the game, then a stronger one checks each possible play. The plays wait on a review screen, and nothing is tagged until someone keeps it.
+- **Scouting.** Coaches can pick "Scout an opponent" and a jersey color. The clips go straight into albums on the Scouting page, which only that coach can open. Albums also work by hand with all of this off. Clips that need a second look get one from the fast model, and from the stronger one only where that doesn't settle it. The scorer's jersey number is read from full-size crops.
+- **Fewer pictures when nothing is happening.** Before anything is sent, FFmpeg measures how much the picture moves. Play gets a picture every second, slow play every 2 seconds, and a camera that stands still for 36 seconds or more (a timeout or halftime) every 10. It can't read a stopped clock, and it does nothing on film from a camera that never moves. Anything under 70% sure is marked "Check this".
 
 Each game is searched once. It stops at its spending limit and keeps what it found, and it carries on after a restart. What each call cost is in the `ai_usage` table and the server log. Costs never show in the app outside development.
 
@@ -69,7 +70,7 @@ If you turn on the optional tracking service, short clips go to wherever you run
 
        npm run eval:autoclip -- --game <game id> --start 10:00 --minutes 15 --target-jersey 23 --target-color white
 
-It shows the most it could cost and asks before it sends anything. It stops at `--max-usd` (3 unless you change it). It prints a table and saves the details to an `eval-….json` file. `--models haiku,hybrid,opus` compares the cheap setup, the one the app uses (hybrid) and the old single pass. `--within 5` accepts plays up to 5 seconds off. `--yes` skips the question.
+It shows the most it could cost and asks before it sends anything. It stops at `--max-usd` (3 unless you change it). It prints a table and saves the details to an `eval-….json` file. `--models haiku,hybrid,opus` compares the cheap setup, the one the app uses (hybrid) and the old single pass. `--within 5` accepts plays up to 5 seconds off. `--yes` skips the question. Most of the wait is sending pictures, so a slow upload speed makes a slow run. The saved file lists each request with its size and time.
 
 For a video that isn't in Tapd, use `--video game.mp4 --tags tags.json`. Times are seconds into the whole video, or "12:34":
 

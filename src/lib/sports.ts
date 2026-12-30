@@ -41,8 +41,8 @@ export type Target = { mode: "player" | "team" | "scout"; jersey: string; color:
 /** How film is sampled. `width` is the long edge in pixels, `overlap` the seconds two neighbouring requests share. */
 type Settings = {
   scan: { fps: number; width: number; overlap: number };
-  /** The window checked around a possible play, in seconds before and after it. */
-  verify: { fps: number; width: number; before: number; after: number };
+  /** The pictures for a closer look, in seconds from the key moment: large ones around it, and small ones for what led up to it and what the score did next. */
+  verify: { near: readonly number[]; width: number; far: readonly number[]; farWidth: number };
   /** Two finds of the same play type this close together are one play. */
   same: number;
   /** Seconds before the key moment that the spotlight freezes on. */
@@ -61,7 +61,10 @@ type Scouting = Settings & {
 };
 export type Sport = { name: string; highlights: Highlights; scouting: Scouting };
 
-const SAMPLING: Settings = { scan: { fps: 1, width: 1280, overlap: 10 }, verify: { fps: 2, width: 960, before: 6, after: 4 }, same: 4, spotLead: 1.5 };
+const SAMPLING: Settings = { scan: { fps: 1, width: 1280, overlap: 10 }, verify: { near: Array.from({ length: 21 }, (_, i) => i / 2 - 6), width: 960, far: [7, 10], farWidth: 640 }, same: 4, spotLead: 1.5 };
+/** Below this, a play is marked "Check this". */
+export const UNSURE = 0.7;
+const RATE = "usually one per second and further apart when play is slow or stopped";
 const LABELED = "Each frame is labeled with its time in the game film, in seconds.";
 const SKIP = "Ignore replays, warmups, halftime, timeouts and crowd shots.";
 const who = (t: Target) => t.mode === "player"
@@ -74,7 +77,7 @@ const BASKETBALL: Sport = {
   highlights: {
     ...SAMPLING,
     finds: ["three", "finish", "assist", "steal", "block", "defense", "big"],
-    scanPrompt: (t) => `These are still frames from a basketball game, one per second. ${LABELED}
+    scanPrompt: (t) => `These are still frames from a basketball game, ${RATE}. ${LABELED}
 
 ${who(t)}${t.roster ? ` Jersey numbers on our roster: ${t.roster}.` : ""}
 
@@ -98,7 +101,7 @@ Then look only at the frame labeled ${spot}s. Find the player who made the play 
   scouting: {
     ...SAMPLING,
     clip: { pre: 7, post: 3, min: 8, max: 20 },
-    scanPrompt: (t) => `These are still frames from a basketball game, one per second. ${LABELED}
+    scanPrompt: (t) => `These are still frames from a basketball game, ${RATE}. ${LABELED}
 
 A coach is scouting the team in ${t.color} jerseys. Call them the scouted team. List these events:
 - "scoring": the scouted team makes a field goal. Give the shot type: "three", "rim" for a layup, dunk or tip-in, "midrange", or "unknown".
@@ -116,7 +119,9 @@ A coach is scouting the team in ${t.color} jerseys. A first pass marked this mom
 
 Labels: "scoring" is a field goal made by the team in ${t.color}, "freethrow" a free throw they made, "turnover" the team in ${t.color} losing the ball without shooting, "fastbreak" that team pushing in transition whether or not it scores, "allowed" a field goal made by the other team. Use every label that fits. If none fits, say it is not real.
 
-Give the exact time of the key moment, the shot type, turnover type and result where they apply, your confidence from 0 to 1, and the jersey number of the ${t.color} player if you can read it, otherwise an empty string. A visible scoreboard is good extra evidence. Identify players only by jersey number and color.`,
+Give the exact time of the key moment, the shot type, turnover type and result where they apply, your confidence from 0 to 1, and the jersey number of the ${t.color} player if you can read it, otherwise an empty string. A visible scoreboard is good extra evidence. It can take several seconds to change, so compare the first frames with the last: if the score never changes, the shot almost certainly missed.
+
+If the team in ${t.color} scored, also pick the frame that best shows the player who scored, as the shot leaves their hand or just before. Give its time, the pixel position of the middle of their chest in that frame, and how sure you are of that position from 0 to 1. Use 0 for all of these if nobody in ${t.color} scored or you can't tell who did. Identify players only by jersey number and color.`,
   },
 };
 

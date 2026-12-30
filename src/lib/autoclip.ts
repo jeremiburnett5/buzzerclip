@@ -8,8 +8,8 @@ import { enqueueAi } from "./ffmpeg";
 import { asker, hopeless, OverBudget, tooBusy, type Asker, type Till } from "./model";
 import { costOf } from "./cost";
 import { playsFailed, playsReady } from "./notify";
-import { check, checkEvent, chunks, mergeEvents, mergeFinds, rank, readJersey, scan, scout, toCheck, UNSURE, type Event, type Film, type Find, type Loc } from "./plays";
-import { autoclipFor, playType, type ScoutLabel, type Sport, type Target } from "./sports";
+import { check, chunks, mergeEvents, mergeFinds, pace, rank, readJersey, recheck, scan, scout, toCheck, type Event, type Film, type Find, type Loc } from "./plays";
+import { autoclipFor, playType, UNSURE, type ScoutLabel, type Sport, type Target } from "./sports";
 import { clock, type Candidate, type Game, type Player } from "./types";
 import { follow, visionOn } from "./vision";
 
@@ -173,6 +173,11 @@ async function work(gameId: string) {
   let how = "failed";
   try {
     await fsp.mkdir(dir, { recursive: true });
+    if (stageOf(gameId) === "scan") {
+      r.say("Finding plays… 0%");
+      // Knowing where nothing happens only saves money, so a failure here means looking at every second.
+      r.film.times = await pace(r.film).catch((e) => { console.warn("[autoclip] pace:", (e as Error).message); return undefined; });
+    }
     const inBudget = await (g.clip_mode === "scout" ? scoutGame(r) : clipGame(r)), gap = missed(gameId);
     const note = !inBudget ? `Stopped early to stay within this game's limit. ${gap ? `Not searched: ${gap}.` : "Some plays weren't double-checked."}` : gap ? `Part of the game couldn't be searched: ${gap}.` : "";
     const n = one<{ n: number }>(g.clip_mode === "scout" ? "SELECT count(*) n FROM scout_clips WHERE game_id=? AND source='ai' AND hidden=0" : "SELECT count(*) n FROM ai_candidates WHERE game_id=? AND status IN ('checked','unchecked')", gameId)!.n;
@@ -263,7 +268,7 @@ function settle(r: Run) {
   db().transaction(() => {
     for (const c of all<Candidate>("SELECT * FROM ai_candidates WHERE game_id=? AND status IN ('checked','unchecked')", r.g.id)) {
       const who = r.target.mode === "player" && c.mine === "yes" ? by(r.target.jersey) : by(c.jersey);
-      const keep = c.status === "checked" && c.mine === "yes" && c.confidence >= 0.7 && !!who;
+      const keep = c.status === "checked" && c.mine === "yes" && c.confidence >= UNSURE && !!who;
       const spot = c.status === "checked" && c.loc_t != null && c.loc_conf >= spotlight && c.loc_t <= c.t && c.loc_t >= c.t - playType(c.type).pre + 0.5;
       run("UPDATE ai_candidates SET player_id=?, review=?, spot_by=? WHERE id=?", who, keep ? "keep" : "", spot ? "auto" : "", c.id);
     }
@@ -320,14 +325,14 @@ async function scoutGame(r: Run) {
   if (stageOf(id) === "track") {
     ok = await track(r, async (j, seen) => { if (seen.jersey) run("UPDATE scout_clips SET jersey=? WHERE id=? AND edited=0", seen.jersey, j.ref); }, (j) => ({ t: j.start, loc: JSON.parse(j.result ?? "null") as Loc | null })) && ok;
     db().transaction(() => {
-      toCheck(rows()).slice(0, envNumber("SCOUT_MAX_VERIFY", 40)).forEach((c, i) => addJob(id, "check", i, c.t, c.t, c.id));
+      toCheck(rows()).slice(0, envNumber("SCOUT_MAX_VERIFY", 60)).forEach((c, i) => addJob(id, "check", i, c.t, c.t, c.id));
       moveTo(id, "check");
     })();
   }
   if (stageOf(id) === "check") ok = await each(r, "check", (n, of) => `Checking clips… ${n} of ${of}`, async (j) => {
     const c = rows().find((x) => x.id === j.ref);
     if (!c) return { status: "done" };
-    const v = await checkEvent({ ...where, model: verifyModel() }, c);
+    const v = await recheck({ ...where, model: verifyModel() }, SCAN_MODEL, c);
     if (!v) return { status: "failed" };
     if (!v.real) {
       // A clip the coach has put in an album stays, marked to check.

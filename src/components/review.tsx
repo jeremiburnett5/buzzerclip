@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import { UNSURE } from "@/lib/sports";
 import { clock, PLAY_TYPES, playType, type Candidate, type Game, type Player, type PlayType, type ReelKind } from "@/lib/types";
 import { Err, useSubmit } from "./forms";
 import { ReelBuilder } from "./reel-builder";
@@ -40,7 +41,7 @@ function Card({ c, game, players, onChange }: { c: Candidate; game: Game; player
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="stat">{clock(c.t)}</span>
         <select aria-label="Play type" className="h-9 cursor-pointer rounded-md bg-white/7 px-2 text-sm font-semibold" value={c.type} onChange={(e) => onChange({ type: e.target.value as PlayType })}>{PLAY_TYPES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-        <span className="text-sm text-dim tabular-nums">{Math.round(c.confidence * 100)}% sure</span>
+        <span className="text-sm text-dim tabular-nums">{Math.round(c.confidence * 100)}% sure{c.confidence < UNSURE && <span className="text-chalk"> · Check this</span>}</span>
         <button type="button" aria-pressed={circle} className="ml-auto h-9 cursor-pointer text-sm font-semibold text-accent-hi hover:underline" onClick={() => setCircle(!circle)}>{circle ? "Show clip" : c.spot_by ? "Player circled" : "Circle player"}</button>
       </div>
       {c.note && <p className="text-sm break-words text-dim">{c.note}</p>}

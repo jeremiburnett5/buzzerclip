@@ -26,7 +26,7 @@ try {
 
 const [{ env, envNumber }, { asker, askTokens, OverBudget, picTokens, worstCost, hopeless }, { costOf }, sports, plays, { probe }] =
   await Promise.all(["env", "model", "cost", "sports", "plays", "ffmpeg"].map((f) => import(`../src/lib/${f}.ts`)));
-const { check, checkEvent, chunks, frameSize, jerseyOf, labelsOf, mergeEvents, mergeFinds, rank, scan, scout, toCheck } = plays;
+const { check, checkEvent, chunks, pace, recheck, sampled, frameSize, jerseyOf, labelsOf, mergeEvents, mergeFinds, rank, scan, scout, toCheck } = plays;
 const SPORT = sports.autoclipFor("Basketball"), scouting = args.mode === "scout";
 if (!["highlights", "scout"].includes(args.mode)) stop('--mode is "highlights" or "scout".');
 if (!process.env.ANTHROPIC_API_KEY && env("AI") !== "on") stop("This needs an Anthropic key. Put ANTHROPIC_API_KEY in .env.local, then run it again.");
@@ -75,10 +75,15 @@ const skipped = hand.filter((h) => h.t >= from && h.t <= to && !scouting && (!fi
 const truth = hand.filter((h) => h.t >= from && h.t <= to && (scouting || (finds.includes(h.type) && (target.mode !== "player" || !h.jersey || h.jersey === jersey))));
 if (!truth.length) stop(`There are no hand tags between ${from}s and ${Math.round(to)}s${args.game ? ". Tag that part of the game in the Film Room first" : ""}.`);
 
+console.log("Looking for timeouts and slow play");
+const paceBegan = Date.now();
+film.times = await pace(film, from, to).catch(() => undefined);
+const paceMs = Date.now() - paceBegan;
 // The most it could cost: every request at its longest answer, and every check used.
-const set = scouting ? SPORT.scouting : SPORT.highlights, most = scouting ? envNumber("SCOUT_MAX_VERIFY", 40) : envNumber("AUTOCLIP_MAX_VERIFY", 60), parts = chunks(film, SPORT, scouting, from, to);
-const words = (s) => ({ pics: [], prompt: s, schema: {} }), scanMax = parts.reduce((n, c) => n + worstCost(HAIKU, (c.end - c.start) * set.scan.fps * picTokens(...frameSize(film, set.scan.width)) + askTokens(words(set.scanPrompt(target))) + 800, 8000), 0);
-const look = (set.verify.before + set.verify.after) * set.verify.fps + 1, checkMax = (model) => most * worstCost(model, look * picTokens(...frameSize(film, set.verify.width)) + 3 * picTokens(448, 448) + 3000, 6000);
+const set = scouting ? SPORT.scouting : SPORT.highlights, most = scouting ? envNumber("SCOUT_MAX_VERIFY", 60) : envNumber("AUTOCLIP_MAX_VERIFY", 60), parts = chunks(film, SPORT, scouting, from, to);
+const words = (s) => ({ pics: [], prompt: s, schema: {} }), scanMax = parts.reduce((n, c) => n + worstCost(HAIKU, sampled(film, set.scan.fps, c.start, c.end).length * picTokens(...frameSize(film, set.scan.width)) + askTokens(words(set.scanPrompt(target))) + 800, 8000), 0);
+const v = set.verify, size = (long) => picTokens(...frameSize(film, long)), pics = (near, far) => (v.near.length + 1) * size(near) + v.far.length * size(far) + 3 * picTokens(448, 448) + 3000;
+const checkMax = (model) => most * (worstCost(model, model === HAIKU && scouting ? pics(set.scan.width, v.width) : pics(v.width, v.farWidth), 6000) + (scouting && model !== HAIKU ? worstCost(HAIKU, pics(set.scan.width, v.width), 6000) + 2 * worstCost(model, 5 * picTokens(640, 640) + 1500, 3000) : 0));
 const OLD = { every: 3, batch: 40, width: 640 }, oldMax = Math.ceil((to - from) / OLD.every / OLD.batch) * worstCost(OPUS, OLD.batch * picTokens(...frameSize(film, OLD.width)) + 1500, 16000);
 const highest = (names.some((n) => n !== "opus") ? scanMax : 0) + (names.includes("haiku") ? checkMax(HAIKU) : 0) + (names.includes("hybrid") ? checkMax(SONNET) : 0) + (names.includes("opus") ? oldMax : 0);
 console.log(`${path.basename(file)}, ${Math.round((to - from) / 6) / 10} minutes from ${args.start}. ${truth.length} hand tags to find${skipped ? ` (${skipped} left out, since this doesn't look for them)` : ""}.`);
@@ -106,7 +111,10 @@ async function each(list, fn) {
     if (e instanceof OverBudget) enough = false; else if (hopeless(e)) throw new Error(`Anthropic refused the request: ${e.message}`); else notes.push(`One request failed: ${e.message}`); } } }));
   if (!enough) notes.push(`Stopped at the $${cap} limit, so the numbers below cover less than the whole stretch.`);
 }
-const where = (who, model) => ({ film, dir, sport: SPORT, target, model, ask: asker(till(who)) }), took = {};
+/** Times each request and counts the pictures it carried, to show where a slow run spends its time. */
+const calls = [];
+const timed = (who) => { const ask = asker(till(who)); return async (stage, a) => { const began = Date.now(); try { return await ask(stage, a); } finally { calls.push({ who, stage, model: a.model, pictures: a.pics.length, mb: +(a.pics.reduce((n, p) => n + p.data.length, 0) / 1e6).toFixed(2), seconds: (Date.now() - began) / 1000 }); } }; };
+const where = (who, model) => ({ film, dir, sport: SPORT, target, model, ask: timed(who) }), took = {};
 
 /** The settings the app used before: one pass, a small frame every 3 seconds, 40 to a request. */
 async function single() {
@@ -134,7 +142,7 @@ try {
     await each(parts, async (c, i) => { console.log(`Looking through part ${i + 1} of ${parts.length}`); const r = await see(where("scan", HAIKU), c.start, c.end); if (r.refused) again.push(c); seen.push(...r.found); });
     await each(again, async (c) => { seen.push(...(await see(where("scan", SONNET.includes("haiku") ? "claude-sonnet-5-6" : SONNET), c.start, c.end)).found); });
     seen = scouting ? mergeEvents(seen, set.same) : mergeFinds(seen, set.same).sort((a, b) => rank(b, target) - rank(a, target));
-    took.scan = Date.now() - began;
+    took.scan = Date.now() - began + paceMs;
   }
   for (const name of names) {
     const began = Date.now(), found = [];
@@ -142,7 +150,7 @@ try {
     else {
       const model = name === "haiku" ? HAIKU : SONNET, list = scouting ? toCheck(seen) : seen, todo = list.slice(0, most), dropped = new Set(), better = new Map();
       console.log(`${name}: checking ${todo.length} plays`);
-      await each(todo, async (f) => { const v = await (scouting ? checkEvent : check)(where(name, model), f); if (!v) return; if (scouting ? !v.real : !v.keep || v.mine === "no") dropped.add(f); else better.set(f, { ...f, ...v, jersey: v.jersey || f.jersey }); });
+      await each(todo, async (f) => { const v = await (scouting ? (name === "hybrid" ? recheck(where(name, model), HAIKU, f) : checkEvent(where(name, model), f)) : check(where(name, model), f)); if (!v) return; if (scouting ? !v.real : !v.keep || v.mine === "no") dropped.add(f); else better.set(f, { ...f, ...v, jersey: v.jersey || f.jersey }); });
       if (scouting) found.push(...seen.filter((f) => !dropped.has(f)).map((f) => better.get(f) ?? f));
       // Unchecked plays sit under "More possible plays" in the app, so they don't count as found.
       else found.push(...mergeFinds([...better.values()], set.same));
@@ -173,14 +181,15 @@ function score(found, name) {
 
 const of = (x) => (x ? `${x.right} of ${x.of}` : "-"), money = (n) => `$${n.toFixed(3)}`, rows = {};
 for (const [name, r] of Object.entries(results)) {
-  const c = { "tokens in": r.cost.tokensIn, "tokens out": r.cost.tokensOut, cost: money(r.cost.usd), "cost per hour": money(r.cost.usdPerHour), "full game (est.)": money(r.cost.usdFullGame), "time taken": `${Math.round(r.cost.seconds)}s` };
+  const c = { "tokens in": r.cost.tokensIn, "tokens out": r.cost.tokensOut, cost: money(r.cost.usd), "cost per hour": money(r.cost.usdPerHour), "full game (est.)": money(r.cost.usdFullGame), "time taken": `${Math.round(r.cost.seconds)}s`, 'marked "Check this"': r.events.filter((e) => e.confidence < sports.UNSURE).length };
   rows[name] = scouting ? { "right shot type": of(r.shot), "right jersey": of(r.jersey), ...c } : { found: r.found, missed: r.missed, extra: r.extra, "right play type": of(r.sameType), "right jersey": of(r.jersey), "player located": of(r.located), ...c };
   if (scouting) { console.log(`\n${name}`); console.table(r.categories); }
 }
 // Turned on its side, so it fits a normal window.
 console.log(); console.table(Object.fromEntries(Object.keys(Object.values(rows)[0]).map((k) => [k, Object.fromEntries(Object.entries(rows).map(([n, r]) => [n, r[k]]))])));
+console.log(`Looked at ${sampled(film, set.scan.fps, from, to).length} of ${Math.ceil(to - from)} seconds, and sent ${Math.round(calls.reduce((n, c) => n + c.mb, 0))} MB of pictures.`);
 console.log(`A find counts when it's within ${within} seconds of a hand tag${scouting ? " with the same label" : ""}. haiku and hybrid share one first look, so its cost is in both columns. Spent in all: ${money(spent.reduce((n, s) => n + s.usd, 0))}.`);
 for (const n of new Set(notes)) console.log(n);
 const out = path.resolve(args.out ?? `eval-${args.mode}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`);
-fs.writeFileSync(out, JSON.stringify({ video: path.basename(file), from, to, within, target, truth, results, spent, notes }, null, 2));
+fs.writeFileSync(out, JSON.stringify({ video: path.basename(file), from, to, within, target, truth, results, spent, calls, notes }, null, 2));
 console.log(`Details saved to ${out}`);

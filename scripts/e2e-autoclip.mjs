@@ -54,8 +54,8 @@ const GAMES = {
   gold: { bill: 40e6, // Charged for the first stretch only, so its play is always found.
     scan: (from) => (from === 0 ? [play(20, "three", 0.9, "23")] : []), check: {} },
   green: { slow: true, scan: (from) => [play(from + 15, "finish", 0.9, "23")], check: { 15: verdict(15, "finish", "yes", "23"), 105: verdict(105, "finish", "yes", "23") } },
-  red: { scan: (from) => (from === 0 ? [event(20, ["scoring"], { shot: "three", jersey: "4" }), event(40, ["turnover"], { turnover: "bad pass" }), event(60, ["fastbreak"], { result: "missed" }), event(80, ["scoring"], { shot: "rim", ...at(79, 320, 180) }), event(95, ["scoring", "freethrow"])] : [event(112, ["allowed"], { shot: "midrange", confidence: 0.4 })]),
-    check: { 112: { real: false, seconds: 112, labels: [], shot: "unknown", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "" } } },
+  red: { scan: (from) => (from === 0 ? [event(20, ["scoring"], { shot: "three", jersey: "4" }), event(40, ["turnover"], { turnover: "bad pass" }), event(60, ["fastbreak"], { result: "missed", confidence: 0.65 }), event(80, ["scoring"], { shot: "rim", ...at(79, 320, 180) }), event(95, ["scoring", "freethrow"])] : [event(112, ["allowed"], { shot: "midrange", confidence: 0.4 })]),
+    check: { 60: { real: true, seconds: 60, labels: ["fastbreak"], shot: "unknown", turnover: "unknown", result: "missed", confidence: 0.8, jersey: "", note: "", ...no }, 80: { real: true, seconds: 80, labels: ["scoring"], shot: "rim", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "layup", ...at(79, 320, 180) }, 112: { real: false, seconds: 112, labels: [], shot: "unknown", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "" } } },
   blue: { scan: (from) => (from === 0 ? [event(30, ["scoring", "fastbreak"], { shot: "rim", result: "made", jersey: "4" })] : []), check: {} },
 };
 const asked = [], mail = [];
@@ -114,6 +114,28 @@ try {
       assert.equal(c[0].start, 0); assert.equal(c.at(-1).end, 5400);
       for (const [i, x] of c.entries()) { assert.ok((x.end - x.start) * (imageTokens(width * k, height * k) + 12) < 95_000); if (i) assert.equal(c[i - 1].end - x.start, 10); }
     }
+  });
+
+  await check("timeouts and slow play get fewer pictures, and nothing is left out for long", async () => {
+    const { chunks, pace, sampled, timesFrom } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts");
+    // A panning camera: play, a 60-second timeout, play, a 20-second free throw, play.
+    const by = (t) => (t > 200 && t <= 260 ? 1 : t > 400 && t <= 420 ? 4 : 20), moves = Array.from({ length: 300 }, (_, i) => ({ t: (i + 1) * 2, by: by((i + 1) * 2) })), times = timesFrom(moves, 0, 600), count = (a, b) => times.filter((t) => t >= a && t < b).length;
+    assert.equal(count(0, 200), 200, "play is seen every second"); assert.ok(count(210, 250) <= 5, "a timeout is hardly looked at"); assert.ok(count(404, 416) >= 6 && count(404, 416) <= 9, "a free throw still is"); assert.equal(count(416, 600), 184);
+    assert.ok(times.every((t, i) => !i || t - times[i - 1] <= 10)); assert.equal(timesFrom(moves.map((m) => ({ ...m, by: 2 })), 0, 600), undefined, "a camera that never moves says nothing");
+    const film = { file: "", duration: 600, width: 1920, height: 1080, times }, c = chunks(film, autoclipFor("Basketball"), true); assert.equal(c[0].start, 0); assert.equal(c.at(-1).end, 600); assert.deepEqual([...new Set(c.flatMap((x) => sampled(film, 1, x.start, x.end)))], times); assert.ok(c.every((x) => sampled(film, 1, x.start, x.end).length <= 73)); for (const [i, x] of c.entries()) if (i) assert.ok(c[i - 1].end - x.start >= 1);
+    // The same from a real file: 80 seconds of movement around a minute of nothing.
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=40,scroll=h=0.07", "-f", "lavfi", "-i", "color=gray:s=320x180:r=10:d=60", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=40,scroll=h=0.07", "-filter_complex", "[0][1][2]concat=n=3", "-c:v", "libx264", "-preset", "ultrafast", "pace.mp4");
+    const seen = await pace({ file: path.join(work, "pace.mp4"), duration: 140, width: 320, height: 180 }); assert.ok(seen, "movement was found"); assert.ok(seen.filter((t) => t >= 49 && t < 94).length <= 6); assert.ok(seen.filter((t) => t < 40).length === 40 && seen.filter((t) => t >= 100).length >= 39);
+  });
+
+  await check("a scorer's number comes from full-size crops, and the stronger model steps in when they don't settle it", async () => {
+    const { recheck } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts"), film = { file: path.join(work, "game.mp4"), duration: 120, width: 640, height: 360 }, dir = path.join(work, "crops"); fs.mkdirSync(dir);
+    const look = async (crops, small, strong) => { const calls = [], v = await recheck({ film, dir, sport: autoclipFor("Basketball"), target: { mode: "scout", jersey: "", color: "white", roster: "" }, model: "claude-sonnet-5-6", ask: async (stage, a) => {
+      calls.push([stage, a.model.split("-")[1], a.pics.length]); if (stage === "jersey") assert.ok(a.pics.every((p) => p.w === 448 && p.h === 448));
+      else { assert.equal(a.pics.at(-1).label, "50s", "the score is seen ten seconds on"); assert.equal(a.pics.length, 23); }
+      const base = { real: true, seconds: 40, labels: ["scoring"], shot: "rim", turnover: "", result: "", confidence: 0.9, jersey: "", note: "", ...at(39.5, 320, 180) }; return { refused: false, data: stage === "jersey" ? { jersey: crops.shift() } : { ...base, ...(a.model.includes("haiku") ? small : strong) } }; } }, "claude-haiku-5-5", { t: 40, labels: ["scoring"], jersey: "", note: "" }); return [v.jersey, calls.map((c) => c.slice(0, 2).join(" ")).join(", ")]; };
+    assert.deepEqual(await look(["2"], {}, {}), ["2", "check haiku, jersey sonnet"]); assert.deepEqual(await look([""], {}, { jersey: "3" }), ["3", "check haiku, jersey sonnet, check sonnet"]);
+    assert.deepEqual(await look(["2"], { jersey: "7" }, { jersey: "2" }), ["2", "check haiku, jersey sonnet, check sonnet"], "two readings that differ aren't trusted"); assert.deepEqual(await look(["4"], { real: false }, {}), ["4", "check haiku, check sonnet, jersey sonnet"]); assert.deepEqual(fs.readdirSync(dir), []);
   });
 
   await start({ TAPD_VISION_URL: `http://127.0.0.1:${VISION}/`, TAPD_VISION_SECRET: SECRET });
@@ -185,6 +207,7 @@ try {
     scout1 = await game1({ team_id: empty, title: "East film", clip_mode: "scout", opponent_name: "East High", target_color: "Red" });
     const { game: g } = await searched(scout1); assert.equal(g.ai_status, "done", g.ai_message); opp = g.opponent_id; book = await call(`/api/opponents/${opp}`);
     assert.deepEqual(book.clips.map((c) => [c.t, c.labels.join("+"), c.shot, c.turnover, c.result, c.jersey]), [[20, "scoring", "three", "", "", "4"], [40, "turnover", "", "bad pass", "", ""], [60, "fastbreak", "", "", "missed", ""], [80, "scoring", "rim", "", "", "5"], [95, "freethrow", "", "", "", ""]]);
+    const looks = (t) => asked.filter((a) => a.color === "red" && a.stage === "check" && a.body.messages[0].content.at(-1).text.includes(`near ${t}s`)).map((a) => a.model); assert.deepEqual(looks(60), ["claude-haiku-5-5"], "the small model settles it"); assert.deepEqual(looks(112), ["claude-haiku-5-5", "claude-sonnet-5-6"], "only the stronger one can throw a clip out");
     assert.equal(seenBySecret.length, 1); assert.ok(asked.some((a) => a.stage === "jersey" && a.model === "claude-haiku-5-5"), "the shirt number came from the tracking service's close-ups");
     assert.ok(book.clips.every((c) => c.end - c.start >= 8 && c.end - c.start <= 20 && c.start < c.t && c.end > c.t)); assert.ok(mail.some((m) => m.subject === "Your scouting clips are ready" && m.text.includes(`/scouting/${opp}`)));
   });
@@ -250,7 +273,7 @@ try {
     const r = result("eval.json"); assert.deepEqual(Object.keys(r), ["haiku", "hybrid"]); assert.deepEqual([r.hybrid.found, r.hybrid.missed, r.hybrid.extra], [2, 1, 0]); assert.deepEqual(r.hybrid.jersey, { right: 1, of: 1 }); assert.ok(Math.abs(r.hybrid.cost.usd - 0.123) < 1e-6, `${r.hybrid.cost.usd}`); assert.ok(r.haiku.cost.usd < 0.02);
     assert.equal(asked.slice(n).filter((a) => a.stage === "scan").length, 2, "both share one first look");
     const s = write("scout.json", [{ t: 21, labels: ["scoring"], shot: "three", jersey: "4" }, { t: 60, label: "fastbreak" }, { t: 100, type: "turnover" }]); await run([...video, "--mode", "scout", "--tags", s, "--target-color", "red", "--minutes", "2", "--yes", "--out", path.join(work, "scout-eval.json")]);
-    const c = result("scout-eval.json").hybrid; assert.deepEqual([c.categories.scoring, c.categories.fastbreak, c.categories.turnover], [{ found: 1, missed: 0, extra: 1 }, { found: 1, missed: 0, extra: 0 }, { found: 0, missed: 1, extra: 1 }]); assert.deepEqual([c.shot, c.jersey], [{ right: 1, of: 1 }, { right: 1, of: 1 }]);
+    const c = result("scout-eval.json").hybrid; assert.equal(c.events.find((e) => e.t === 80).jersey, "5"); assert.deepEqual([c.categories.scoring, c.categories.fastbreak, c.categories.turnover], [{ found: 1, missed: 0, extra: 1 }, { found: 1, missed: 0, extra: 0 }, { found: 0, missed: 1, extra: 1 }]); assert.deepEqual([c.shot, c.jersey], [{ right: 1, of: 1 }, { right: 1, of: 1 }]);
   });
   console.log(`\n${passed} checks passed`);
 } catch (e) {
