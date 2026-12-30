@@ -8,12 +8,37 @@ import { isPlayType, RESULTS, SCOUT_LABELS, SHOTS, TURNOVERS, UNSURE, type PlayT
 // Looks for plays in game film. Knows nothing about the database, so the evaluation script runs exactly what the app does.
 
 /** `times` are the seconds worth looking at, from `pace`. Without them, every second is. `onCut` hears how long each batch of pictures took to cut. */
-export type Film = { file: string; duration: number; width: number; height: number; times?: number[]; onCut?: (seconds: number) => void };
+export type Film = { file: string; duration: number; width: number; height: number; times?: number[]; onCut?: (seconds: number) => void;
+  /** Set while `file` is an upload that's still being converted. `ready` gives the converted film, or null if that failed. The size above is the converted film's. */
+  early?: { file: string; ready: Promise<string | null> }; gone?: boolean };
+/** The video couldn't be converted, so there is nothing left to look at. */
+export class FilmGone extends Error { constructor() { super("The video couldn't be converted."); } }
+/** Waits for the converted film and moves over to it. */
+async function converted(film: Film) {
+  const file = await film.early?.ready;
+  if (!file) throw new FilmGone();
+  film.file = file;
+}
+/** Reads from the upload while it's being converted. If that doesn't work, or the upload is cleared away meanwhile, reads the converted film instead. */
+export async function reading<T>(film: Film, read: (file: string, early: boolean) => Promise<T>): Promise<T> {
+  for (;;) {
+    if (film.gone) throw new FilmGone();
+    const { file } = film, early = file === film.early?.file;
+    try { return await read(file, early); } catch (e) {
+      if (!early) throw e;
+      if (film.file !== file) continue;
+      console.warn("[autoclip] waiting for the converted video:", (e as Error).message);
+      await converted(film);
+    }
+  }
+}
 /** Where a player is: when, how far across and down the picture from 0 to 1, and how sure the model is. */
 export type Loc = { t: number; x: number; y: number; conf: number };
 export type Find = { t: number; type: PlayType; confidence: number; jersey: string; note: string; loc: Loc | null };
 export type Checked = Find & { keep: boolean; mine: "yes" | "no" | "unsure" };
-export type Event = { t: number; start: number; end: number; labels: ScoutLabel[]; shot: string; turnover: string; result: string; confidence: number; jersey: string; note: string; loc: Loc | null };
+export type Event = { t: number; start: number; end: number; labels: ScoutLabel[]; shot: string; turnover: string; result: string; confidence: number; jersey: string; note: string; loc: Loc | null;
+  /** How much the scoreboard went up, as the first look read it. */
+  points?: string };
 
 const num = { type: "number" }, text = { type: "string" };
 const pick = (list: readonly string[]) => ({ type: "string", enum: list });
@@ -22,6 +47,9 @@ const listOf = (name: string, props: Record<string, unknown>) => thing({ [name]:
 const ids = (list: readonly (readonly [string, string])[]) => list.map(([id]) => id);
 const PLACE = { location_seconds: num, x: num, y: num, location_confidence: num };
 const EVENT = { labels: { type: "array", items: pick(SCOUT_LABELS.map((l) => l.id)) }, shot: pick(ids(SHOTS)), turnover: pick(ids(TURNOVERS)), result: pick(ids(RESULTS)), confidence: num, jersey: text, note: text };
+/** What the scoreboard and the players say about a score, asked separately so a free throw can't pass as a basket. */
+const SCORE = { free_throw: { type: "boolean" }, points: pick(["0", "1", "2", "3", "unseen"]), scored_by: pick(["scouted", "other", "unseen"]) };
+type Score = { free_throw?: boolean; points?: string; scored_by?: string };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const sure = (n: unknown) => clamp(Number(n) || 0, 0, 1);
@@ -82,8 +110,8 @@ export function timesFrom(moves: { t: number; by: number }[], from: number, to: 
 /** Finds timeouts and slow play by how much the picture moves, so they get fewer pictures. Runs here and costs nothing. */
 export async function pace(film: Film, from = 0, to = film.duration): Promise<number[] | undefined> {
   const measure = async (quick: boolean) => {
-    const said = await exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "4", ...(quick ? ["-skip_frame", "nokey"] : []), "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", film.file, "-an",
-      "-vf", `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${PACE.apart})',scale=96:54,format=yuv420p,signalstats,metadata=mode=print:key=lavfi.signalstats.YDIF:file=-`, "-f", "null", "-"], { low: true });
+    const said = await reading(film, (file, early) => exec(FFMPEG, ["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "4", ...(quick ? ["-skip_frame", "nokey"] : []), "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", file, "-an",
+      "-vf", `select='isnan(prev_selected_t)+gte(t-prev_selected_t,${PACE.apart})',scale=96:54,format=yuv420p,signalstats,metadata=mode=print:key=lavfi.signalstats.YDIF:file=-`, "-f", "null", "-"], { low: early ? "first" : true }));
     return [...said.matchAll(/pts_time:([\d.]+)\s+lavfi\.signalstats\.YDIF=([\d.]+)/g)].slice(1).map((m) => ({ t: from + Number(m[1]), by: Number(m[2]) }));
   };
   // Reading only the film's complete pictures takes seconds, but some films have too few of them.
@@ -92,16 +120,30 @@ export async function pace(film: Film, from = 0, to = film.duration): Promise<nu
 }
 
 /** Takes pictures at moments that sit on a grid of `fps` a second, counted from the first. */
-const grab = (film: Film, times: number[], fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string): Promise<Pic[]> => !times.length ? Promise.resolve([]) : cut(async () => {
+const grab = async (film: Film, times: number[], fps: number, dir: string, vf: string, size: [number, number], label: (t: number) => string) => !times.length ? [] : reading(film, (file, early) => cut(async () => {
+  // Crops are placed by the converted film's size, and an upload can be bigger.
+  const pics = await shoot(file, times, fps, dir, early && vf.startsWith("crop") ? `scale=${film.width}:${film.height},${vf}` : vf, size, label, early);
+  if (early && pics.length < times.length && times[pics.length] < film.duration - 2) throw new Error(`only ${pics.length} of ${times.length} pictures could be read`);
+  return pics;
+}, film.onCut));
+async function shoot(file: string, times: number[], fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string, early = false): Promise<Pic[]> {
   const at = await fsp.mkdtemp(path.join(dir, "f-"));
   try {
     const from = times[0], wanted = times.map((t) => `eq(n,${Math.round((t - from) * fps)})`).join("+");
     // Rounding up makes picture n the one on screen at exactly n/fps.
-    await ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (times.at(-1)! - from + 1 / fps).toFixed(3), "-i", film.file, "-an", "-vf", `fps=${fps}:start_time=0:round=up,select='${wanted}',${vf}`, "-fps_mode", "passthrough", "-threads", "1", "-q:v", "4", path.join(at, "%05d.jpg")], { low: true });
+    await ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (times.at(-1)! - from + 1 / fps).toFixed(3), "-i", file, "-an", "-vf", `fps=${fps}:start_time=0:round=up,select='${wanted}',${vf}`, "-fps_mode", "passthrough", "-threads", "1", "-q:v", "4", path.join(at, "%05d.jpg")], { low: early ? "first" : true });
     const files = (await fsp.readdir(at)).sort();
     return await Promise.all(files.map(async (f, i) => ({ label: label(times[i]), data: (await fsp.readFile(path.join(at, f))).toString("base64"), w, h })));
   } finally { await fsp.rm(at, { recursive: true, force: true }); }
-}, film.onCut);
+}
+/** Whether pictures can be cut straight from an upload, tried near its start, middle and end. */
+export async function readable({ file, duration }: Film, dir: string) {
+  if (!(duration > 5)) return false;
+  try {
+    const got = await Promise.all([0, duration / 2, duration - 4].map((t) => shoot(file, [Math.floor(t), Math.floor(t) + 1], 1, dir, "scale=320:-2", [320, 180], secs)));
+    return got.every((p) => p.length === 2);
+  } catch { return false; }
+}
 const frames = (film: Film, times: number[], fps: number, long: number, dir: string) => {
   const size = frameSize(film, long);
   return grab(film, times, fps, dir, `scale=${size[0]}:${size[1]}`, size, secs);
@@ -191,20 +233,34 @@ export function tidyEvent<T extends Pick<Event, "labels" | "shot" | "turnover" |
 export const labelsOf = (v: unknown): ScoutLabel[] => {
   const got = SCOUT_LABELS.map((l) => l.id).filter((id) => Array.isArray(v) && v.includes(id));
   // A free throw is never a field goal too.
-  return got.includes("freethrow") ? got.filter((l) => l !== "scoring") : got;
+  return got.includes("freethrow") ? got.filter((l) => !BASKET.includes(l)) : got;
 };
+const BASKET: ScoutLabel[] = ["scoring", "allowed"];
+const isBasket = (labels: ScoutLabel[]) => labels.some((l) => BASKET.includes(l)), field = (points?: string) => points === "2" || points === "3";
+/** Holds the labels to the score. One point is always a free throw, and so are players lined up along the lane, unless the score went up by 2 or 3.
+ * A free throw by the other team, or one that didn't count, isn't an event. `before` is what an earlier look read. */
+export function byScore(labels: ScoutLabel[], s: Score, before = ""): ScoutLabel[] {
+  if (labels.includes("freethrow")) return s.scored_by === "other" || s.points === "0" ? [] : labels;
+  if (!isBasket(labels) || field(s.points) || !(s.points === "1" || s.free_throw || before === "1")) return labels;
+  return labels.includes("scoring") && s.scored_by !== "other" && s.points !== "0" ? ["freethrow"] : [];
+}
+/** The first look's answer. Where both signs agree it's settled, and where only one does, the play gets a second look. */
+function firstLook(labels: ScoutLabel[], s: Score) {
+  const held = byScore(labels, s), same = held.join() === labels.join();
+  return same || (s.free_throw && s.points === "1") ? { labels: held, doubt: false } : { labels, doubt: true };
+}
 
 export async function scout({ film, dir, sport, target, ask, model }: Where, start: number, end: number): Promise<Seen<Event>> {
   const set = sport.scouting, pics = await frames(film, sampled(film, set.scan.fps, start, end), set.scan.fps, set.scan.width, dir);
   if (!pics.length) return { ok: true, refused: false, found: [] };
-  type Raw = Event & { seconds: number; location_seconds: number; x: number; y: number; location_confidence: number };
+  type Raw = Event & Score & { seconds: number; location_seconds: number; x: number; y: number; location_confidence: number };
   const r = await ask<{ events: Raw[] }>("scan", { model, pics, prompt: sized(pics) + set.scanPrompt(target), effort: "medium", max: 8000,
-    schema: listOf("events", { seconds: num, start: num, end: num, ...EVENT, ...PLACE }) });
-  return { ok: !!r.data, refused: r.refused, found: (r.data?.events ?? []).filter((e) => within(e.seconds, start, end) && labelsOf(e.labels).length).map((e) => {
-    const t = clamp(e.seconds, 0, film.duration);
-    return tidyEvent({ t, ...fitClip(t, e.start, e.end, film.duration, set.clip), labels: labelsOf(e.labels), shot: e.shot, turnover: e.turnover, result: e.result,
-      confidence: sure(e.confidence), jersey: jerseyOf(e.jersey), note: note(e.note), loc: place(e, pics[0], start, end) });
-  }) };
+    schema: listOf("events", { seconds: num, start: num, end: num, ...EVENT, ...SCORE, ...PLACE }) });
+  return { ok: !!r.data, refused: r.refused, found: (r.data?.events ?? []).filter((e) => within(e.seconds, start, end)).map((e) => {
+    const t = clamp(e.seconds, 0, film.duration), { labels, doubt } = firstLook(labelsOf(e.labels), e);
+    return tidyEvent({ t, ...fitClip(t, e.start, e.end, film.duration, set.clip), labels, shot: e.shot, turnover: e.turnover, result: e.result, points: e.points ?? "",
+      confidence: Math.min(sure(e.confidence), doubt ? 0.5 : 1), jersey: jerseyOf(e.jersey), note: note(e.note), loc: place(e, pics[0], start, end) });
+  }).filter((e) => e.labels.length) };
 }
 
 /** A basket on a fast break is one moment, even when two requests each saw half of it. */
@@ -216,7 +272,7 @@ export function mergeEvents(events: Event[], apart: number): Event[] {
     const same = out.find((o) => Math.abs(o.t - e.t) <= apart && joins(o, e));
     if (!same) { out.push({ ...e }); continue; }
     const better = (a: string, b: string) => (!a || a === "unknown" ? b || a : a);
-    Object.assign(same, { labels: labelsOf([...same.labels, ...e.labels]), shot: better(same.shot, e.shot), turnover: better(same.turnover, e.turnover), result: better(same.result, e.result), jersey: same.jersey || e.jersey, loc: same.loc ?? e.loc });
+    Object.assign(same, { labels: labelsOf([...same.labels, ...e.labels]), shot: better(same.shot, e.shot), turnover: better(same.turnover, e.turnover), result: better(same.result, e.result), jersey: same.jersey || e.jersey, loc: same.loc ?? e.loc, points: better(same.points === "unseen" ? "" : same.points ?? "", e.points ?? "") });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -228,17 +284,17 @@ export const toCheck = <T extends Pick<Event, "labels" | "confidence" | "jersey"
   return events.filter((e) => e.confidence < UNSURE || (e.labels.includes("scoring") && !e.jersey)).sort((a, b) => at(a) - at(b) || a.t - b.t);
 };
 
-type Told = Pick<Event, "t" | "labels" | "jersey" | "note">;
+type Told = Pick<Event, "t" | "labels" | "jersey" | "note" | "points">;
 export async function checkEvent({ film, dir, sport, target, ask, model }: Where, e: Told) {
   // Pictures cost the small model next to nothing, so it gets bigger ones.
   const { verify: v, ...set } = sport.scouting, { pics, from, to } = await around(film, e.t, v, dir, model.includes("haiku") ? [set.scan.width, v.width] : [v.width, v.farWidth]);
   if (!pics.length) return null;
   const [w, h] = frameSize(film, model.includes("haiku") ? set.scan.width : v.width);
-  const { data: d } = await ask<Event & { real: boolean; seconds: number; location_seconds: number; x: number; y: number; location_confidence: number }>("check", { model, pics, prompt: `The frames up to ${secs(half(e.t) + v.near.at(-1)!)} are ${w} by ${h} pixels. Later ones are smaller and only there for the score.\n\n` + set.verifyPrompt(target, { t: +e.t.toFixed(1), labels: e.labels, jersey: e.jersey, note: e.note }), effort: "low", max: 6000,
-    schema: thing({ real: { type: "boolean" }, seconds: num, ...EVENT, ...PLACE }) });
+  const { data: d } = await ask<Event & Score & { real: boolean; seconds: number; location_seconds: number; x: number; y: number; location_confidence: number }>("check", { model, pics, prompt: `The frames up to ${secs(half(e.t) + v.near.at(-1)!)} are ${w} by ${h} pixels. Later ones are smaller and only there for the score.\n\n` + set.verifyPrompt(target, { t: +e.t.toFixed(1), labels: e.labels, jersey: e.jersey, note: e.note }), effort: "low", max: 6000,
+    schema: thing({ real: { type: "boolean" }, seconds: num, ...EVENT, ...SCORE, ...PLACE }) });
   if (!d) return null;
-  const labels = labelsOf(d.labels);
-  return { real: !!d.real && labels.length > 0, ...tidyEvent({ labels, shot: d.shot, turnover: d.turnover, result: d.result }), t: within(d.seconds, from, to) ? clamp(d.seconds, 0, film.duration) : e.t,
+  const labels = byScore(labelsOf(d.labels), d, isBasket(e.labels) ? e.points : "");
+  return { points: d.points ?? "", real: !!d.real && labels.length > 0, ...tidyEvent({ labels, shot: d.shot, turnover: d.turnover, result: d.result }), t: within(d.seconds, from, to) ? clamp(d.seconds, 0, film.duration) : e.t,
     confidence: sure(d.confidence), jersey: jerseyOf(d.jersey) || e.jersey, note: note(d.note) || e.note,
     loc: place(d, pics.find((p) => p.w === w), from, Math.min(to, half(e.t) + v.near.at(-1)!)) };
 }
@@ -259,7 +315,8 @@ async function readScorer({ film, dir, target, ask, model }: Where, loc: Loc, wh
 export async function recheck(where: Where, small: string, e: Told) {
   if (small === where.model) return checkEvent(where, e);
   const v = await checkEvent({ ...where, model: small }, e);
-  if (v?.real && v.confidence >= 0.6 && v.labels.join() === e.labels.join()) {
+  // A free throw is only settled here when the scoreboard shows its one point.
+  if (v?.real && v.confidence >= 0.6 && v.labels.join() === e.labels.join() && !(v.labels.includes("freethrow") && v.points !== "1")) {
     if (!v.labels.includes("scoring")) { if (v.jersey === e.jersey || !e.jersey) return v; }
     else {
       const read = v.loc ? await readScorer(where, v.loc, v.note) : "";

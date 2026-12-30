@@ -188,7 +188,7 @@ function migrate(d: Database.Database) {
     ["games", "clip_mode", "TEXT NOT NULL DEFAULT ''"], ["games", "target_jersey", "TEXT NOT NULL DEFAULT ''"], ["games", "target_color", "TEXT NOT NULL DEFAULT ''"],
     ["games", "opponent_id", "TEXT REFERENCES opponents(id) ON DELETE SET NULL"],
     // The moment a clip freezes on a player, and where they are.
-    ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
+    ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId); CREATE INDEX IF NOT EXISTS games_opponent ON games(opponent_id)");
   // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.

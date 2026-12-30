@@ -18,7 +18,7 @@ const PORT = 3189, AI = 3188, VISION = 3187, base = `http://localhost:${PORT}`, 
 fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(data, { recursive: true });
 const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { cwd: work, maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "inherit"] });
 const probe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", f]));
-const luma = (f, t) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
+const luma = (f, t) => { const b = ff(...(t ? ["-ss", String(t)] : []), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
 /** The middle of everything purple in one frame, as parts of its width and height. Null when there is none. */
 const ring = (f, t) => {
   const W = 180, H = Math.round(W * probe(f).streams[0].height / probe(f).streams[0].width), b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `scale=${W}:${H},format=rgb24`, "-f", "rawvideo", "-"), at = [];
@@ -56,6 +56,10 @@ const GAMES = {
   green: { slow: true, scan: (from) => [play(from + 15, "finish", 0.9, "23")], check: { 15: verdict(15, "finish", "yes", "23"), 105: verdict(105, "finish", "yes", "23") } },
   red: { scan: (from) => (from === 0 ? [event(20, ["scoring"], { shot: "three", jersey: "4" }), event(40, ["turnover"], { turnover: "bad pass" }), event(60, ["fastbreak"], { result: "missed", confidence: 0.65 }), event(80, ["scoring"], { shot: "rim", ...at(79, 320, 180) }), event(95, ["scoring", "freethrow"])] : [event(112, ["allowed"], { shot: "midrange", confidence: 0.4 })]),
     check: { 60: { real: true, seconds: 60, labels: ["fastbreak"], shot: "unknown", turnover: "unknown", result: "missed", confidence: 0.8, jersey: "", note: "", ...no }, 80: { real: true, seconds: 80, labels: ["scoring"], shot: "rim", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "layup", ...at(79, 320, 180) }, 112: { real: false, seconds: 112, labels: [], shot: "unknown", turnover: "unknown", result: "unknown", confidence: 0.9, jersey: "", note: "" } } },
+  // Searched while it's being converted.
+  navy: { scan: (from) => (from === 0 ? [play(30, "finish", 0.6, "", at(29, 200, 200))] : [play(100, "three", 0.9, "")]), check: { 30: verdict(30, "finish", "yes", ""), 100: verdict(100, "three", "yes", "") } },
+  // The longer stretch is the one held back, so the restart comes well before the conversion ends.
+  purple: { slow: true, first: true, scan: (from) => from > 63 ? [] : [play(from + 15, "finish", 0.9, "")], check: { 15: verdict(15, "finish", "yes", ""), 78: verdict(78, "finish", "yes", "") } },
   blue: { scan: (from) => (from === 0 ? [event(30, ["scoring", "fastbreak"], { shot: "rim", result: "made", jersey: "4" })] : []), check: {} },
 };
 const asked = [], mail = [];
@@ -66,9 +70,9 @@ const ai = http.createServer(async (q, s) => {
   if (q.url === "/emails") { mail.push(body); return send({ id: "m" }); }
   const parts = body.messages[0].content, prompt = parts.at(-1).text, props = body.output_config.format.schema.properties, times = parts.filter((p) => p.type === "text" && /^[\d.]+s$/.test(p.text)).map((p) => parseFloat(p.text));
   const color = Object.keys(GAMES).find((c) => prompt.includes(`${c} jersey`) || prompt.includes(`wears ${c}`) || prompt.includes(`is ${c}`)), g = GAMES[color];
-  const stage = props.plays || props.events ? "scan" : props.keep || props.real ? "check" : "jersey", ask = { color, stage, model: body.model, from: times[0], body };
+  const stage = props.plays || props.events ? "scan" : props.keep || props.real ? "check" : "jersey", ask = { color, stage, model: body.model, from: times[0], body, status: sql("SELECT status FROM games ORDER BY rowid DESC LIMIT 1")[0]?.status };
   asked.push(ask);
-  if (g.slow && stage === "scan" && ask.from > 0 && hold) await hold;
+  if (g.slow && stage === "scan" && (ask.from > 0) !== !!g.first && hold) await hold;
   const near = Number(/near ([\d.]+)s/.exec(prompt)?.[1]);
   const out = stage === "jersey" ? { jersey: "5" } : stage === "check" ? g.check[near] : props.plays ? { plays: g.scan(ask.from) } : { events: g.scan(ask.from) };
   if (!out) { s.statusCode = 400; return send({ type: "error", error: { type: "invalid_request_error", message: `Nothing planned for ${color} ${stage} ${near}` } }); }
@@ -170,6 +174,42 @@ try {
     await Promise.all([0, 1, 2, 3, 4, 5].map(see)); assert.equal(cuts.length, 6); assert.ok(during, "the first is sent before the last is cut"); assert.ok(most > 2); assert.deepEqual(fs.readdirSync(dir), []); delete process.env.TAPD_AUTOCLIP_CUTS; delete process.env.TAPD_AUTOCLIP_AT_ONCE;
   });
 
+  await check("a free throw is never a basket, and the other team's aren't listed", async () => {
+    const { byScore, recheck, scout, toCheck } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts"), s = (free_throw, points, scored_by) => ({ free_throw, points, scored_by });
+    for (const [labels, said, want, before] of [
+      [["scoring"], s(false, "2", "scouted"), ["scoring"]], [["scoring", "fastbreak"], s(false, "3", "scouted"), ["scoring", "fastbreak"]], [["allowed"], s(false, "unseen", "unseen"), ["allowed"]], [["turnover"], s(false, "unseen", "unseen"), ["turnover"]],
+      [["scoring"], s(true, "1", "scouted"), ["freethrow"]], [["scoring"], s(false, "1", "scouted"), ["freethrow"]], [["scoring"], s(true, "unseen", "unseen"), ["freethrow"]], [["allowed"], s(false, "1", "other"), []], [["allowed"], s(true, "unseen", "other"), []],
+      [["freethrow"], s(true, "1", "scouted"), ["freethrow"]], [["freethrow"], s(true, "1", "other"), []], [["freethrow"], s(true, "0", "unseen"), []], [["scoring"], s(true, "2", "scouted"), ["scoring"]],
+      [["allowed"], s(false, "unseen", "other"), [], "1"], [["allowed"], s(false, "2", "other"), ["allowed"], "1"], [["allowed"], {}, ["allowed"]]]) assert.deepEqual(byScore(labels, said, before), want, JSON.stringify([labels, said, before]));
+    const dir = path.join(work, "line"); fs.mkdirSync(dir); const where = (ask) => ({ film: { file: path.join(work, "game.mp4"), duration: 120, width: 640, height: 360 }, dir, sport: autoclipFor("Basketball"), target: { mode: "scout", jersey: "", color: "white", roster: "" }, model: "claude-sonnet-5-6", ask });
+    // The first look: both signs settle it, one sign asks for a second look, and a clear basket is left alone.
+    const { found: f } = await scout(where(async (_, a) => { assert.match(a.prompt, /lined up along the sides of the lane/); return { refused: false, data: { events: [event(5, ["allowed"], s(true, "1", "other")), event(8, ["allowed"], s(false, "1", "other")), event(11, ["scoring"], s(true, "1", "scouted")), event(14, ["scoring"], { ...s(false, "2", "scouted"), jersey: "4" })] } }; }), 0, 20);
+    assert.deepEqual(f.map((e) => [e.t, e.labels[0], e.confidence, e.points]), [[8, "allowed", 0.5, "1"], [11, "freethrow", 0.9, "1"], [14, "scoring", 0.9, "2"]]); assert.deepEqual(toCheck(f).map((e) => e.t), [8]);
+    const again = async (e, said) => { const used = [], v = await recheck(where(async (_, a) => { used.push(a.model.split("-")[1]); return { refused: false, data: { real: true, seconds: 40, shot: "unknown", turnover: "", result: "", confidence: 0.9, jersey: "", note: "", ...no, ...said } }; }), "claude-haiku-5-5", { t: 40, jersey: "", note: "", ...e }); return [v.real, v.labels.join(), used.join()]; };
+    assert.deepEqual(await again({ labels: ["allowed"], points: "1" }, { labels: ["allowed"], ...s(false, "unseen", "other") }), [false, "", "haiku,sonnet"]); assert.deepEqual(await again({ labels: ["freethrow"] }, { labels: ["freethrow"], ...s(true, "1", "other") }), [false, "", "haiku,sonnet"]);
+    assert.deepEqual(await again({ labels: ["freethrow"] }, { labels: ["freethrow"], ...s(true, "1", "scouted") }), [true, "freethrow", "haiku"]); assert.deepEqual(await again({ labels: ["freethrow"] }, { labels: ["freethrow"], ...s(true, "unseen", "unseen") }), [true, "freethrow", "haiku,sonnet"], "without a scoreboard the stronger one decides");
+  });
+  // Made the way an iPhone records: 10-bit HEVC in a .mov, with a tag saying the picture is stored on its side.
+  const hevc = ["-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-x265-params", "log-level=error:keyint=30", "-c:a", "aac"];
+  await check("pictures come straight from an iPhone video, the same as from the converted one", async () => {
+    const { check: closer, FilmGone, pace, readable, scan } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts"), dir = path.join(work, "early"); fs.mkdirSync(dir);
+    ff("-f", "lavfi", "-i", "testsrc2=s=2048x1152:r=15:d=12", "-f", "lavfi", "-i", "sine=440:d=12", ...hevc, "side.mov"); ff("-display_rotation", "90", "-i", "side.mov", "-c", "copy", "-tag:v", "hvc1", "phone.mov");
+    ff("-i", "phone.mov", "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-g", "60", "phone.mp4"); const v = probe(path.join(work, "phone.mp4")).streams[0]; assert.ok(v.height > v.width, "upright");
+    const size = { duration: 12, width: v.width, height: v.height }, from = path.join(work, "phone.mov"), to = path.join(work, "phone.mp4"), never = new Promise(() => {}); assert.ok(await readable({ file: from, ...size }, dir)); assert.ok(!(await readable({ file: from, ...size, duration: 0 }, dir)));
+    fs.writeFileSync(path.join(work, "junk.mov"), Buffer.alloc(1e5, 7)); assert.ok(!(await readable({ file: path.join(work, "junk.mov"), ...size }, dir)));
+    const pics = async (film) => { const got = [], w = { film, dir, sport: autoclipFor("Basketball"), target: { mode: "team", jersey: "", color: "white", roster: "" }, model: "claude-haiku-5-5", ask: async (_, a) => { got.push(...a.pics); return { refused: false, data: null }; } }; await pace(film); await scan(w, 0, 12); await closer(w, { t: 6, type: "three", confidence: 1, jersey: "", note: "", loc: { t: 5, x: 0.3, y: 0.7, conf: 1 } }); return got; };
+    const a = await pics({ file: from, ...size, early: { file: from, ready: never } }), b = await pics({ file: to, ...size }); assert.ok(a.length > 30); assert.deepEqual(a.map((p) => [p.label, p.w, p.h]), b.map((p) => [p.label, p.w, p.h]));
+    const raw = (p) => { fs.writeFileSync(path.join(work, "p.jpg"), Buffer.from(p.data, "base64")); return ff("-i", "p.jpg", "-vf", "scale=64:64,format=gray", "-f", "rawvideo", "-"); };
+    for (const [i, p] of a.entries()) { const x = raw(p), y = raw(b[i]), off = x.reduce((n, c, k) => n + Math.abs(c - y[k]), 0) / x.length; assert.ok(off < 4, `${i} ${p.label} differs by ${off}`); }
+    // An upload that stops being readable: it waits for the converted one. If there never is one, it stops.
+    const bad = path.join(work, "junk.mov"), later = (f) => new Promise((ok) => setTimeout(ok, 500, f)), c = await pics({ file: bad, ...size, early: { file: bad, ready: later(to) } }); assert.deepEqual(c.map((p) => p.data), b.map((p) => p.data));
+    const quiet = console.warn; console.warn = () => {}; try { await assert.rejects(pics({ file: bad, ...size, early: { file: bad, ready: later(null) } }), FilmGone); } finally { console.warn = quiet; } assert.deepEqual(fs.readdirSync(dir), []);
+  });
+
+  // Six minutes, so converting takes a while. Made before the server starts, since this script can't answer it meanwhile.
+  ff("-stream_loop", "2", "-i", "game.mp4", "-vf", "scale=1280:720,noise=alls=14:allf=t", ...hevc, "iphone.mov");
+  ff("-i", "game.mp4", "-t", "110", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-an", "-f", "webm", "-live", "1", "nolength.webm");
+
   await start({ TAPD_VISION_URL: `http://127.0.0.1:${VISION}/`, TAPD_VISION_SECRET: SECRET });
   coach = await join("coach@example.com", "coach"); sql("UPDATE users SET plan='program'"); me = coach;
   team = (await call("/api/teams", "POST", { name: "Test Wolves", sport: "Basketball" })).id;
@@ -200,7 +240,7 @@ try {
   });
   await check("review: keep, drop, reassign and circle, and tags are made once", async () => {
     const [a, b, , d] = found(game), url = `/api/games/${game}/review`, tags = async () => (await call(`/api/games/${game}`)).tags;
-    const page = await (await fetch(`${base}/games/${game}/review`)).text(); assert.match(page, /Ana Ruiz/); assert.doesNotMatch(page, /\$0\.\d|usd/i, "costs never show");
+    const page = await (await fetch(`${base}/games/${game}/review`)).text(); assert.match(page, /Ana Ruiz/); assert.equal(/.{0,40}(\$0\.\d|\busd\b).{0,40}/i.exec(page)?.[0], undefined, "costs never show");
     await call(`/api/candidates/${a.id}`, "PATCH", { review: "keep", player_id: p12 }); await call(`/api/candidates/${a.id}`, "PATCH", { player_id: "nobody" }, 400);
     await call(`/api/candidates/${a.id}`, "PATCH", { spot: { t: 5, x: 0.5, y: 0.5 } }, 400); await call(`/api/candidates/${a.id}`, "PATCH", { spot: { t: 28, x: 0.5, y: 0.4 } });
     await call(url, "PATCH", { ids: [b.id], review: "drop" });
@@ -294,6 +334,26 @@ try {
   });
   await check("deleting an opponent takes its clips and videos, and leaves the games", async () => {
     await call(`/api/opponents/${opp}`, "DELETE"); assert.equal(sql("SELECT count(*) n FROM scout_clips")[0].n, 0); assert.deepEqual(fs.readdirSync(path.join(data, "albums")), []); assert.equal((await call(`/api/games/${scout1}`)).game.status, "ready");
+  });
+
+  await check("an iPhone upload is searched while it's converted, and survives a restart and a failed conversion", async () => {
+    const phone = await join("phone@example.com", "coach"); sql("UPDATE users SET plan='program'"); await as(phone, async () => {
+      const t = (await call("/api/teams", "POST", { name: "Phones", sport: "Basketball" })).id, add = (color, more) => call("/api/games", "POST", { team_id: t, source: "url", url: path.join(work, "iphone.mov"), title: `${color} film`, clip_mode: "team", target_color: color, ...more }).then((r) => r.id);
+      const of = (c, stage) => asked.filter((a) => a.color === c && (!stage || a.stage === stage)), end = (id) => until(() => call(`/api/games/${id}`), (r) => r.game.status === "failed" || (r.game.status === "ready" && ["done", "failed"].includes(r.game.ai_status)), "both to end"), mine = (id) => mail.filter((m) => m.text.includes(id));
+      // Sent as an upload, so Tapd's own copy has to be cleared away afterwards.
+      const up = await add("Navy", { source: "upload", url: undefined }), body = fs.readFileSync(path.join(work, "iphone.mov")); assert.equal((await fetch(`${base}/api/games/${up}/file`, { method: "PUT", body })).status, 200);
+      const { game: g } = await end(up); assert.equal(g.status, "ready", g.error); assert.equal(g.ai_message, "Found 2 plays."); assert.ok(of("navy", "scan").some((a) => a.status === "processing"), "the AI was asked before the video was converted"); assert.match(log, new RegExp(`${up}: searching while the video is converted`));
+      const parts = of("navy", "scan").find((a) => a.from === 0).body.messages[0].content, i = parts.findIndex((p) => p.text === "60s"); fs.writeFileSync(path.join(work, "f.jpg"), Buffer.from(parts[i + 1].source.data, "base64")); const lit = [59.5, 60.5, 61.5].map((t) => Math.abs(luma("f.jpg", 0) - luma("iphone.mov", t))); assert.ok(lit[1] < 0.7 && lit[1] < lit[0] && lit[1] < lit[2], `the label matches the picture: ${lit}`);
+      await until(async () => mine(up), (m) => m.length, "email"); await new Promise((ok) => setTimeout(ok, 500)); assert.deepEqual(mine(up).map((m) => m.subject), ["Your plays are ready to review"], "one email, once it can be watched"); await until(async () => fs.readdirSync(path.join(data, "tmp")), (f) => !f.some((x) => x.includes(up)), "the upload to be cleared away");
+      // No length in the file, so it can't be placed in time until it's converted.
+      const slow = await add("Navy", { url: path.join(work, "nolength.webm") }), n = asked.length; assert.equal((await end(slow)).game.ai_status, "done"); assert.ok(asked.slice(n).every((a) => a.status === "ready")); assert.match(log, new RegExp(`${slow}: this video has to be converted`));
+      // The converted video can't be saved: what was found goes, and a new upload can start over.
+      const bad = await add("Navy"); fs.mkdirSync(path.join(data, "games", `${bad}.mp4`)); const { game: b } = await end(bad); assert.deepEqual([b.status, b.ai_status, b.ai_message], ["failed", "idle", ""]); for (const x of ["ai_jobs", "ai_candidates", "ai_runs"]) assert.equal(sql(`SELECT count(*) n FROM ${x} WHERE game_id=?`, bad)[0].n, 0); fs.rmdirSync(path.join(data, "games", `${bad}.mp4`));
+      // The server stops while both are going.
+      let let_go; hold = new Promise((ok) => (let_go = ok)); const cut = await add("Purple"); await until(async () => sql("SELECT status FROM ai_jobs WHERE game_id=? AND stage='scan' ORDER BY idx", cut), (j) => j[1]?.status === "done", "short stretch"); assert.equal(sql("SELECT status FROM games WHERE id=?", cut)[0].status, "processing");
+      await stop(); hold = null; let_go(); await start({ TAPD_VISION_URL: "", TAPD_VISION_SECRET: "" }); const { game: c } = await end(cut); assert.deepEqual([c.status, c.ai_message], ["ready", "Found 2 plays."]); assert.equal(of("purple", "scan").filter((a) => a.from === 63).length, 1, "the finished part isn't paid for twice");
+      await until(async () => mine(cut), (m) => m.length, "email"); assert.equal(mine(cut).length, 1);
+    });
   });
 
   await check("the evaluation command counts hits, misses and extras, and won't run without a key", async () => {

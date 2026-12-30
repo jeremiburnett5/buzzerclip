@@ -8,7 +8,7 @@ import { enqueueAi } from "./ffmpeg";
 import { asker, hopeless, OverBudget, tooBusy, type Asker, type Till } from "./model";
 import { costOf } from "./cost";
 import { playsFailed, playsReady } from "./notify";
-import { check, chunks, mergeEvents, mergeFinds, pace, rank, readJersey, recheck, scan, scout, toCheck, type Event, type Film, type Find, type Loc } from "./plays";
+import { check, chunks, FilmGone, mergeEvents, mergeFinds, pace, rank, readable, readJersey, recheck, scan, scout, toCheck, type Event, type Film, type Find, type Loc } from "./plays";
 import { workers } from "./pool";
 import { autoclipFor, playType, UNSURE, type ScoutLabel, type Sport, type Target } from "./sports";
 import { clock, type Candidate, type Game, type Player } from "./types";
@@ -60,10 +60,10 @@ export const noSport = (sport: string) => `Finding plays automatically only work
 const aimed = (g: Info) => (g.clip_mode === "player" ? !!g.target_jersey : g.clip_mode === "team" ? !!g.target_color : g.clip_mode === "scout" && !!g.target_color && !!g.opponent_id);
 
 /** Why a game can't be searched right now, or null when it can. */
-export function blocked(g: Info): string | null {
+export function blocked(g: Info, early = false): string | null {
   if (!autoclipOn()) return "Finding plays automatically isn't available yet. You can tag plays by hand.";
   if (!autoclipFor(g.sport)) return noSport(g.sport.toLowerCase());
-  if (g.status !== "ready") return "This game is not ready yet.";
+  if (g.status !== "ready" && !early) return "This game is not ready yet.";
   if (g.ai_status === "running") return "We're already finding plays in this game.";
   const ran = one("SELECT game_id FROM ai_runs WHERE game_id=?", g.id);
   if (ran && g.ai_status !== "failed") return "This game has already been searched. You can add more plays by hand.";
@@ -74,8 +74,8 @@ export function blocked(g: Info): string | null {
 export const blockedGame = (id: string) => { const g = info(id); return g ? blocked(g) : "Game not found."; };
 
 /** Starts looking for plays, or says why not. A run that failed carries on from where it stopped. */
-export function startClips(gameId: string): string | null {
-  const g = info(gameId), no = g ? blocked(g) : "Game not found.";
+export function startClips(gameId: string, early = false): string | null {
+  const g = info(gameId), no = g ? blocked(g, early) : "Game not found.";
   if (no) return no;
   db().transaction(() => {
     run("INSERT INTO ai_runs (game_id,userId,month) VALUES (?,?,?) ON CONFLICT(game_id) DO UPDATE SET tries=0, stopped=''", gameId, g!.userId, month());
@@ -86,9 +86,60 @@ export function startClips(gameId: string): string | null {
   return null;
 }
 
-/** Called when a game's video is ready. True when plays are now being found. */
+// Uploads being searched while they're converted, and the searches under way.
+type Early = { film: Film; done: (file: string | null) => void };
+const live = globalThis as unknown as { __tapdEarly?: Map<string, Early>; __tapdWorking?: Map<string, Promise<void>> };
+const early = (live.__tapdEarly ??= new Map()), working = (live.__tapdWorking ??= new Map());
+
+/** Starts on an upload that still has to be converted, if FFmpeg can read it as it is. `film` has the size the converted one will be. */
+export async function startEarly(gameId: string, film: Film) {
+  const g = info(gameId);
+  if (!g || !autoclipOn() || !autoclipFor(g.sport) || !aimed(g) || !["idle", "running"].includes(g.ai_status)) return false;
+  const dir = path.join(dirs.tmp, `ai-${gameId}-${newId()}`);
+  await fsp.mkdir(dir, { recursive: true });
+  const ok = await readable(film, dir);
+  await fsp.rm(dir, { recursive: true, force: true });
+  if (!ok) { console.log(`[autoclip] ${gameId}: this video has to be converted before it can be searched.`); return false; }
+  let done!: Early["done"];
+  const ready = new Promise<string | null>((r) => { done = r; });
+  early.set(gameId, { film: { ...film, early: { file: film.file, ready } }, done });
+  // Still marked as running: a restart cut it off, so it carries on.
+  if (g.ai_status === "running") enqueueAi(() => work(gameId)); else if (startClips(gameId, true)) { early.delete(gameId); return false; }
+  console.log(`[autoclip] ${gameId}: searching while the video is converted.`);
+  return true;
+}
+/** The converted film is there, or null when it never will be. */
+export const filmReady = (gameId: string, file: string | null) => early.get(gameId)?.done(file);
+
+/** The video failed, so what was found in it goes too. The next upload may be another film. What the AI cost stays on the books. */
+export async function stopEarly(gameId: string) {
+  filmReady(gameId, null);
+  await working.get(gameId);
+  early.delete(gameId);
+  forget(gameId);
+}
+function forget(id: string) {
+  if (info(id)?.ai_status === "idle") return;
+  db().transaction(() => {
+    for (const t of ["ai_jobs", "ai_candidates", "ai_runs"]) run(`DELETE FROM ${t} WHERE game_id=?`, id);
+    run("DELETE FROM scout_clips WHERE game_id=? AND source='ai'", id);
+    run("UPDATE games SET ai_status='idle', ai_message='' WHERE id=?", id);
+  })();
+}
+/** While the video is still being worked on, its email waits, since nothing can be watched yet. autoStart sends it. */
+const converting = (id: string) => !!one("SELECT game_id FROM game_jobs WHERE game_id=?", id);
+
+/** Called when a game's video is ready. True when plays are being found, or already have been. */
 export function autoStart(gameId: string) {
   const g = info(gameId);
+  early.delete(gameId);
+  if (g?.status === "ready" && g.ai_status !== "idle") {
+    if (g.ai_status === "done") void playsReady(gameId, one<{ stopped: string }>("SELECT stopped FROM ai_runs WHERE game_id=?", gameId)?.stopped ?? "");
+    else if (g.ai_status === "failed") void playsFailed(gameId);
+    // Usually still going, and then this does nothing. After a restart, nobody may have picked it up yet.
+    else enqueueAi(() => work(gameId));
+    return true;
+  }
   if (!g || !autoclipOn() || g.status !== "ready" || !aimed(g)) return false;
   const no = startClips(gameId);
   if (no) run("UPDATE games SET ai_message=? WHERE id=?", no, gameId);
@@ -97,16 +148,18 @@ export function autoStart(gameId: string) {
 
 /** Picks up after a restart, from the last stretch of film that was finished. */
 export function resumeClips(most: number) {
-  for (const { id, tries } of all<{ id: string; tries: number | null }>("SELECT g.id, r.tries FROM games g LEFT JOIN ai_runs r ON r.game_id=g.id WHERE g.ai_status='running' ORDER BY r.created_at, r.rowid")) {
+  for (const { id, tries, status } of all<{ id: string; tries: number | null; status: string }>("SELECT g.id, g.status, r.tries FROM games g LEFT JOIN ai_runs r ON r.game_id=g.id WHERE g.ai_status='running' ORDER BY r.created_at, r.rowid")) {
+    if (status === "failed") { forget(id); continue; }
     if (tries == null || tries >= most || !autoclipOn()) { failed(id, tries == null || tries < most ? "Finding plays was stopped." : "Finding plays kept stopping partway."); continue; }
     run("UPDATE ai_runs SET tries=tries+1 WHERE game_id=?", id);
-    enqueueAi(() => work(id));
+    // One that's still being converted is picked up from there.
+    if (status === "ready") enqueueAi(() => work(id));
   }
 }
 
 function failed(id: string, why: string) {
   run("UPDATE games SET ai_status='failed', ai_message=? WHERE id=?", `${why} You can try again, or keep tagging by hand.`, id);
-  void playsFailed(id);
+  if (!converting(id)) void playsFailed(id);
 }
 
 type Job = { stage: string; idx: number; start: number; end: number; ref: string | null; status: string; tries: number; result: string | null };
@@ -130,7 +183,7 @@ async function each(r: Run, stage: string, progress: (done: number, all: number)
         run("UPDATE ai_jobs SET status=?, tries=?, result=coalesce(?,result) WHERE game_id=? AND stage=? AND idx=?", status, go + 1, result === undefined ? null : JSON.stringify(result), r.g.id, stage, j.idx);
         break;
       } catch (e) {
-        if (e instanceof OverBudget || hopeless(e)) throw e;
+        if (e instanceof OverBudget || e instanceof FilmGone || hopeless(e)) throw e;
         console.error(`[autoclip] ${r.g.id} ${stage} ${j.idx}:`, e instanceof Error ? e.message : e);
         run("UPDATE ai_jobs SET status=?, tries=? WHERE game_id=? AND stage=? AND idx=?", go >= 1 ? "failed" : "todo", go + 1, r.g.id, stage, j.idx);
         if (go >= 1) { if (tooBusy(e)) stop ??= e; break; }
@@ -167,15 +220,22 @@ function missed(id: string) {
 const stageOf = (id: string) => one<{ stage: string }>("SELECT stage FROM ai_runs WHERE game_id=?", id)!.stage;
 const moveTo = (id: string, stage: string) => run("UPDATE ai_runs SET stage=? WHERE game_id=?", stage, id);
 
-async function work(gameId: string) {
+function work(gameId: string) {
+  const mine = search(gameId).finally(() => working.delete(gameId));
+  working.set(gameId, mine);
+  return mine;
+}
+async function search(gameId: string) {
   const g = info(gameId), sport = g && autoclipFor(g.sport), began = Date.now();
-  if (!g?.file || !sport || g.ai_status !== "running") return;
+  const now = g?.status === "ready" ? null : early.get(gameId);
+  if (!g || !sport || g.ai_status !== "running" || (g.status === "ready" ? !g.file : !now)) return;
   const dir = path.join(dirs.tmp, `ai-${gameId}-${newId()}`), players = all<Player>("SELECT * FROM players WHERE team_id=?", g.team_id);
   const clock: Clock = { stages: {}, cut: 0, upload: 0, wait: 0, mb: 0, retries: 0 };
-  const r: Run = { g, sport, dir, players, clock, film: { file: path.join(dirs.games, g.file), duration: g.duration, width: g.width, height: g.height, onCut: (s) => { clock.cut += s; } },
+  const r: Run = { g, sport, dir, players, clock, film: { ...(now ? now.film : { file: path.join(dirs.games, g.file!), duration: g.duration, width: g.width, height: g.height }), onCut: (s) => { clock.cut += s; } },
     ask: asker(till(gameId, g.userId), { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }),
     target: { mode: g.clip_mode as Target["mode"], jersey: g.target_jersey, color: g.target_color.toLowerCase(), roster: g.clip_mode === "scout" ? "" : players.map((p) => p.jersey).filter(Boolean).join(", ") },
     say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", m, gameId) };
+  void r.film.early?.ready.then((file) => { if (file) r.film.file = file; else r.film.gone = true; });
   let how = "failed";
   try {
     await fsp.mkdir(dir, { recursive: true });
@@ -193,14 +253,16 @@ async function work(gameId: string) {
       run("UPDATE games SET ai_status='done', ai_message=? WHERE id=?", `Found ${n} ${n === 1 ? "play" : "plays"}.${note ? ` ${note}` : ""}`, gameId);
     })();
     how = note ? "done, with film missed or unchecked" : "done";
-    void playsReady(gameId, note);
+    if (!converting(gameId)) void playsReady(gameId, note);
   } catch (e) {
+    // Whoever was converting the video clears up.
+    if (e instanceof FilmGone) return;
     console.error("[autoclip]", e);
     failed(gameId, hopeless(e) ? "Finding plays isn't available right now." : tooBusy(e) ? "The service that finds plays is busy." : "Finding plays stopped partway.");
   } finally {
     run("UPDATE ai_runs SET seconds=seconds+? WHERE game_id=?", (Date.now() - began) / 1000, gameId);
     const s = one<{ seconds: number }>("SELECT seconds FROM ai_runs WHERE game_id=?", gameId);
-    console.log(`[autoclip] ${gameId} ${how}: $${gameCost(gameId).toFixed(4)}, ${Math.round(s?.seconds ?? 0)}s for ${Math.round(g.duration / 60)} min of film. Account this month: $${g.userId ? accountCost(g.userId).toFixed(2) : "0"}`);
+    console.log(`[autoclip] ${gameId} ${how}: $${gameCost(gameId).toFixed(4)}, ${Math.round(s?.seconds ?? 0)}s for ${Math.round(r.film.duration / 60)} min of film. Account this month: $${g.userId ? accountCost(g.userId).toFixed(2) : "0"}`);
     const n = Math.round;
     console.log(`[autoclip] ${gameId} time: ${Object.entries(clock.stages).map(([k, v]) => `${k} ${n(v)}s`).join(", ")}. Added up over parallel work: cutting ${n(clock.cut)}s, uploading ${n(clock.upload)}s (${n(clock.mb)} MB), waiting for the AI ${n(clock.wait)}s. ${clock.retries} retries.`);
     await fsp.rm(dir, { recursive: true, force: true });
@@ -303,7 +365,7 @@ async function track(r: Run, take: (j: Job, s: Seen) => Promise<void>, from: (j:
         return near && Math.abs(near.t - when) < 1 ? { ...near, conf: f.confidence } : null;
       } });
     } catch (e) {
-      if (e instanceof OverBudget || hopeless(e)) throw e;
+      if (e instanceof OverBudget || e instanceof FilmGone || hopeless(e)) throw e;
       down++;
       console.warn("[vision]", (e as Error).message);
     }
@@ -324,8 +386,8 @@ async function scoutGame(r: Run) {
       let n = 0;
       for (const e of mergeEvents(seen.found, r.sport.scouting.same)) {
         const cid = newId();
-        run("INSERT INTO scout_clips (id,opponent_id,game_id,t,start,end,labels,shot,turnover,result,jersey,confidence,note,unsure) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-          cid, opponent_id, id, e.t, e.start, e.end, JSON.stringify(e.labels), e.shot, e.turnover, e.result, e.jersey, e.confidence, e.note, e.confidence < UNSURE ? 1 : 0);
+        run("INSERT INTO scout_clips (id,opponent_id,game_id,t,start,end,labels,shot,turnover,result,jersey,confidence,note,unsure,points) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          cid, opponent_id, id, e.t, e.start, e.end, JSON.stringify(e.labels), e.shot, e.turnover, e.result, e.jersey, e.confidence, e.note, e.confidence < UNSURE ? 1 : 0, e.points ?? "");
         if (visionOn() && e.loc && e.labels.includes("scoring") && !e.jersey) addJob(id, "track", n++, e.t, e.t, cid, JSON.stringify(e.loc));
       }
       moveTo(id, "track");

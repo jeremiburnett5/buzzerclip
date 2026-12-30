@@ -67,10 +67,13 @@ export const UNSURE = 0.7;
 const RATE = "usually one per second and further apart when play is slow or stopped";
 const LABELED = "Each frame is labeled with its time in the game film, in seconds.";
 const SKIP = "Ignore replays, warmups, halftime, timeouts and crowd shots.";
+const LINE = `Free throws are never baskets. In a free throw the game clock is stopped, the other players stand lined up along the sides of the lane, and one player shoots from the free throw line with nobody guarding them. Each made one adds exactly 1 to the score, while a basket adds 2 or 3.`;
+/** The questions about the score that the answer is held to. */
+const SCORE = `Set "free_throw" to true if the players were lined up along the lane for a free throw. For "points", compare the scoreboard just before with just after, once it has caught up, and say how much this one play added: "0", "1", "2" or "3", or "unseen" if you can't read it both times. Free throws often come in pairs seconds apart, so count only this one. For "scored_by", say whose score went up: "scouted" or "other", or "unseen" if you can't tell. For anything that isn't a score, use false, "unseen" and "unseen".`;
 const who = (t: Target) => t.mode === "player"
   ? `The player we care about wears number ${t.jersey}${t.color ? ` in a ${t.color} jersey` : ""}. Their team is "our team".`
   : `"Our team" wears ${t.color} jerseys.`;
-const TYPES = `Play types: "three" is a made three-pointer, "finish" any other made basket, "assist" a pass that leads straight to a made basket, "steal", "block", "defense" a strong stop that isn't a steal or block, and "big" a standout play that fits none of these.`;
+const TYPES = `Play types: "three" is a made three-pointer, "finish" any other made basket, "assist" a pass that leads straight to a made basket, "steal", "block", "defense" a strong stop that isn't a steal or block, and "big" a standout play that fits none of these. A free throw is none of these, so leave it out.`;
 
 const BASKETBALL: Sport = {
   name: "Basketball",
@@ -105,21 +108,25 @@ Then look only at the frame labeled ${spot}s. Find the player who made the play 
 
 A coach is scouting the team in ${t.color} jerseys. Call them the scouted team. List these events:
 - "scoring": the scouted team makes a field goal. Give the shot type: "three", "rim" for a layup, dunk or tip-in, "midrange", or "unknown".
-- "freethrow": the scouted team makes a free throw. Never also "scoring".
+- "freethrow": the scouted team makes a free throw. Never also "scoring". Don't list the other team's free throws at all, and never as "allowed".
 - "turnover": the scouted team loses the ball without shooting. Give a type when it is clear: "bad pass", "lost ball" or "violation", otherwise "unknown".
 - "fastbreak": the scouted team pushes the ball up in transition before the defense is set, whether or not it scores. Give the result.
 - "allowed": the other team makes a field goal. Give the shot type.
 
-One event can carry several labels: a made layup on a fast break is one event labeled both "scoring" and "fastbreak". Don't list routine possessions, ordinary passes or missed half-court shots. ${SKIP} If the picture shows a scoreboard, a score change is good extra evidence that a basket went in and whether it was worth 2 or 3, but plenty of film has no scoreboard. An empty list is fine.
+One event can carry several labels: a made layup on a fast break is one event labeled both "scoring" and "fastbreak". ${LINE}
+
+Don't list routine possessions, ordinary passes or missed half-court shots. ${SKIP} If the picture shows a scoreboard, a score change is good extra evidence that a basket went in and whether it was worth 2 or 3, but plenty of film has no scoreboard. An empty list is fine.
+
+${SCORE}
 
 For each event give the time of the key moment from the frame labels, and where a clip should start and end so the coach sees the setup and a moment after, usually 8 to 12 seconds in all and never over 20. Give the jersey number of the scouted team's player only if you can read it, otherwise an empty string. Don't name set plays or defenses. Then pick one frame where you can see that player: give its time, the pixel position of the middle of their body in that frame, and how sure you are of that position from 0 to 1, or 0 if you can't tell. Identify players only by jersey number and color.`,
     verifyPrompt: (t, p) => `These frames cover a few seconds of a basketball game. ${LABELED}
 
 A coach is scouting the team in ${t.color} jerseys. A first pass marked this moment, near ${p.t}s, as ${p.labels.join(" and ")}${p.jersey ? ` by number ${p.jersey}` : ""}${p.note ? ` (${p.note})` : ""}. It can be wrong. Decide from the frames what really happened. ${SKIP}
 
-Labels: "scoring" is a field goal made by the team in ${t.color}, "freethrow" a free throw they made, "turnover" the team in ${t.color} losing the ball without shooting, "fastbreak" that team pushing in transition whether or not it scores, "allowed" a field goal made by the other team. Use every label that fits. If none fits, say it is not real.
+Labels: "scoring" is a field goal made by the team in ${t.color}, "freethrow" a free throw they made, "turnover" the team in ${t.color} losing the ball without shooting, "fastbreak" that team pushing in transition whether or not it scores, "allowed" a field goal made by the other team. Use every label that fits. If none fits, say it is not real. ${LINE} A free throw by the other team fits no label, so it is not real.
 
-Give the exact time of the key moment, the shot type, turnover type and result where they apply, your confidence from 0 to 1, and the jersey number of the ${t.color} player if you can read it, otherwise an empty string. A visible scoreboard is good extra evidence. It can take several seconds to change, so compare the first frames with the last: if the score never changes, the shot almost certainly missed.
+Give the exact time of the key moment, the shot type, turnover type and result where they apply, your confidence from 0 to 1, and the jersey number of the ${t.color} player if you can read it, otherwise an empty string. A visible scoreboard is good extra evidence. It can take several seconds to change, so compare the first frames with the last: if the score never changes, the shot almost certainly missed. ${SCORE}
 
 If the team in ${t.color} scored, also pick the frame that best shows the player who scored, as the shot leaves their hand or just before. Give its time, the pixel position of the middle of their chest in that frame, and how sure you are of that position from 0 to 1. Use 0 for all of these if nobody in ${t.color} scored or you can't tell who did. Identify players only by jersey number and color.`,
   },

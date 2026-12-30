@@ -3,7 +3,7 @@ import path from "node:path";
 import { env } from "./env";
 import { ffmpeg } from "./ffmpeg";
 import type { Pic } from "./model";
-import type { Film, Loc } from "./plays";
+import { reading, type Film, type Loc } from "./plays";
 
 // The optional player-tracking service in vision/. Everything works without it.
 
@@ -29,7 +29,7 @@ export async function follow(film: Film, dir: string, t: number, loc: Loc, jerse
   const from = Math.max(0, Math.min(t, loc.t) - 4), to = Math.min(film.duration, Math.max(t, loc.t) + 1.5), at = await fsp.mkdtemp(path.join(dir, "v-"));
   try {
     const clip = path.join(at, "clip.mp4");
-    await ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", film.file, "-an", "-vf", "scale='min(1280,iw)':-2,fps=15", "-threads", "1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", clip], { low: true });
+    await reading(film, (file) => ffmpeg(["-threads", "1", "-ss", from.toFixed(3), "-t", (to - from).toFixed(3), "-i", file, "-an", "-vf", "scale='min(1280,iw)':-2,fps=15", "-threads", "1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", clip], { low: true }));
     const form = new FormData();
     form.set("clip", new Blob([await fsp.readFile(clip)], { type: "video/mp4" }), "clip.mp4");
     for (const [k, v] of Object.entries({ t: loc.t - from, x: loc.x, y: loc.y, jersey, color })) form.set(k, String(v));

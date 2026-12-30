@@ -7,7 +7,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createHash } from "node:crypto";
-import { autoStart } from "./autoclip";
+import { autoStart, filmReady, startEarly, stopEarly } from "./autoclip";
 import { all, dirs, newId, one, run } from "./db";
 import { env } from "./env";
 import { enqueue, exec, ffmpeg, hasTool, probe, YTDLP } from "./ffmpeg";
@@ -26,6 +26,7 @@ function job(gameId: string, work: () => Promise<void>, link: string | null = nu
     try {
       await work();
     } catch (e) {
+      await stopEarly(gameId);
       run("UPDATE games SET status='failed', step='', error=? WHERE id=?", (e as Error).message, gameId);
     }
     run("DELETE FROM game_jobs WHERE game_id=?", gameId);
@@ -56,11 +57,14 @@ async function finalize(gameId: string, src: string) {
     step(gameId, "Preparing video");
     await ffmpeg(["-i", src, ...map, "-c", "copy", "-movflags", "+faststart", partial]);
   } else {
+    // Converting can take longer than finding the plays, so that starts now, from the video as it came. Then this gives way to it.
+    const width = Math.min(1920, p.width), low = await startEarly(gameId, { file: src, duration: p.duration, width, height: Math.round((p.height * width) / p.width / 2) * 2 });
     await ffmpeg(["-i", src, ...map, "-vf", "scale='min(1920,iw)':-2", ...X264, "-g", "60",
       "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart", partial],
-      { duration: p.duration, onProgress: (f) => step(gameId, `Converting video ${Math.round(f * 100)}%`) });
+      { low, duration: p.duration, onProgress: (f) => step(gameId, `Converting video ${Math.round(f * 100)}%`) });
   }
   await fsp.rename(partial, out);
+  filmReady(gameId, out);
   const q = await probe(out);
   await ffmpeg(["-ss", String(Math.min(q.duration / 2, 60)), "-i", out, "-frames:v", "1", "-update", "1",
     "-vf", "scale=640:-2", path.join(dirs.games, `${gameId}.jpg`)]);
@@ -97,8 +101,18 @@ export async function saveUpload(gameId: string, body: ReadableStream<Uint8Array
 }
 
 const prepare = (gameId: string, tmp: string) => job(gameId, async () => {
-  try { await finalize(gameId, tmp); } finally { await fsp.rm(tmp, { force: true }); }
+  try { await finalize(gameId, tmp); } finally { await clear(tmp); }
 });
+/** Deletes an upload that's done with. Windows refuses while pictures are still being cut from it, which takes a few seconds. */
+async function clear(file: string) {
+  for (let go = 0; ; go++) {
+    try { return await fsp.rm(file, { force: true }); } catch (e) {
+      // The next start clears out what's left.
+      if (go >= 120) return console.warn("[upload]", (e as Error).message);
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+  }
+}
 
 // Big films arrive in pieces, added to the end of one file. Its name holds a hash of the film's name, size and date,
 // so picking the same film again carries on where it stopped and a different film starts over.
@@ -204,7 +218,7 @@ export function importFrom(gameId: string, input: string) {
       await finalize(gameId, path.join(dirs.tmp, got));
     } finally {
       for (const f of await fsp.readdir(dirs.tmp))
-        if (f.startsWith(`game-${gameId}`)) await fsp.rm(path.join(dirs.tmp, f), { force: true });
+        if (f.startsWith(`game-${gameId}`)) await clear(path.join(dirs.tmp, f));
     }
   }, input);
 }
