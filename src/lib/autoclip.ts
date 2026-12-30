@@ -9,6 +9,7 @@ import { asker, hopeless, OverBudget, tooBusy, type Asker, type Till } from "./m
 import { costOf } from "./cost";
 import { playsFailed, playsReady } from "./notify";
 import { check, chunks, mergeEvents, mergeFinds, pace, rank, readJersey, recheck, scan, scout, toCheck, type Event, type Film, type Find, type Loc } from "./plays";
+import { workers } from "./pool";
 import { autoclipFor, playType, UNSURE, type ScoutLabel, type Sport, type Target } from "./sports";
 import { clock, type Candidate, type Game, type Player } from "./types";
 import { follow, visionOn } from "./vision";
@@ -22,7 +23,6 @@ export const verifyModel = () => env("AUTOCLIP_VERIFY_MODEL") || "claude-sonnet-
 export const autoclipOn = () => /^(on|1|true|yes)$/i.test((env("AUTOCLIP") ?? "").trim()) && aiEnabled();
 /** Whether games of this sport can be searched here. */
 export const findable = (sport: string) => autoclipOn() && !!autoclipFor(sport);
-const AT_ONCE = 3;
 
 const perGame = () => envNumber("AUTOCLIP_MAX_USD_PER_GAME", 3);
 const perMonth = () => envNumber("AUTOCLIP_GAMES_PER_MONTH", 10);
@@ -110,16 +110,19 @@ function failed(id: string, why: string) {
 }
 
 type Job = { stage: string; idx: number; start: number; end: number; ref: string | null; status: string; tries: number; result: string | null };
-type Run = { g: Info; sport: Sport; target: Target; film: Film; dir: string; ask: Asker; players: Player[]; say: (m: string) => void };
+type Run = { g: Info; sport: Sport; target: Target; film: Film; dir: string; ask: Asker; players: Player[]; say: (m: string) => void; clock: Clock };
+/** Seconds spent per stage as they passed, and cutting, sending and waiting added up over everything that ran side by side. */
+type Clock = { stages: Record<string, number>; cut: number; upload: number; wait: number; mb: number; retries: number };
 const jobs = (id: string, stage: string) => all<Job>("SELECT * FROM ai_jobs WHERE game_id=? AND stage=? ORDER BY idx", id, stage);
 const addJob = (id: string, stage: string, idx: number, start: number, end: number, ref: string | null = null, result: string | null = null) =>
   run("INSERT OR IGNORE INTO ai_jobs (game_id,stage,idx,start,end,ref,result) VALUES (?,?,?,?,?,?,?)", id, stage, idx, start, end, ref, result);
 
-/** Does every unfinished job of a stage, a few at a time. False when the spending cap stopped it.
+/** Does every unfinished job of a stage, several at a time. False when the spending cap stopped it.
  * One job failing doesn't stop the rest, but a problem that would hit them all does. */
 async function each(r: Run, stage: string, progress: (done: number, all: number) => string, fn: (j: Job) => Promise<{ status: "done" | "refused" | "failed"; result?: unknown }>) {
   const list = jobs(r.g.id, stage), todo = list.filter((j) => j.status === "todo"), late: Job[] = [];
   let done = list.length - todo.length, next = 0, stop: unknown = null, short = false;
+  const began = Date.now(), over = () => { if (todo.length) r.clock.stages[stage] = (r.clock.stages[stage] ?? 0) + (Date.now() - began) / 1000; };
   const finish = async (j: Job) => {
     for (let go = j.tries; ; go++) {
       try {
@@ -136,12 +139,13 @@ async function each(r: Run, stage: string, progress: (done: number, all: number)
     r.say(progress(++done, list.length));
   };
   if (todo.length) r.say(progress(done, list.length));
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  await Promise.all(Array.from({ length: workers() }, async () => {
     while (!stop && !short && next < todo.length) {
       const j = todo[next++];
       try { await finish(j); } catch (e) { if (e instanceof OverBudget) { late.push(j); short = true; } else stop ??= e; }
     }
   }));
+  over();
   if (stop) throw stop;
   // Calls set aside more than they end up costing. Now that they've settled, there may be room for a few more.
   for (const j of [...late, ...todo.slice(next)]) try { await finish(j); } catch (e) { if (e instanceof OverBudget) return false; throw e; }
@@ -167,7 +171,9 @@ async function work(gameId: string) {
   const g = info(gameId), sport = g && autoclipFor(g.sport), began = Date.now();
   if (!g?.file || !sport || g.ai_status !== "running") return;
   const dir = path.join(dirs.tmp, `ai-${gameId}-${newId()}`), players = all<Player>("SELECT * FROM players WHERE team_id=?", g.team_id);
-  const r: Run = { g, sport, dir, players, film: { file: path.join(dirs.games, g.file), duration: g.duration, width: g.width, height: g.height }, ask: asker(till(gameId, g.userId)),
+  const clock: Clock = { stages: {}, cut: 0, upload: 0, wait: 0, mb: 0, retries: 0 };
+  const r: Run = { g, sport, dir, players, clock, film: { file: path.join(dirs.games, g.file), duration: g.duration, width: g.width, height: g.height, onCut: (s) => { clock.cut += s; } },
+    ask: asker(till(gameId, g.userId), { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }),
     target: { mode: g.clip_mode as Target["mode"], jersey: g.target_jersey, color: g.target_color.toLowerCase(), roster: g.clip_mode === "scout" ? "" : players.map((p) => p.jersey).filter(Boolean).join(", ") },
     say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", m, gameId) };
   let how = "failed";
@@ -177,6 +183,7 @@ async function work(gameId: string) {
       r.say("Finding plays… 0%");
       // Knowing where nothing happens only saves money, so a failure here means looking at every second.
       r.film.times = await pace(r.film).catch((e) => { console.warn("[autoclip] pace:", (e as Error).message); return undefined; });
+      clock.stages.pace = (Date.now() - began) / 1000;
     }
     const inBudget = await (g.clip_mode === "scout" ? scoutGame(r) : clipGame(r)), gap = missed(gameId);
     const note = !inBudget ? `Stopped early to stay within this game's limit. ${gap ? `Not searched: ${gap}.` : "Some plays weren't double-checked."}` : gap ? `Part of the game couldn't be searched: ${gap}.` : "";
@@ -194,6 +201,8 @@ async function work(gameId: string) {
     run("UPDATE ai_runs SET seconds=seconds+? WHERE game_id=?", (Date.now() - began) / 1000, gameId);
     const s = one<{ seconds: number }>("SELECT seconds FROM ai_runs WHERE game_id=?", gameId);
     console.log(`[autoclip] ${gameId} ${how}: $${gameCost(gameId).toFixed(4)}, ${Math.round(s?.seconds ?? 0)}s for ${Math.round(g.duration / 60)} min of film. Account this month: $${g.userId ? accountCost(g.userId).toFixed(2) : "0"}`);
+    const n = Math.round;
+    console.log(`[autoclip] ${gameId} time: ${Object.entries(clock.stages).map(([k, v]) => `${k} ${n(v)}s`).join(", ")}. Added up over parallel work: cutting ${n(clock.cut)}s, uploading ${n(clock.upload)}s (${n(clock.mb)} MB), waiting for the AI ${n(clock.wait)}s. ${clock.retries} retries.`);
     await fsp.rm(dir, { recursive: true, force: true });
   }
 }

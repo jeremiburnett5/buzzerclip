@@ -24,8 +24,8 @@ try {
     models: { type: "string" }, "target-jersey": { type: "string" }, "target-color": { type: "string" }, within: { type: "string", default: "3" }, "max-usd": { type: "string", default: "3" }, out: { type: "string" }, yes: { type: "boolean", default: false } } }).values;
 } catch (e) { stop(e.message); }
 
-const [{ env, envNumber }, { asker, askTokens, OverBudget, picTokens, worstCost, hopeless }, { costOf }, sports, plays, { probe }] =
-  await Promise.all(["env", "model", "cost", "sports", "plays", "ffmpeg"].map((f) => import(`../src/lib/${f}.ts`)));
+const [{ env, envNumber }, { asker, askTokens, OverBudget, picTokens, worstCost, hopeless }, { costOf }, sports, plays, { probe }, { atOnce, cutsAtOnce, workers }] =
+  await Promise.all(["env", "model", "cost", "sports", "plays", "ffmpeg", "pool"].map((f) => import(`../src/lib/${f}.ts`)));
 const { check, checkEvent, chunks, pace, recheck, sampled, frameSize, jerseyOf, labelsOf, mergeEvents, mergeFinds, rank, scan, scout, toCheck } = plays;
 const SPORT = sports.autoclipFor("Basketball"), scouting = args.mode === "scout";
 if (!["highlights", "scout"].includes(args.mode)) stop('--mode is "highlights" or "scout".');
@@ -104,16 +104,18 @@ const till = (who) => ({ hold(stage, model, usd) {
   return (uses) => { held -= usd; if (uses === "keep") spent.push({ who, stage, model, input: 0, output: 0, usd }); else for (const u of uses ?? []) spent.push({ who, stage, model: u.model, input: u.input + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0), output: u.output, usd: costOf(u.model, u) }); };
 } });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tapd-eval-")), notes = [];
-/** Three at a time, like the app. Reports whether the money lasted. */
+/** Several at a time, like the app. */
 async function each(list, fn) {
   let next = 0, enough = true;
-  await Promise.all([0, 1, 2].map(async () => { while (enough && next < list.length) { const i = next++; try { await fn(list[i], i); } catch (e) {
+  await Promise.all(Array.from({ length: workers() }, async () => { while (enough && next < list.length) { const i = next++; try { await fn(list[i], i); } catch (e) {
     if (e instanceof OverBudget) enough = false; else if (hopeless(e)) throw new Error(`Anthropic refused the request: ${e.message}`); else notes.push(`One request failed: ${e.message}`); } } }));
   if (!enough) notes.push(`Stopped at the $${cap} limit, so the numbers below cover less than the whole stretch.`);
 }
-/** Times each request and counts the pictures it carried, to show where a slow run spends its time. */
-const calls = [];
-const timed = (who) => { const ask = asker(till(who)); return async (stage, a) => { const began = Date.now(); try { return await ask(stage, a); } finally { calls.push({ who, stage, model: a.model, pictures: a.pics.length, mb: +(a.pics.reduce((n, p) => n + p.data.length, 0) / 1e6).toFixed(2), seconds: (Date.now() - began) / 1000 }); } }; };
+/** Where the time goes: each request's upload and wait, and each batch of pictures cut. */
+const calls = [], cuts = [];
+let phase = "scan";
+film.onCut = (s) => cuts.push({ phase, seconds: s });
+const askers = {}, timed = (who) => (askers[who] ??= asker(till(who), { onCall: (c) => calls.push({ who, ...c }) }));
 const where = (who, model) => ({ film, dir, sport: SPORT, target, model, ask: timed(who) }), took = {};
 
 /** The settings the app used before: one pass, a small frame every 3 seconds, 40 to a request. */
@@ -138,14 +140,17 @@ const results = {};
 try {
   let seen = [];
   if (names.some((n) => n !== "opus")) {
-    const began = Date.now(), again = [], see = scouting ? scout : scan;
-    await each(parts, async (c, i) => { console.log(`Looking through part ${i + 1} of ${parts.length}`); const r = await see(where("scan", HAIKU), c.start, c.end); if (r.refused) again.push(c); seen.push(...r.found); });
+    const began = Date.now(), again = [], got = [], see = scouting ? scout : scan;
+    await each(parts, async (c, i) => { console.log(`Looking through part ${i + 1} of ${parts.length}`); const r = await see(where("scan", HAIKU), c.start, c.end); if (r.refused) again.push(c); got[i] = r.found; });
+    // In film order, whichever part came back first, so two runs merge the same way.
+    seen = got.flat();
     await each(again, async (c) => { seen.push(...(await see(where("scan", SONNET.includes("haiku") ? "claude-sonnet-5-6" : SONNET), c.start, c.end)).found); });
     seen = scouting ? mergeEvents(seen, set.same) : mergeFinds(seen, set.same).sort((a, b) => rank(b, target) - rank(a, target));
     took.scan = Date.now() - began + paceMs;
   }
   for (const name of names) {
     const began = Date.now(), found = [];
+    phase = name;
     if (name === "opus") found.push(...await single());
     else {
       const model = name === "haiku" ? HAIKU : SONNET, list = scouting ? toCheck(seen) : seen, todo = list.slice(0, most), dropped = new Set(), better = new Map();
@@ -159,6 +164,15 @@ try {
     results[name] = score(found.filter((f) => f.t >= from && f.t <= to), name);
   }
 } catch (e) { stop(e.message); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+/** Seconds for the whole film on a faster line: each step takes as long as its narrowest part, plus the slowest single request at the end. */
+function whole(name, { mbit, cutters, slower }) {
+  const by = film.duration / (to - from), sum = (l, k) => l.reduce((n, x) => n + x[k], 0), top = (l, k) => l.reduce((n, x) => Math.max(n, x[k]), 0);
+  return (paceMs / 1000) * by * slower + ["scan", name].reduce((n, who) => {
+    const c = calls.filter((x) => x.who === who), p = cuts.filter((x) => x.phase === who), chain = who === "scan" ? 1 : 3;
+    return n + Math.max((sum(p, "seconds") * by * slower) / cutters, (sum(c, "mb") * 8 * by) / mbit, (sum(c, "wait") * by) / atOnce()) + chain * (top(p, "seconds") * slower + (top(c, "mb") * 8) / mbit + top(c, "wait"));
+  }, 0);
+}
 
 /** Pairs each hand tag with the nearest find of the same kind. One find can't answer for two tags. */
 function pair(tags, found) {
@@ -187,9 +201,20 @@ for (const [name, r] of Object.entries(results)) {
 }
 // Turned on its side, so it fits a normal window.
 console.log(); console.table(Object.fromEntries(Object.keys(Object.values(rows)[0]).map((k) => [k, Object.fromEntries(Object.entries(rows).map(([n, r]) => [n, r[k]]))])));
+const last = names.findLast((n) => n !== "opus"), stages = {};
+if (last) {
+  for (const who of ["scan", last]) {
+    const c = calls.filter((x) => x.who === who), sum = (k) => Math.round(c.reduce((n, x) => n + x[k], 0));
+    stages[who === "scan" ? "first look" : "second looks"] = { "time taken": `${Math.round((took[who] - (who === "scan" ? paceMs : 0)) / 1000)}s`, requests: c.length, cutting: `${Math.round(cuts.filter((x) => x.phase === who).reduce((n, x) => n + x.seconds, 0))}s`, uploading: `${sum("upload")}s`, MB: sum("mb"), "AI wait": `${sum("wait")}s`, queued: `${sum("queued")}s`, retries: sum("retries") };
+  }
+  console.log(`\nWhere the time went. Up to ${atOnce()} requests and ${cutsAtOnce()} cuts ran at once, so all but "time taken" are added up over parallel work. Looking for quiet stretches took ${Math.round(paceMs / 1000)}s.`);
+  console.table(stages);
+}
+const minutes = (s) => `${(s / 60).toFixed(1)} minutes`, fullGame = last && { thisComputer: whole(last, { mbit: 100, cutters: cutsAtOnce(), slower: 1 }), smallServer: whole(last, { mbit: 100, cutters: 2, slower: 2 }) };
+if (last) console.log(`Estimated time for the full ${Math.round(film.duration / 60)}-minute video at 100 Mbit/s: ${minutes(fullGame.thisComputer)} if the server cuts pictures as fast as this computer, ${minutes(fullGame.smallServer)} on a small one with 2 cuts at once at half the speed.`);
 console.log(`Looked at ${sampled(film, set.scan.fps, from, to).length} of ${Math.ceil(to - from)} seconds, and sent ${Math.round(calls.reduce((n, c) => n + c.mb, 0))} MB of pictures.`);
 console.log(`A find counts when it's within ${within} seconds of a hand tag${scouting ? " with the same label" : ""}. haiku and hybrid share one first look, so its cost is in both columns. Spent in all: ${money(spent.reduce((n, s) => n + s.usd, 0))}.`);
 for (const n of new Set(notes)) console.log(n);
 const out = path.resolve(args.out ?? `eval-${args.mode}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`);
-fs.writeFileSync(out, JSON.stringify({ video: path.basename(file), from, to, within, target, truth, results, spent, calls, notes }, null, 2));
+fs.writeFileSync(out, JSON.stringify({ video: path.basename(file), from, to, within, target, truth, results, spent, calls, cuts, stages, fullGame, notes }, null, 2));
 console.log(`Details saved to ${out}`);

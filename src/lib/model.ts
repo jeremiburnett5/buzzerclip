@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { carrier } from "./carrier";
 import { costOf, imageTokens, textTokens, type Tokens } from "./cost";
+import { atOnce, pool } from "./pool";
 
 // Every call that looks for plays goes through `asker`, so the tests and the evaluation script can swap the model or the budget.
 
@@ -27,15 +29,51 @@ export function worstCost(model: string, input: number, max: number) {
 type Counts = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
 const tokens = (u: Counts): Tokens => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
 
-export function asker(till: Till, client = new Anthropic({ maxRetries: 2, timeout: 5 * 60_000 })): Asker {
-  return async <T>(stage: string, a: Ask) => {
-    const input = askTokens(a);
-    // An answer that breaks off is asked for once more. A refusal never is.
-    for (let go = 0; go < 2; go++) {
-      const settle = till.hold(stage, a.model, worstCost(a.model, input, a.max));
+/** How one request spent its time, in seconds. `queued` is everything else: its turn, the spending limit and any backing off. */
+export type Call = { stage: string; model: string; pictures: number; mb: number; upload: number; wait: number; queued: number; retries: number };
+
+const PATIENCE = 10 * 60_000, sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+/** The account's monthly cap. It looks like a rate limit, but waiting doesn't help. */
+const broke = (e: unknown) => e instanceof Anthropic.APIError && (e.error as { error?: { details?: { error_code?: string } } } | undefined)?.error?.details?.error_code === "enforced_spend_limit_reached";
+export const tooBusy = (e: unknown) => e instanceof Anthropic.APIError && (e.status === 429 || e.status === 529) && !broke(e);
+const timedOut = (e: unknown) => e instanceof Anthropic.APIConnectionTimeoutError;
+const passing = (e: unknown) => !broke(e) && (e instanceof Anthropic.APIConnectionError || (e instanceof Anthropic.APIError && (e.status === 408 || e.status === 409 || e.status === 429 || (e.status ?? 0) >= 500) && e.headers?.get("x-should-retry") !== "false"));
+/** How long to wait before asking again: what the service said, or longer each time. */
+function pause(e: unknown, tries: number) {
+  const said = e instanceof Anthropic.APIError ? Number(e.headers?.get("retry-after") || NaN) * 1000 : NaN;
+  return said > 0 ? said : Math.min(60_000, 1000 * 2 ** tries) * (0.75 + Math.random() / 2);
+}
+
+/** Sends requests for one game, a few at a time. Being told to slow down holds back all of them, then the pace builds up again. */
+export function asker(till: Till, { client = new Anthropic({ maxRetries: 0, timeout: 30 * 60_000 }), most = atOnce(), onCall }: { client?: Anthropic; most?: number; onCall?: (c: Call) => void } = {}): Asker {
+  let limit = most, changed = 0, quiet = 0, out = 0, settled: (() => void)[] = [];
+  const line = pool(() => limit);
+  const slower = (ms: number) => {
+    quiet = Math.max(quiet, Date.now() + ms);
+    // Several answers to one burst count once.
+    if (Date.now() - changed > 5000) { limit = Math.max(1, Math.floor(limit / 2)); changed = Date.now(); }
+  };
+  const faster = () => { if (limit < most && Date.now() - changed > 15_000) { limit++; changed = Date.now(); line.next(); } };
+  /** Each call sets aside the most it could cost. When that doesn't fit, the ones on their way usually give some back. */
+  const hold = async (stage: string, model: string, usd: number) => {
+    for (;;) {
+      try {
+        const settle = till.hold(stage, model, usd);
+        out++;
+        return (uses: Parameters<typeof settle>[0]) => { out--; settle(uses); const w = settled; settled = []; w.forEach((go) => go()); };
+      } catch (e) {
+        if (!(e instanceof OverBudget) || !out) throw e;
+        await new Promise<void>((ok) => settled.push(ok));
+      }
+    }
+  };
+  const send = async (stage: string, a: Ask, usd: number, call: Call) => {
+    const once = () => line.run(async () => {
+      for (let left; (left = quiet - Date.now()) > 0; ) await sleep(left + Math.random() * 500);
+      const settle = await hold(stage, a.model, usd);
       let res: Anthropic.Beta.BetaMessage;
       try {
-        res = await client.beta.messages.create({
+        res = await client.withOptions({ maxRetries: 0, fetch: carrier((t) => { call.upload += t.upload; call.wait += t.wait; call.mb += t.bytes / 1e6; }) }).beta.messages.create({
           model: a.model, max_tokens: a.max, output_config: { effort: a.effort, format: { type: "json_schema", schema: a.schema } },
           ...(fallsBack(a.model) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
           messages: [{ role: "user", content: [
@@ -45,20 +83,43 @@ export function asker(till: Till, client = new Anthropic({ maxRetries: 2, timeou
         });
       } catch (e) {
         // A call that timed out may still be billed, so its money stays set aside.
-        settle(e instanceof Anthropic.APIConnectionTimeoutError ? "keep" : null);
+        settle(timedOut(e) ? "keep" : null);
         throw e;
       }
       // With a fallback, each model that ran is listed and billed at its own price.
       const ran = (res.usage.iterations ?? []).filter((i) => i.type === "message" || i.type === "fallback_message") as (Counts & { model?: string | null })[];
       settle(ran.length ? ran.map((i) => ({ model: i.model || res.model, ...tokens(i) })) : [{ model: res.model || a.model, ...tokens(res.usage) }]);
-      if (res.stop_reason === "refusal") return { data: null, refused: true };
-      if (res.stop_reason !== "end_turn") continue;
-      try { return { data: JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as T, refused: false }; } catch { /* ask again */ }
+      faster();
+      return res;
+    });
+    for (let tries = 0, late = 0, first = 0; ; tries++) {
+      try { return await once(); } catch (e) {
+        first ||= Date.now();
+        const ms = pause(e, tries);
+        // One more go after a timeout, since each may be billed.
+        if (!passing(e) || (timedOut(e) && ++late > 1) || Date.now() + ms - first > PATIENCE) throw e;
+        call.retries++;
+        if (tooBusy(e)) slower(ms); else await sleep(ms);
+      }
     }
-    return { data: null, refused: false };
+  };
+  return async <T>(stage: string, a: Ask) => {
+    const usd = worstCost(a.model, askTokens(a), a.max), began = performance.now(), call: Call = { stage, model: a.model, pictures: a.pics.length, mb: 0, upload: 0, wait: 0, queued: 0, retries: 0 };
+    try {
+      // An answer that breaks off is asked for once more. A refusal never is.
+      for (let go = 0; go < 2; go++) {
+        const res = await send(stage, a, usd, call);
+        if (res.stop_reason === "refusal") return { data: null, refused: true };
+        if (res.stop_reason !== "end_turn") continue;
+        try { return { data: JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as T, refused: false }; } catch { /* ask again */ }
+      }
+      return { data: null, refused: false };
+    } finally {
+      call.queued = Math.max(0, (performance.now() - began) / 1000 - call.upload - call.wait);
+      onCall?.(call);
+    }
   };
 }
 
-/** Problems that would stop every other call too: a bad key, or a model name that doesn't exist. */
-export const hopeless = (e: unknown) => e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError;
-export const tooBusy = (e: unknown) => e instanceof Anthropic.RateLimitError;
+/** Problems that would stop every other call too: a bad key, a model name that doesn't exist, or an account at its monthly cap. */
+export const hopeless = (e: unknown) => e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError || broke(e);

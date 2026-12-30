@@ -83,7 +83,7 @@ const tracker = http.createServer(async (q, s) => {
 }).listen(VISION);
 
 const env = { ...process.env, BUZZERCLIP_DATA_DIR: "", TAPD_DATA_DIR: data, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_AUTOCLIP: "on", TAPD_AUTOCLIP_MAX_USD_PER_GAME: "", TAPD_AUTOCLIP_GAMES_PER_MONTH: "5",
-  TAPD_AUTOCLIP_MAX_VERIFY: "", TAPD_AUTOCLIP_SPOTLIGHT: "", TAPD_AUTOCLIP_VERIFY_MODEL: "", TAPD_SCOUT_MAX_VERIFY: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "", TAPD_LOCAL_FILES: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base,
+  TAPD_AUTOCLIP_MAX_VERIFY: "", TAPD_AUTOCLIP_AT_ONCE: "", TAPD_AUTOCLIP_CUTS: "", TAPD_AUTOCLIP_SPOTLIGHT: "", TAPD_AUTOCLIP_VERIFY_MODEL: "", TAPD_SCOUT_MAX_VERIFY: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "", TAPD_LOCAL_FILES: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base,
   RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${AI}`, STRIPE_SECRET_KEY: "", TAPD_VISION_TIMEOUT: "10" };
 let log = "", server;
 const start = async (more) => {
@@ -138,6 +138,38 @@ try {
     assert.deepEqual(await look(["2"], { jersey: "7" }, { jersey: "2" }), ["2", "check haiku, jersey sonnet, check sonnet"], "two readings that differ aren't trusted"); assert.deepEqual(await look(["4"], { real: false }, {}), ["4", "check haiku, check sonnet, jersey sonnet"]); assert.deepEqual(fs.readdirSync(dir), []);
   });
 
+  await check("rate limits, overload and dropped connections only slow things down", async () => {
+    const { asker, OverBudget, hopeless } = await import("../src/lib/model.ts"), { default: Anthropic } = await import("@anthropic-ai/sdk");
+    const good = JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-haiku-5-5", stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 }, content: [{ type: "text", text: '{"ok":true}' }] }), bad = (type, details) => JSON.stringify({ type: "error", error: { type, message: "no", details } });
+    let plan = [], busy = 0, peak = 0, seen = [];
+    const s = http.createServer(async (q, r) => {
+      peak = Math.max(peak, ++busy); const step = plan.shift() ?? 200, size = (await read(q)).length; seen.push({ at: Date.now(), step, size }); await new Promise((ok) => setTimeout(ok, 150)); busy--;
+      if (step === "drop") return q.socket.destroy();
+      if (step === 429) r.setHeader("retry-after", "2"); r.statusCode = step === "cap" ? 429 : step; r.setHeader("content-type", "application/json");
+      r.end(step === 200 ? good : bad(step === 529 ? "overloaded_error" : "rate_limit_error", step === "cap" ? { error_code: "enforced_spend_limit_reached" } : undefined));
+    });
+    await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+    try {
+      const client = new Anthropic({ apiKey: "test", baseURL: `http://127.0.0.1:${s.address().port}`, maxRetries: 0 }), calls = [], spent = [], pic = { label: "0s", data: "A".repeat(3e6), w: 64, h: 64 };
+      const free = { hold: () => (u) => { if (u) spent.push(...u); } }, a = { model: "claude-haiku-5-5", pics: [pic], prompt: "x", schema: {}, max: 100, effort: "low" }, ask = asker(free, { client, most: 4, onCall: (c) => calls.push(c) }), many = (ask, n) => Promise.all(Array.from({ length: n }, () => ask("scan", a)));
+      assert.ok((await many(ask, 12)).every((r) => r.data.ok)); assert.equal(peak, 4, "four at once, never more"); assert.ok(seen.every((x) => x.size > 3e6)); assert.ok(calls.every((c) => c.wait >= 0.14 && c.mb > 3 && !c.retries));
+      plan = [200, 429, 529, 500, "drop"]; seen = []; calls.length = 0; spent.length = 0;
+      assert.ok((await many(asker(free, { client, most: 4, onCall: (c) => calls.push(c) }), 10)).every((r) => r.data.ok), "every request got its answer"); assert.equal(spent.length, 10, "and was paid for once"); assert.equal(calls.reduce((n, c) => n + c.retries, 0), 4);
+      const hit = seen.find((x) => x.step === 429).at; assert.ok(!seen.some((x) => x.at > hit + 400 && x.at < hit + 2000), "nobody asks again before the time it gave");
+      plan = ["cap"]; seen = []; await assert.rejects(ask("scan", a), hopeless); assert.equal(seen.length, 1, "a used-up account isn't asked again");
+      // Room for one call at a time: the others wait for their turn instead of giving up. With nothing on its way, there's nothing to wait for.
+      let held = 0; const tight = { hold: () => { if (held) throw new OverBudget(); held = 1; return () => { held = 0; }; } }; assert.ok((await many(asker(tight, { client, most: 4 }), 5)).every((r) => r.data.ok));
+      await assert.rejects(asker({ hold: () => { throw new OverBudget(); } }, { client })("scan", a), OverBudget);
+    } finally { s.closeAllConnections(); s.close(); }
+  });
+  await check("pictures are cut a few stretches at a time, while others are already on their way", async () => {
+    const { scout } = await import("../src/lib/plays.ts"), { autoclipFor } = await import("../src/lib/sports.ts"), { cutsAtOnce, workers, atOnce } = await import("../src/lib/pool.ts"), cuts = [], dir = path.join(work, "lanes"); fs.mkdirSync(dir);
+    process.env.TAPD_AUTOCLIP_CUTS = "2"; process.env.TAPD_AUTOCLIP_AT_ONCE = "5"; assert.deepEqual([cutsAtOnce(), atOnce(), workers()], [2, 5, 7]);
+    let asking = 0, most = 0, during = false, done = 0; const film = { file: path.join(work, "game.mp4"), duration: 120, width: 640, height: 360, onCut: (n) => { cuts.push(n); done++; } };
+    const see = (i) => scout({ film, dir, sport: autoclipFor("Basketball"), target: { mode: "scout", jersey: "", color: "white", roster: "" }, model: "claude-haiku-5-5", ask: async (stage, a) => { assert.equal(a.pics.length, 20); assert.equal(a.pics[0].label, `${i * 20}s`); most = Math.max(most, ++asking); if (done < 6) during = true; await new Promise((ok) => setTimeout(ok, 1500)); asking--; return { refused: false, data: { events: [] } }; } }, i * 20, i * 20 + 20);
+    await Promise.all([0, 1, 2, 3, 4, 5].map(see)); assert.equal(cuts.length, 6); assert.ok(during, "the first is sent before the last is cut"); assert.ok(most > 2); assert.deepEqual(fs.readdirSync(dir), []); delete process.env.TAPD_AUTOCLIP_CUTS; delete process.env.TAPD_AUTOCLIP_AT_ONCE;
+  });
+
   await start({ TAPD_VISION_URL: `http://127.0.0.1:${VISION}/`, TAPD_VISION_SECRET: SECRET });
   coach = await join("coach@example.com", "coach"); sql("UPDATE users SET plan='program'"); me = coach;
   team = (await call("/api/teams", "POST", { name: "Test Wolves", sport: "Basketball" })).id;
@@ -151,7 +183,7 @@ try {
     // The picture labeled 60s really is the film at 60 seconds.
     const parts = scans.find((a) => a.from === 0).body.messages[0].content, i = parts.findIndex((p) => p.text === "60s"); fs.writeFileSync(path.join(work, "f.jpg"), Buffer.from(parts[i + 1].source.data, "base64"));
     assert.ok(Math.abs(luma("f.jpg", 0) - luma("game.mp4", 60.5)) < 1.2, "the label matches the picture");
-    const got = await until(async () => mail, (m) => m.length > 0, "email"); assert.equal(got.length, 1, "one email, not two"); assert.equal(got[0].subject, "Your plays are ready to review"); assert.ok(got[0].text.includes(`${base}/games/${game}/review`));
+    const got = await until(async () => mail, (m) => m.length > 0, "email"); assert.equal(got.length, 1, "one email, not two"); await until(async () => log, (l) => /time: pace \d+s, scan \d+s, check \d+s, track \d+s\..*cutting \d+s, uploading \d+s \(\d+ MB\), waiting for the AI \d+s\. 0 retries/.test(l), "the time each stage took"); assert.equal(got[0].subject, "Your plays are ready to review"); assert.ok(got[0].text.includes(`${base}/games/${game}/review`));
   });
   await check("plays seen twice are merged, mistakes dropped, and only the player's own are kept", async () => {
     const c = found(game); assert.deepEqual(c.map((x) => [x.t, x.type, x.status, x.review, x.player_id]), [[30, "finish", "checked", "", null], [50.5, "finish", "checked", "", p12], [60, "steal", "rejected", "", null], [95, "three", "checked", "keep", p23]]);
@@ -269,7 +301,7 @@ try {
     const write = (f, v) => { fs.writeFileSync(path.join(work, f), JSON.stringify(v)); return path.join(work, f); }, result = (f) => JSON.parse(fs.readFileSync(path.join(work, f), "utf8")).results, video = ["--video", path.join(work, "game.mp4")];
     const tags = write("tags.json", [{ t: 94, type: "three", jersey: "23" }, { t: "0:31", type: "finish" }, { t: 70, type: "block", jersey: "23" }]), args = [...video, "--tags", tags, "--target-jersey", "23", "--target-color", "white", "--minutes", "2", "--out", path.join(work, "eval.json")];
     await assert.rejects(run(args, { ANTHROPIC_API_KEY: "" }), /needs an Anthropic key/); const n = asked.length; await assert.rejects(run(args), /Add --yes/); assert.equal(asked.length, n, "nothing is sent before a yes");
-    const { stdout } = await run([...args, "--yes"]); assert.match(stdout, /Estimated maximum cost: \$/); assert.match(stdout, /cost per hour/);
+    const { stdout } = await run([...args, "--yes"]); assert.match(stdout, /Estimated maximum cost: \$/); assert.match(stdout, /cost per hour/); assert.match(stdout, /AI wait/); assert.match(stdout, /full 2-minute video at 100 Mbit\/s: [\d.]+ minutes/);
     const r = result("eval.json"); assert.deepEqual(Object.keys(r), ["haiku", "hybrid"]); assert.deepEqual([r.hybrid.found, r.hybrid.missed, r.hybrid.extra], [2, 1, 0]); assert.deepEqual(r.hybrid.jersey, { right: 1, of: 1 }); assert.ok(Math.abs(r.hybrid.cost.usd - 0.123) < 1e-6, `${r.hybrid.cost.usd}`); assert.ok(r.haiku.cost.usd < 0.02);
     assert.equal(asked.slice(n).filter((a) => a.stage === "scan").length, 2, "both share one first look");
     const s = write("scout.json", [{ t: 21, labels: ["scoring"], shot: "three", jersey: "4" }, { t: 60, label: "fastbreak" }, { t: 100, type: "turnover" }]); await run([...video, "--mode", "scout", "--tags", s, "--target-color", "red", "--minutes", "2", "--yes", "--out", path.join(work, "scout-eval.json")]);

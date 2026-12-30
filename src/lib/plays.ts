@@ -2,12 +2,13 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { exec, FFMPEG, ffmpeg } from "./ffmpeg";
 import { picTokens, type Asker, type Pic } from "./model";
+import { cut } from "./pool";
 import { isPlayType, RESULTS, SCOUT_LABELS, SHOTS, TURNOVERS, UNSURE, type PlayType, type ScoutLabel, type Sport, type Target } from "./sports";
 
 // Looks for plays in game film. Knows nothing about the database, so the evaluation script runs exactly what the app does.
 
-/** `times` are the seconds worth looking at, from `pace`. Without them, every second is. */
-export type Film = { file: string; duration: number; width: number; height: number; times?: number[] };
+/** `times` are the seconds worth looking at, from `pace`. Without them, every second is. `onCut` hears how long each batch of pictures took to cut. */
+export type Film = { file: string; duration: number; width: number; height: number; times?: number[]; onCut?: (seconds: number) => void };
 /** Where a player is: when, how far across and down the picture from 0 to 1, and how sure the model is. */
 export type Loc = { t: number; x: number; y: number; conf: number };
 export type Find = { t: number; type: PlayType; confidence: number; jersey: string; note: string; loc: Loc | null };
@@ -91,8 +92,7 @@ export async function pace(film: Film, from = 0, to = film.duration): Promise<nu
 }
 
 /** Takes pictures at moments that sit on a grid of `fps` a second, counted from the first. */
-async function grab(film: Film, times: number[], fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string): Promise<Pic[]> {
-  if (!times.length) return [];
+const grab = (film: Film, times: number[], fps: number, dir: string, vf: string, [w, h]: [number, number], label: (t: number) => string): Promise<Pic[]> => !times.length ? Promise.resolve([]) : cut(async () => {
   const at = await fsp.mkdtemp(path.join(dir, "f-"));
   try {
     const from = times[0], wanted = times.map((t) => `eq(n,${Math.round((t - from) * fps)})`).join("+");
@@ -101,7 +101,7 @@ async function grab(film: Film, times: number[], fps: number, dir: string, vf: s
     const files = (await fsp.readdir(at)).sort();
     return await Promise.all(files.map(async (f, i) => ({ label: label(times[i]), data: (await fsp.readFile(path.join(at, f))).toString("base64"), w, h })));
   } finally { await fsp.rm(at, { recursive: true, force: true }); }
-}
+}, film.onCut);
 const frames = (film: Film, times: number[], fps: number, long: number, dir: string) => {
   const size = frameSize(film, long);
   return grab(film, times, fps, dir, `scale=${size[0]}:${size[1]}`, size, secs);
