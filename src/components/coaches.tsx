@@ -11,12 +11,12 @@ export function AlbumShots({ room }: { room?: string }) {
     <figure>
       <Reveal className="hidden overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black md:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/scouting/score-wide.webp" width={1600} height={1000} loading="lazy" alt="A Tapd scouting page for a sample opponent. A 3-pointer is playing next to a list of all 14 baskets." className="h-auto w-full" /></Reveal>
+        <img src="/images/scouting/score-wide.webp" width={1600} height={1000} loading="lazy" alt="A Tapd scouting page for a sample opponent. A shot at the rim is playing next to a list of their 4 baskets." className="h-auto w-full" /></Reveal>
       <ul className="-mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-3 md:mx-0 md:mt-6 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:pb-0 lg:gap-6">{ALBUMS.map(([id, name, text]) => <li key={id} className="w-[76%] max-w-80 shrink-0 snap-start md:w-auto md:max-w-none">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/images/scouting/${id}-phone.webp`} width={640} height={1280} loading="lazy" alt={`The ${name.toLowerCase()} album on a phone, for a sample opponent`} className="h-auto w-full rounded-xl border border-white/10" />
         <p className="mt-4 text-xl leading-tight font-bold">{name}</p><p className="mt-1 leading-relaxed text-dim">{text}</p></li>)}</ul>
-      <figcaption className="mt-4 text-sm text-dim">Real screens from Tapd, showing a made-up opponent.{room && <> <Link href={room} className="font-semibold text-chalk underline underline-offset-4">Open the sample film room</Link></>}</figcaption>
+      <figcaption className="mt-4 text-sm text-dim">Real screens from Tapd, showing a made-up opponent. Sample film from Pexels.{room && <> <Link href={room} className="font-semibold text-chalk underline underline-offset-4">Open the sample film room</Link></>}</figcaption>
     </figure>
   );
 }

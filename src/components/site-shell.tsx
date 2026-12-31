@@ -25,7 +25,7 @@ export function SiteShell({ children, plain }: { children: React.ReactNode; plai
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4"><Logo />
           {!plain && <nav aria-label="Footer" className="flex flex-wrap gap-x-6 font-medium">{[...NAV, ["FAQ", "/#faq"] as const].map(([text, href]) => <Link key={href} href={href} className="py-2.5 hover:text-chalk">{text}</Link>)}</nav>}</div>
         <p className="font-semibold text-chalk">Every sport. Every athlete. Every level.</p>
-        <p className="max-w-3xl text-sm leading-relaxed">Sample players, teams and stats are made up. The people in our photos are models, not Tapd users. Photos from Pexels.</p></div></footer>
+        <p className="max-w-3xl text-sm leading-relaxed">Sample players, teams and stats are made up. The people in our photos and sample film are not Tapd users. Photos from Pexels. Sample film from Pexels.</p></div></footer>
     </RoleProvider></WithAccount>
   );
 }

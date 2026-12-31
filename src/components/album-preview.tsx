@@ -15,7 +15,7 @@ export function AlbumPreview({ clips, film }: { clips: AlbumClip[]; film: boolea
   const shown = inside(tabs.find((t) => t.id === tab)?.label ?? null);
   return (
     <div className="overflow-hidden rounded-xl border border-white/10 bg-ink p-4 shadow-2xl shadow-black sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><p className="text-xl font-bold tracking-[-0.02em] sm:text-2xl">Central High</p><p className="text-sm text-dim">Sample opponent</p></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><p className="text-xl font-bold tracking-[-0.02em] sm:text-2xl">Central High</p><p className="text-sm text-dim">Made-up opponent. Sample film from Pexels.</p></div>
       <div role="group" aria-label="Albums" className="strip mt-4">{tabs.map((t) => <button key={t.id} type="button" className="chip h-11" aria-pressed={tab === t.id} onClick={() => { setTab(t.id); setCurrent(null); }}>{t.name}<span className="tabular-nums opacity-70">{t.n}</span></button>)}</div>
       {tab === "top" ? <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{top.players.slice(0, 6).map((p) => <li key={p.jersey} className="panel flex items-center gap-4 p-4">
         <span className="num grid size-14 shrink-0 place-items-center rounded-lg bg-white/7 text-2xl">{p.jersey}</span>

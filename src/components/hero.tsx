@@ -45,7 +45,7 @@ export function Hero({ page, reel, albums, name, line }: Props) {
             <Photo eager deep name="athletes/teen-girls-soccer-team-hugging" alt="Soccer teammates hugging and laughing after a win" at="62% 30%" className="absolute! inset-x-0 top-0 bottom-24 shadow-2xl shadow-black" />
             <Depth by={-14} className="relative mx-auto w-[64%] max-w-[19rem] pt-10 lg:mr-10"><SampleReel id={reel} on={on} /></Depth>
             <Link href={page} className={`${card} relative mx-3 mt-4 sm:mx-auto sm:w-96 lg:mr-0`}>
-              <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-16 shrink-0 rounded-md" zoom />
+              <Photo eager name="athlete-portrait" alt="" className="size-16 shrink-0 rounded-md" />
               <span className="min-w-0"><span className="block text-lg leading-tight font-semibold">{name}</span><span className="stat mt-1 block text-sm text-dim">{line}</span><span className="mt-0.5 block text-sm text-dim">Sample recruiting page</span></span></Link>
           </div>
           : <div className="relative isolate pb-16">
