@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
+import { clock, NO_BOARD, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
 import { BackgroundNote, useAccount } from "./account-ui";
 import { BoxScore } from "./box-score";
 import { FindPlays, FindStatus, type Find } from "./find-plays";
@@ -139,7 +139,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
         : game.status === "recording" ? <><h2 className="h2">Recording not finished</h2><p className="text-dim">Go back to the camera, or build the game from the video saved so far.</p></>
           : game.status === "waiting" ? <><h2 className="h2">Waiting for the video</h2><p className="max-w-prose text-dim">The upload hasn&apos;t finished. If it stopped, choose the file again. The same file carries on where it left off.</p></>
             : <><h2 className="h2">Getting the video ready</h2><p className="text-dim" role="status">{game.step || "Starting"}</p>
-              {(game.ai_status === "running" || game.ai_status === "done") && <p className="text-dim" role="status">{game.ai_message}{game.ai_status === "done" && " You can watch them once the video is ready."}</p>}<BackgroundNote /></>}
+              {(game.ai_status === "running" || game.ai_status === "done") && <p className="text-dim" role="status">{game.ai_message}{game.ai_status === "done" && game.ai_message !== NO_BOARD && " You can watch them once the video is ready."}</p>}<BackgroundNote /></>}
       {game.source !== "live" && !sample && ["failed", "waiting"].includes(game.status) && <UploadAgain game={game.id} onSent={() => setGame({ ...game, status: "processing", step: "", error: null })} />}
       {game.source === "live" && ["failed", "recording"].includes(game.status) && <div className="flex flex-wrap gap-3">
         {game.status === "recording" && <Link className="btn" href={`/live/${game.id}`}>Open camera</Link>}

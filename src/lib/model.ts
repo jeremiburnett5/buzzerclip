@@ -27,7 +27,22 @@ export function worstCost(model: string, input: number, max: number) {
 }
 
 type Counts = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-const tokens = (u: Counts): Tokens => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
+export const tokens = (u: Counts): Tokens => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
+
+/** What is sent for one request, the same whether it goes alone or in a batch. */
+export const body = (a: Ask) => ({
+  model: a.model, max_tokens: a.max, output_config: { effort: a.effort, format: { type: "json_schema" as const, schema: a.schema } },
+  messages: [{ role: "user" as const, content: [
+    ...a.pics.flatMap((p) => [{ type: "text" as const, text: p.label }, { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: p.data } }]),
+    { type: "text" as const, text: a.prompt },
+  ] }],
+});
+/** The answer in a reply. Null when it broke off or can't be read, so it's worth asking again. */
+export function readAnswer<T>(res: { stop_reason: string | null; content: { type: string; text?: string }[] }): Answer<T> | null {
+  if (res.stop_reason === "refusal") return { data: null, refused: true };
+  if (res.stop_reason !== "end_turn") return null;
+  try { return { data: JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as T, refused: false }; } catch { return null; }
+}
 
 /** How one request spent its time, in seconds. `queued` is everything else: its turn, the spending limit and any backing off. */
 export type Call = { stage: string; model: string; pictures: number; mb: number; upload: number; wait: number; queued: number; retries: number };
@@ -74,12 +89,7 @@ export function asker(till: Till, { client = new Anthropic({ maxRetries: 0, time
       let res: Anthropic.Beta.BetaMessage;
       try {
         res = await client.withOptions({ maxRetries: 0, fetch: carrier((t) => { call.upload += t.upload; call.wait += t.wait; call.mb += t.bytes / 1e6; }) }).beta.messages.create({
-          model: a.model, max_tokens: a.max, output_config: { effort: a.effort, format: { type: "json_schema", schema: a.schema } },
-          ...(fallsBack(a.model) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-          messages: [{ role: "user", content: [
-            ...a.pics.flatMap((p) => [{ type: "text" as const, text: p.label }, { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: p.data } }]),
-            { type: "text" as const, text: a.prompt },
-          ] }],
+          ...body(a), ...(fallsBack(a.model) && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
         });
       } catch (e) {
         // A call that timed out may still be billed, so its money stays set aside.
@@ -108,10 +118,8 @@ export function asker(till: Till, { client = new Anthropic({ maxRetries: 0, time
     try {
       // An answer that breaks off is asked for once more. A refusal never is.
       for (let go = 0; go < 2; go++) {
-        const res = await send(stage, a, usd, call);
-        if (res.stop_reason === "refusal") return { data: null, refused: true };
-        if (res.stop_reason !== "end_turn") continue;
-        try { return { data: JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join("")) as T, refused: false }; } catch { /* ask again */ }
+        const said = readAnswer<T>(await send(stage, a, usd, call));
+        if (said) return said;
       }
       return { data: null, refused: false };
     } finally {

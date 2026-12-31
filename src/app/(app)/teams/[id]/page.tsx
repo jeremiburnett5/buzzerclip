@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DeleteButton, GameForm, TeamEdit } from "@/components/forms";
 import { Roster } from "@/components/roster";
 import { aiEnabled } from "@/lib/ai";
-import { findable } from "@/lib/autoclip";
+import { finding } from "@/lib/autoclip";
 import { SampleNote } from "@/components/account";
 import { view } from "@/lib/access";
 import { all, one } from "@/lib/db";
@@ -51,7 +51,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
           </section>
           <Roster teamId={id} locked={sample} hoops={team.sport === "Basketball"} players={players} reads={aiEnabled()} />
         </div>
-        {!sample && <GameForm teamId={id} finder={{ auto: findable(team.sport), opponents: user && opponentsOf(user.id) }} ytdlp={await hasTool(YTDLP, "--version")} />}
+        {!sample && <GameForm teamId={id} finder={{ auto: finding(team.sport, user), opponents: user && opponentsOf(user.id) }} ytdlp={await hasTool(YTDLP, "--version")} />}
       </div>
     </>
   );

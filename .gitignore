@@ -54,4 +54,4 @@ __pycache__/
 # Tapd local data (video, database)
 /data/
 /.testdata/
-/.testdata-clips/
+/.testdata-clips*/

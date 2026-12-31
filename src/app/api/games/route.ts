@@ -18,9 +18,9 @@ export async function POST(req: Request) {
   const aim = readTarget(b, (await currentUser())!.id);
   if (typeof aim === "string") return fail(aim);
   const id = newId();
-  run("INSERT INTO games (id,team_id,title,game_date,source,status,clip_mode,target_jersey,target_color,opponent_id) VALUES (?,?,?,?,?,?,?,?,?,?)", id, b.team_id,
+  run("INSERT INTO games (id,team_id,title,game_date,source,status,clip_mode,target_jersey,target_color,opponent_id,clip_speed) VALUES (?,?,?,?,?,?,?,?,?,?,?)", id, b.team_id,
     str(b.title, 80) || "Untitled game", str(b.game_date, 10), b.source, b.source === "live" ? "recording" : "waiting",
-    aim.clip_mode, aim.target_jersey, aim.target_color, aim.opponent_id);
+    aim.clip_mode, aim.target_jersey, aim.target_color, aim.opponent_id, aim.clip_speed);
   if (b.source === "url") importFrom(id, url);
   return Response.json({ id });
 }

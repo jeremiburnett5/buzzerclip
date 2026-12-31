@@ -6,7 +6,7 @@ import type { AlbumClip, ScoutBook } from "@/lib/albums";
 import { api } from "@/lib/client";
 import { AUTO, topPlayers } from "@/lib/scouting";
 import { RESULTS, SCOUT_LABELS, scoutLabel, SHOTS, TURNOVERS, type ScoutLabel } from "@/lib/sports";
-import { clock } from "@/lib/types";
+import { clock, NO_BOARD } from "@/lib/types";
 import { DeleteButton, Err, useSubmit } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star, Up } from "./icons";
 
@@ -163,7 +163,7 @@ export function Scouting({ opponent, initial, upload, elsewhere }: { opponent: {
         <details className="relative"><summary className="btn list-none px-3" aria-label="More options"><Dots /></summary><div className="panel absolute right-0 z-10 mt-1 grid gap-2 bg-raise p-2">
           <button type="button" className="btn" onClick={(e) => { e.currentTarget.closest("details")!.open = false; setNaming("opponent"); }}>Rename</button><DeleteButton url={url} what="opponent, their albums and exported videos" to="/scouting" /></div></details>
       </header>
-      {book.games.filter((g) => g.status !== "ready" || g.ai_status === "running" || g.ai_status === "failed" || /Stopped early|couldn't/.test(g.ai_message)).map((g) => <p key={g.id} className="panel mb-3 px-4 py-3 text-sm" role="status">
+      {book.games.filter((g) => g.status !== "ready" || g.ai_status === "running" || g.ai_status === "failed" || g.ai_message === NO_BOARD || /Stopped early|couldn't/.test(g.ai_message)).map((g) => <p key={g.id} className="panel mb-3 px-4 py-3 text-sm" role="status">
         <Link href={`/games/${g.id}`} className="font-semibold underline">{g.title}</Link> <span className="text-dim">{g.status === "processing" ? `Getting the video ready.${g.ai_status === "running" || g.ai_status === "done" ? ` ${g.ai_message}` : ""}` : g.status === "waiting" ? "Waiting for the video." : g.status !== "ready" ? "This video needs attention." : g.ai_message}{(g.status === "processing" || g.ai_status === "running") && " You can close this page. This keeps going."}</span></p>)}
 
       <div className="mb-4 flex items-start gap-2"><nav aria-label="Albums" className="strip min-w-0 flex-1">{tabs.map((t) => <button key={t.id} type="button" className="chip h-10" aria-pressed={tab === t.id || (t.id === "top" && jersey !== null)} onClick={() => move(t.id)}>{t.name}<span className="tabular-nums opacity-70">{t.n}</span></button>)}

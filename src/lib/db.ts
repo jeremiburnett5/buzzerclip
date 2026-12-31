@@ -138,6 +138,11 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   usd REAL NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX IF NOT EXISTS ai_usage_game ON ai_usage(game_id);
 CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage(userId, created_at);
+-- Requests sent through Anthropic's half-price batches, and their answers. A batch has no link to its game, so it can still be cleared away when the game is deleted.
+CREATE TABLE IF NOT EXISTS ai_batches (id TEXT PRIMARY KEY, game_id TEXT NOT NULL, ended INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS ai_asks (
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, key TEXT NOT NULL, batch_id TEXT NOT NULL, usage_id TEXT NOT NULL,
+  stage TEXT NOT NULL, model TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, PRIMARY KEY (game_id, key));
 CREATE TABLE IF NOT EXISTS ai_candidates (
   id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, t REAL NOT NULL, type TEXT NOT NULL,
   confidence REAL NOT NULL, jersey TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', mine TEXT NOT NULL DEFAULT 'unsure',
@@ -186,6 +191,10 @@ function migrate(d: Database.Database) {
     ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"],
     // Who automatic clipping looks for, and the opponent when the film is for scouting.
     ["games", "clip_mode", "TEXT NOT NULL DEFAULT ''"], ["games", "target_jersey", "TEXT NOT NULL DEFAULT ''"], ["games", "target_color", "TEXT NOT NULL DEFAULT ''"],
+    // "fast", "night" or empty for whatever the plan's default is.
+    ["games", "clip_speed", "TEXT NOT NULL DEFAULT ''"],
+    // What the scoreboard did for a play, and where its player was, as JSON for the closer look.
+    ["ai_candidates", "known", "TEXT NOT NULL DEFAULT ''"], ["scout_clips", "known", "TEXT NOT NULL DEFAULT ''"],
     ["games", "opponent_id", "TEXT REFERENCES opponents(id) ON DELETE SET NULL"],
     // The moment a clip freezes on a player, and where they are.
     ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])

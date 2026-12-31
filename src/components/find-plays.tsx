@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { api } from "@/lib/client";
-import type { Game } from "@/lib/types";
+import { NO_BOARD, type Game } from "@/lib/types";
 import { ClipFields, readAim, type Finder } from "./clip-fields";
 import { Err, useSubmit } from "./forms";
 
@@ -30,6 +30,12 @@ export function FindPlays({ game, find, player, onStart }: { game: Game; find: F
 export function FindStatus({ game, find, query }: { game: Game; find: Find; query: string }) {
   if (game.ai_status !== "running" && game.ai_status !== "done") return null;
   const done = game.ai_status === "done", scouting = game.clip_mode === "scout";
+  if (done && game.ai_message === NO_BOARD) return (
+    <div className="panel mb-4 grid gap-1 px-4 py-3 text-sm">
+      <p role="status">{NO_BOARD}</p>
+      <p className="text-xs text-dim">You can also tag plays by hand.</p>
+    </div>
+  );
   return (
     <div className="panel mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm" >
       <p className="min-w-0 flex-1 basis-60 tabular-nums" role="status">{game.ai_message}{!done && <span className="text-dim"> You can close this page. This keeps going.</span>}{find.cost && <span className="text-dim"> {find.cost}</span>}</p>

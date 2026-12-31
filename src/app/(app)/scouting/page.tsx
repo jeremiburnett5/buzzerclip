@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { OpponentForm } from "@/components/opponent-form";
 import { UploadGame } from "@/components/upload-game";
 import { listing } from "@/lib/access";
-import { findable } from "@/lib/autoclip";
+import { finding } from "@/lib/autoclip";
 import { all } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { opponentsOf } from "@/lib/target";
@@ -22,7 +22,7 @@ export default async function ScoutingPage() {
   return (<>
     <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
       <div><h1 className="h1">Scouting</h1><p className="mt-1 text-dim">Sort another team&apos;s film into albums. Only you can see them.</p></div>
-      <UploadGame scout ytdlp={await hasTool(YTDLP, "--version")} opponents={opponentsOf(user.id)} targets={teams.map((t) => ({ team: t.id, auto: findable(t.sport), label: `Saved with ${[t.name, t.season].filter(Boolean).join(", ")}` }))} />
+      <UploadGame scout ytdlp={await hasTool(YTDLP, "--version")} opponents={opponentsOf(user.id)} targets={teams.map((t) => ({ team: t.id, auto: finding(t.sport, user), label: `Saved with ${[t.name, t.season].filter(Boolean).join(", ")}` }))} />
     </div>
     {!teams.length && <p className="panel mb-6 p-5 text-dim">Game film is saved with one of your teams. <Link href="/dashboard?role=coach" className="text-chalk underline">Create your team</Link> first. It doesn&apos;t need a roster.</p>}
     <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">

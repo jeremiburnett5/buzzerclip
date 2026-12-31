@@ -42,26 +42,40 @@ export type Target = { mode: "player" | "team" | "scout"; jersey: string; color:
 type Settings = {
   scan: { fps: number; width: number; overlap: number };
   /** The pictures for a closer look, in seconds from the key moment: large ones around it, and small ones for what led up to it and what the score did next. */
-  verify: { near: readonly number[]; width: number; far: readonly number[]; farWidth: number };
+  verify: { near: readonly number[]; width: number; far: readonly number[]; farWidth: number; sharpWidth: number };
   /** Two finds of the same play type this close together are one play. */
   same: number;
   /** Seconds before the key moment that the spotlight freezes on. */
   spotLead: number;
 };
+/** `fresh` leaves out what earlier looks thought, for a second opinion. `board` is what the scoreboard did, when it could be read. */
+export type Look = { fresh?: boolean; board?: { ours: boolean; points: number; from: number; to: number } };
 type Highlights = Settings & {
   finds: readonly PlayType[];
   scanPrompt: (t: Target) => string;
-  verifyPrompt: (t: Target, play: { t: number; type: string; jersey: string; note: string }, spot: number) => string;
+  verifyPrompt: (t: Target, play: { t: number; type: string; jersey: string; note: string }, spot: number, how?: Look) => string;
 };
 type Scouting = Settings & {
   /** Clip length: seconds before and after the key moment, and the shortest and longest a clip may be. */
   clip: { pre: number; post: number; min: number; max: number };
   scanPrompt: (t: Target) => string;
-  verifyPrompt: (t: Target, play: { t: number; labels: string[]; jersey: string; note: string }) => string;
+  verifyPrompt: (t: Target, play: { t: number; labels: string[]; jersey: string; note: string }, how?: Look) => string;
 };
-export type Sport = { name: string; highlights: Highlights; scouting: Scouting };
+/** Film with no scoreboard: every shot is listed whether or not it went in, and then the hoop is watched up close. */
+type Shots = {
+  scan: Settings["scan"];
+  /** Two sightings of a shot by the same team this close together are one shot. */
+  same: number;
+  listPrompt: (t: Target) => string;
+  /** Asks where the hoop is in each frame, and who shot. */
+  hoopPrompt: (t: Target, t0: number) => string;
+  /** Asks whether the ball went in, from close-ups of the hoop and small frames of what came next. */
+  rimPrompt: (t: Target, shot: { t: number; ours: boolean; line: boolean }) => string;
+};
+export type Sport = { name: string; highlights: Highlights; scouting: Scouting; shots: Shots };
 
-const SAMPLING: Settings = { scan: { fps: 1, width: 1280, overlap: 10 }, verify: { near: Array.from({ length: 21 }, (_, i) => i / 2 - 6), width: 960, far: [7, 10], farWidth: 640 }, same: 4, spotLead: 1.5 };
+// At 1120 pixels a text reader read as many jersey numbers as at 1280, but the first look placed plays worse and was much less sure of them, so it stays at 1280.
+const SAMPLING: Settings = { scan: { fps: 1, width: 1280, overlap: 10 }, verify: { near: Array.from({ length: 21 }, (_, i) => i / 2 - 6), width: 960, far: [7, 10], farWidth: 640, sharpWidth: 1280 }, same: 4, spotLead: 1.5 };
 /** Below this, a play is marked "Check this". */
 export const UNSURE = 0.7;
 const RATE = "usually one per second and further apart when play is slow or stopped";
@@ -70,6 +84,7 @@ const SKIP = "Ignore replays, warmups, halftime, timeouts and crowd shots.";
 const LINE = `Free throws are never baskets. In a free throw the game clock is stopped, the other players stand lined up along the sides of the lane, and one player shoots from the free throw line with nobody guarding them. Each made one adds exactly 1 to the score, while a basket adds 2 or 3.`;
 /** The questions about the score that the answer is held to. */
 const SCORE = `Set "free_throw" to true if the players were lined up along the lane for a free throw. For "points", compare the scoreboard just before with just after, once it has caught up, and say how much this one play added: "0", "1", "2" or "3", or "unseen" if you can't read it both times. Free throws often come in pairs seconds apart, so count only this one. For "scored_by", say whose score went up: "scouted" or "other", or "unseen" if you can't tell. For anything that isn't a score, use false, "unseen" and "unseen".`;
+const told = (b: NonNullable<Look["board"]>, team: string, other: string) => `The scoreboard was read separately and is certain: ${b.ours ? team : other} scored ${b.points} between ${b.from.toFixed(1)}s and ${b.to.toFixed(1)}s, and the shot itself went up before that, usually 1 to 4 seconds. Every time and place you give must be the shot, not the moment the score changed.`;
 const who = (t: Target) => t.mode === "player"
   ? `The player we care about wears number ${t.jersey}${t.color ? ` in a ${t.color} jersey` : ""}. Their team is "our team".`
   : `"Our team" wears ${t.color} jerseys.`;
@@ -89,11 +104,11 @@ List every possible highlight by our team: made baskets, assists, steals, blocks
 ${TYPES}
 
 For each play give the time of the key moment from the frame labels, and your confidence from 0 to 1. Give the jersey number of the player who made it only if you can read it, otherwise an empty string. Then pick one frame where you can see that player: give its time, the pixel position of the middle of their body in that frame, and how sure you are of that position from 0 to 1. Identify players only by jersey number, jersey color and position on the court.`,
-    verifyPrompt: (t, p, spot) => `These frames cover a few seconds of a basketball game. ${LABELED} Any images labeled "Close-up" are enlarged crops of the player thought to have made the play.
+    verifyPrompt: (t, p, spot, how = {}) => `These frames cover a few seconds of a basketball game. ${LABELED} Any images labeled "Close-up" are enlarged crops of the player thought to have made the play.
 
 ${who(t)}${t.roster ? ` Jersey numbers on our roster: ${t.roster}.` : ""}
 
-A first pass thought there was a "${p.type}" near ${p.t}s${p.jersey ? ` by number ${p.jersey}` : ""}${p.note ? ` (${p.note})` : ""}. It is often wrong. Decide from the frames whether our team really made a highlight here worth keeping. ${SKIP}
+${how.fresh ? `Something may have happened near ${p.t}s, or nothing at all.` : `A first pass thought there was a "${p.type}" near ${p.t}s${p.jersey ? ` by number ${p.jersey}` : ""}${p.note ? ` (${p.note})` : ""}. It is often wrong.`}${how.board ? ` ${told(how.board, "our team", "the other team")}` : ""} Decide from the frames whether our team really made a highlight here worth keeping. ${SKIP}
 
 ${TYPES}
 
@@ -120,15 +135,50 @@ Don't list routine possessions, ordinary passes or missed half-court shots. ${SK
 ${SCORE}
 
 For each event give the time of the key moment from the frame labels, and where a clip should start and end so the coach sees the setup and a moment after, usually 8 to 12 seconds in all and never over 20. Give the jersey number of the scouted team's player only if you can read it, otherwise an empty string. Don't name set plays or defenses. Then pick one frame where you can see that player: give its time, the pixel position of the middle of their body in that frame, and how sure you are of that position from 0 to 1, or 0 if you can't tell. Identify players only by jersey number and color.`,
-    verifyPrompt: (t, p) => `These frames cover a few seconds of a basketball game. ${LABELED}
+    verifyPrompt: (t, p, how = {}) => `These frames cover a few seconds of a basketball game. ${LABELED}
 
-A coach is scouting the team in ${t.color} jerseys. A first pass marked this moment, near ${p.t}s, as ${p.labels.join(" and ")}${p.jersey ? ` by number ${p.jersey}` : ""}${p.note ? ` (${p.note})` : ""}. It can be wrong. Decide from the frames what really happened. ${SKIP}
+A coach is scouting the team in ${t.color} jerseys. ${how.fresh ? `Something may have happened near ${p.t}s: a basket by either team, a free throw, a turnover, a fast break, or nothing at all.` : `A first pass marked this moment, near ${p.t}s, as ${p.labels.join(" and ")}${p.jersey ? ` by number ${p.jersey}` : ""}${p.note ? ` (${p.note})` : ""}. It can be wrong.`}${how.board ? ` ${told(how.board, `the team in ${t.color}`, "the other team")}` : ""} Decide from the frames what really happened. ${SKIP}
 
 Labels: "scoring" is a field goal made by the team in ${t.color}, "freethrow" a free throw they made, "turnover" the team in ${t.color} losing the ball without shooting, "fastbreak" that team pushing in transition whether or not it scores, "allowed" a field goal made by the other team. Use every label that fits. If none fits, say it is not real. ${LINE} A free throw by the other team fits no label, so it is not real.
 
 Give the exact time of the key moment, the shot type, turnover type and result where they apply, your confidence from 0 to 1, and the jersey number of the ${t.color} player if you can read it, otherwise an empty string. A visible scoreboard is good extra evidence. It can take several seconds to change, so compare the first frames with the last: if the score never changes, the shot almost certainly missed. ${SCORE}
 
 If the team in ${t.color} scored, also pick the frame that best shows the player who scored, as the shot leaves their hand or just before. Give its time, the pixel position of the middle of their chest in that frame, and how sure you are of that position from 0 to 1. Use 0 for all of these if nobody in ${t.color} scored or you can't tell who did. Identify players only by jersey number and color.`,
+  },
+  shots: {
+    scan: { fps: 2, width: 1280, overlap: 8 }, same: 2.5,
+    listPrompt: (t) => `These are still frames from a basketball game, usually two per second and further apart when play is stopped. ${LABELED}
+
+One team wears ${t.color || "the home"} jerseys${t.color ? `. Call them "ours", and the team they are playing "theirs"` : `. Call the team of number ${t.jersey} "ours", and the other team "theirs"`}. List every shot at the basket by either team, whether it goes in or not: jump shots, threes, layups, dunks, tip-ins, putbacks and free throws. Go through the frames in order and don't skip any: a missed shot matters here as much as a made one, because a closer look later decides which went in. Don't try to work out the score, and don't leave a shot out because you can't see how it ended.
+
+Signs of a shot: a player rises with the ball above their head, the ball is in the air near a hoop, players turn to the hoop and crowd under it for a rebound, or one team suddenly has the ball under its own basket and heads the other way. Passes, dribbles and shots taken after a whistle or in warmups are not shots. ${SKIP}
+
+For each shot give:
+- "seconds": the frame where the ball leaves the shooter's hand.
+- "team": "ours" or "theirs", from the shooter's jersey color.
+- "kind": "three", "rim" for a layup, dunk or tip-in, "midrange", "freethrow", or "unknown". In a free throw the other players stand lined up along the lane and nobody guards the shooter.
+- "result": "made", "missed" or "unknown". A guess is fine.
+- "confidence": how sure you are, from 0 to 1, that a shot was taken.
+- "jersey": the shooter's number only if you can clearly read it, otherwise an empty string.
+- "note": a few words on the shot.
+
+An empty list is fine if nobody shoots.`,
+    hoopPrompt: (t, t0) => `These frames cover a few seconds of a basketball game. ${LABELED}
+
+Someone takes a shot near ${t0}s. One team wears ${t.color || "the home"} jerseys${t.color ? "" : ` and has number ${t.jersey}`}: call them "ours", and the other team "theirs".
+
+First, find the hoop the shot goes at. In "hoops", for every frame where that hoop is in the picture, give the frame's time and the pixel position of the middle of the orange rim. Always the same hoop, even when the camera moves.
+
+Then find the player who takes the shot. Give "team" as "ours", "theirs" or "unsure", and "kind" as "three", "rim" for a layup, dunk or tip-in, "midrange", "freethrow" if the other players stand lined up along the lane and nobody guards the shooter, or "unknown". Give the frame where the shooter still has the ball or has just let it go in location_seconds, with x and y at the middle of their body in pixels in that frame, and location_confidence from 0 to 1, or 0 if you can't tell who shot. People on the bench or the sideline aren't playing. Identify players only by jersey number and color.`,
+    rimPrompt: (t, shot) => `A ${shot.line ? "free throw" : "shot"} went up near ${shot.t}s in a basketball game, by ${t.color ? `the team ${shot.ours ? "in" : "playing against the team in"} ${t.color}` : shot.ours ? "the home team" : "the visiting team"}. Did it go in?
+
+The pictures labeled "Hoop at" are full-size close-ups that follow the hoop, five per second. The ones labeled "Later" are the whole court in the seconds after.
+
+Go through the close-ups in order and follow the ball. It went in if the ball drops through the ring and then shows inside or right below the net, or the net jumps or swings straight after the ball reaches it. It missed if the ball bounces up or away from the ring, comes off the glass without dropping through, falls in front of or behind the net, or is blocked or never gets there. The ball passing behind or in front of the net can look like a make, so check the frames on both sides of it.
+
+Then use the later pictures. After a made basket, the other team picks the ball up under the hoop and passes it in from behind the baseline, while the shooters run back. After a miss, players jump and crowd for the rebound, and play goes on without a pass from behind the line.
+
+If a miss is put back in by the same team within these pictures, say it went in, with the time it did. Give "went_in" as "yes", "no" or "unsure", your confidence from 0 to 1, "seconds" for when the ball reached the ring, and in "note" a few words on what you saw. Use "unsure" if the close-ups don't show the ball at the hoop and the later pictures don't settle it. Don't guess.`,
   },
 };
 

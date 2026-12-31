@@ -5,7 +5,7 @@ import type { Finder } from "./clip-fields";
 import { GameForm } from "./forms";
 
 /** `auto` is whether plays can be found by themselves in this team's games. */
-export type Target = { team: string; player?: string; jersey?: string; auto: boolean; label: string };
+export type Target = { team: string; player?: string; jersey?: string; auto: Finder["auto"]; label: string };
 
 /** The main button on the dashboard. It asks whose game it is only when there is more than one answer. */
 export function UploadGame({ targets, player, ytdlp, opponents = null, scout }: { targets: Target[]; player?: boolean; ytdlp: boolean; opponents?: Finder["opponents"]; scout?: boolean }) {

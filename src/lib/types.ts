@@ -21,7 +21,7 @@ export type Game = {
   duration: number; width: number; height: number; has_audio: number;
   ai_status: "idle" | "running" | "done" | "failed"; ai_message: string; created_at: string;
   /** What automatic clipping looks for. Empty until someone says. */
-  clip_mode: "" | "player" | "team" | "scout"; target_jersey: string; target_color: string;
+  clip_mode: "" | "player" | "team" | "scout"; target_jersey: string; target_color: string; clip_speed: "" | "fast" | "night";
   /** Set when the film is of a team being scouted. */
   opponent_id: string | null;
 };
@@ -34,6 +34,8 @@ export type Tag = {
 export type Spot = { spot_t: number | null; spot_x: number | null; spot_y: number | null; spot_by: "" | "auto" | "hand" };
 /** Seconds a clip holds still for its spotlight. */
 export const HOLD = 1;
+/** Shown for film with no scoreboard, which isn't searched. */
+export const NO_BOARD = "Automatic clipping works best when the scoreboard is visible in the video.";
 /** The seconds a spotlight adds to a clip. None if trimming left its moment outside the clip. */
 export const holdOf = (c: { start: number; end: number; spot_t?: number | null }) => (c.spot_t != null && c.spot_t >= c.start && c.spot_t <= c.end - 0.2 ? HOLD : 0);
 /** Where a point in the film lands in a `W` by `H` picture, in pixels. Null when a zoomed picture cuts it off. */

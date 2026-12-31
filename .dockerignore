@@ -2,7 +2,7 @@
 data
 public/demo
 .testdata
-.testdata-clips
+.testdata-clips*
 .env*
 .git
 .next

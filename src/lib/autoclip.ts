@@ -5,13 +5,17 @@ import { aiEnabled } from "./ai";
 import { all, db, dirs, newId, one, run } from "./db";
 import { env, envNumber } from "./env";
 import { enqueueAi } from "./ffmpeg";
-import { asker, hopeless, OverBudget, tooBusy, type Asker, type Till } from "./model";
+import { asker, hopeless, OverBudget, tooBusy, type Asker, type Call, type Till } from "./model";
 import { costOf } from "./cost";
 import { playsFailed, playsReady } from "./notify";
-import { check, chunks, FilmGone, mergeEvents, mergeFinds, pace, rank, readable, readJersey, recheck, scan, scout, toCheck, type Event, type Film, type Find, type Loc } from "./plays";
+import { watchBoard, type Board, type Sight } from "./board";
+import { finder, mergeMakes, pieces, Refused, watch } from "./gemini";
+import { Lost, overnight, sweepBatches, type Purse } from "./overnight";
+import { isSpeed, type Speed } from "./speed";
+import { chunks, eventShots, FilmGone, findShots, labelMake, mergeEvents, mergeFinds, mergeShots, oneEach, pace, rank, readable, readJersey, recheck, recheckFind, scan, scout, settleShot, shotChunks, shotEvents, shotFinds, shots, toCheck, unlabeled, unwatched, scoredEvents, scoredFinds, type Event, type Made, type Shot, type Film, type Find, type Loc } from "./plays";
 import { workers } from "./pool";
 import { autoclipFor, playType, UNSURE, type ScoutLabel, type Sport, type Target } from "./sports";
-import { clock, type Candidate, type Game, type Player } from "./types";
+import { clock, NO_BOARD, type Candidate, type Game, type Player } from "./types";
 import { follow, visionOn } from "./vision";
 
 // Finds plays in the background: a quick look at the whole game, then a closer look at what it turned up.
@@ -24,6 +28,9 @@ export const autoclipOn = () => /^(on|1|true|yes)$/i.test((env("AUTOCLIP") ?? ""
 /** Whether games of this sport can be searched here. */
 export const findable = (sport: string) => autoclipOn() && !!autoclipFor(sport);
 
+/** When someone's games are ready unless they pick otherwise, or false where games of this sport can't be searched. */
+export const finding = (sport: string, user: { plan: string } | null | undefined): Speed | false => findable(sport) && speedFor(user?.plan ?? "free");
+
 const perGame = () => envNumber("AUTOCLIP_MAX_USD_PER_GAME", 3);
 const perMonth = () => envNumber("AUTOCLIP_GAMES_PER_MONTH", 10);
 const month = () => new Date().toISOString().slice(0, 7);
@@ -32,25 +39,30 @@ const month = () => new Date().toISOString().slice(0, 7);
 export const gameCost = (id: string) => one<{ n: number }>("SELECT coalesce(sum(usd),0) n FROM ai_usage WHERE game_id=?", id)!.n;
 export const accountCost = (userId: string, when = month()) => one<{ n: number }>("SELECT coalesce(sum(usd),0) n FROM ai_usage WHERE userId=? AND substr(created_at,1,7)=?", userId, when)!.n;
 
+/** When a plan's games are ready if nobody picks: TAPD_AUTOCLIP_SPEED is "fast" or "night" for everyone, or a list like "free:night,athlete:fast". */
+export function speedFor(plan: string): Speed {
+  const said = (env("AUTOCLIP_SPEED") ?? "").toLowerCase().split(",").map((x) => x.trim().split(":").map((y) => y.trim()));
+  const pick = said.find(([p, s]) => p === plan && isSpeed(s))?.[1] ?? said.find((x) => x.length === 1 && isSpeed(x[0]))?.[0];
+  return isSpeed(pick) ? pick : "fast";
+}
+const nightly = (g: Info) => (isSpeed(g.clip_speed) ? g.clip_speed : speedFor(one<{ plan: string }>("SELECT plan FROM users WHERE id=?", g.userId)?.plan ?? "free")) === "night";
+
 /** The game's spending cap. Money is set aside before each call, so calls running side by side can't pass it together. */
-function till(gameId: string, userId: string | null): Till {
+function purse(gameId: string, userId: string | null): Purse {
   const add = (stage: string, model: string, usd: number, t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }) => {
     const id = newId();
     run("INSERT INTO ai_usage (id,game_id,userId,stage,model,input,output,cache_read,cache_write,usd) VALUES (?,?,?,?,?,?,?,?,?,?)", id, gameId, userId, stage, model, t.input, t.output, t.cacheRead, t.cacheWrite, usd);
     return id;
   };
-  return { hold(stage, model, usd) {
-    if (gameCost(gameId) + usd > perGame()) throw new OverBudget();
-    const id = add(stage, model, usd);
-    return (uses) => {
-      if (uses === "keep") return;
-      db().transaction(() => {
-        run("DELETE FROM ai_usage WHERE id=?", id);
-        for (const u of uses ?? []) add(stage, u.model, costOf(u.model, u), { input: u.input, output: u.output, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0 });
-      })();
-    };
-  } };
+  return {
+    take(stage, model, usd) { if (gameCost(gameId) + usd > perGame()) throw new OverBudget(); return add(stage, model, usd); },
+    settle: (id, stage, uses, share = 1) => db().transaction(() => {
+      run("DELETE FROM ai_usage WHERE id=?", id);
+      for (const u of uses ?? []) add(stage, u.model, costOf(u.model, u) * share, { input: u.input, output: u.output, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0 });
+    })(),
+  };
 }
+const till = (p: Purse): Till => ({ hold(stage, model, usd) { const id = p.take(stage, model, usd); return (uses) => { if (uses !== "keep") p.settle(id, stage, uses); }; } });
 
 type Info = Game & { sport: string; userId: string | null };
 const info = (id: string) => one<Info>("SELECT g.*, t.sport, t.userId FROM games g JOIN teams t ON t.id=g.team_id WHERE g.id=?", id);
@@ -82,8 +94,13 @@ export function startClips(gameId: string, early = false): string | null {
     run("UPDATE ai_jobs SET status='todo', tries=0 WHERE game_id=? AND status='failed'", gameId);
     run("UPDATE games SET ai_status='running', ai_message='Waiting to start' WHERE id=?", gameId);
   })();
-  enqueueAi(() => work(gameId));
+  begin(gameId);
   return null;
+}
+/** Games take turns, except overnight ones, which mostly wait and would hold up the rest. */
+function begin(gameId: string) {
+  const g = info(gameId);
+  if (g && nightly(g)) void work(gameId).catch((e) => console.error("[autoclip]", e)); else enqueueAi(() => work(gameId));
 }
 
 // Uploads being searched while they're converted, and the searches under way.
@@ -104,7 +121,7 @@ export async function startEarly(gameId: string, film: Film) {
   const ready = new Promise<string | null>((r) => { done = r; });
   early.set(gameId, { film: { ...film, early: { file: film.file, ready } }, done });
   // Still marked as running: a restart cut it off, so it carries on.
-  if (g.ai_status === "running") enqueueAi(() => work(gameId)); else if (startClips(gameId, true)) { early.delete(gameId); return false; }
+  if (g.ai_status === "running") begin(gameId); else if (startClips(gameId, true)) { early.delete(gameId); return false; }
   console.log(`[autoclip] ${gameId}: searching while the video is converted.`);
   return true;
 }
@@ -121,7 +138,7 @@ export async function stopEarly(gameId: string) {
 function forget(id: string) {
   if (info(id)?.ai_status === "idle") return;
   db().transaction(() => {
-    for (const t of ["ai_jobs", "ai_candidates", "ai_runs"]) run(`DELETE FROM ${t} WHERE game_id=?`, id);
+    for (const t of ["ai_jobs", "ai_candidates", "ai_runs", "ai_asks"]) run(`DELETE FROM ${t} WHERE game_id=?`, id);
     run("DELETE FROM scout_clips WHERE game_id=? AND source='ai'", id);
     run("UPDATE games SET ai_status='idle', ai_message='' WHERE id=?", id);
   })();
@@ -137,7 +154,7 @@ export function autoStart(gameId: string) {
     if (g.ai_status === "done") void playsReady(gameId, one<{ stopped: string }>("SELECT stopped FROM ai_runs WHERE game_id=?", gameId)?.stopped ?? "");
     else if (g.ai_status === "failed") void playsFailed(gameId);
     // Usually still going, and then this does nothing. After a restart, nobody may have picked it up yet.
-    else enqueueAi(() => work(gameId));
+    else begin(gameId);
     return true;
   }
   if (!g || !autoclipOn() || g.status !== "ready" || !aimed(g)) return false;
@@ -148,12 +165,13 @@ export function autoStart(gameId: string) {
 
 /** Picks up after a restart, from the last stretch of film that was finished. */
 export function resumeClips(most: number) {
+  if (autoclipOn()) sweepBatches();
   for (const { id, tries, status } of all<{ id: string; tries: number | null; status: string }>("SELECT g.id, g.status, r.tries FROM games g LEFT JOIN ai_runs r ON r.game_id=g.id WHERE g.ai_status='running' ORDER BY r.created_at, r.rowid")) {
     if (status === "failed") { forget(id); continue; }
     if (tries == null || tries >= most || !autoclipOn()) { failed(id, tries == null || tries < most ? "Finding plays was stopped." : "Finding plays kept stopping partway."); continue; }
     run("UPDATE ai_runs SET tries=tries+1 WHERE game_id=?", id);
     // One that's still being converted is picked up from there.
-    if (status === "ready") enqueueAi(() => work(id));
+    if (status === "ready") begin(id);
   }
 }
 
@@ -163,7 +181,7 @@ function failed(id: string, why: string) {
 }
 
 type Job = { stage: string; idx: number; start: number; end: number; ref: string | null; status: string; tries: number; result: string | null };
-type Run = { g: Info; sport: Sport; target: Target; film: Film; dir: string; ask: Asker; players: Player[]; say: (m: string) => void; clock: Clock };
+type Run = { g: Info; sport: Sport; target: Target; film: Film; dir: string; ask: Asker; till: Till; score?: Score; players: Player[]; say: (m: string) => void; clock: Clock; night: boolean };
 /** Seconds spent per stage as they passed, and cutting, sending and waiting added up over everything that ran side by side. */
 type Clock = { stages: Record<string, number>; cut: number; upload: number; wait: number; mb: number; retries: number };
 const jobs = (id: string, stage: string) => all<Job>("SELECT * FROM ai_jobs WHERE game_id=? AND stage=? ORDER BY idx", id, stage);
@@ -177,13 +195,15 @@ async function each(r: Run, stage: string, progress: (done: number, all: number)
   let done = list.length - todo.length, next = 0, stop: unknown = null, short = false;
   const began = Date.now(), over = () => { if (todo.length) r.clock.stages[stage] = (r.clock.stages[stage] ?? 0) + (Date.now() - began) / 1000; };
   const finish = async (j: Job) => {
-    for (let go = j.tries; ; go++) {
+    for (let go = j.tries, lost = 0; ; go++) {
       try {
         const { status, result } = await fn(j);
         run("UPDATE ai_jobs SET status=?, tries=?, result=coalesce(?,result) WHERE game_id=? AND stage=? AND idx=?", status, go + 1, result === undefined ? null : JSON.stringify(result), r.g.id, stage, j.idx);
         break;
       } catch (e) {
-        if (e instanceof OverBudget || e instanceof FilmGone || hopeless(e)) throw e;
+        if (e instanceof OverBudget || e instanceof FilmGone || e instanceof Refused || hopeless(e)) throw e;
+        // The next go asks the normal way, so this doesn't count as a try. One play takes a handful of requests at most.
+        if (e instanceof Lost && ++lost < 10) { go--; continue; }
         console.error(`[autoclip] ${r.g.id} ${stage} ${j.idx}:`, e instanceof Error ? e.message : e);
         run("UPDATE ai_jobs SET status=?, tries=? WHERE game_id=? AND stage=? AND idx=?", go >= 1 ? "failed" : "todo", go + 1, r.g.id, stage, j.idx);
         if (go >= 1) { if (tooBusy(e)) stop ??= e; break; }
@@ -192,7 +212,7 @@ async function each(r: Run, stage: string, progress: (done: number, all: number)
     r.say(progress(++done, list.length));
   };
   if (todo.length) r.say(progress(done, list.length));
-  await Promise.all(Array.from({ length: workers() }, async () => {
+  await Promise.all(Array.from({ length: r.night ? Math.max(1, todo.length) : workers() }, async () => {
     while (!stop && !short && next < todo.length) {
       const j = todo[next++];
       try { await finish(j); } catch (e) { if (e instanceof OverBudget) { late.push(j); short = true; } else stop ??= e; }
@@ -201,26 +221,32 @@ async function each(r: Run, stage: string, progress: (done: number, all: number)
   over();
   if (stop) throw stop;
   // Calls set aside more than they end up costing. Now that they've settled, there may be room for a few more.
-  for (const j of [...late, ...todo.slice(next)]) try { await finish(j); } catch (e) { if (e instanceof OverBudget) return false; throw e; }
+  const left = [...late, ...todo.slice(next)], again = async (j: Job) => { try { await finish(j); return true; } catch (e) { if (e instanceof OverBudget) return false; throw e; } };
+  if (r.night) return (await Promise.all(left.map(again))).every(Boolean);
+  for (const j of left) if (!(await again(j))) return false;
   return true;
 }
 
 /** Film nobody managed to look at, as "12:00 to 13:20". Neighbouring requests overlap, so a finished one covers the edge of its neighbour. */
 function missed(id: string) {
   const again = new Set(jobs(id, "rescan").filter((j) => j.status === "done").map((j) => j.idx));
-  const list = jobs(id, "scan").map((j) => ({ ...j, ok: j.status === "done" || again.has(j.idx) })), out: { start: number; end: number }[] = [];
-  list.forEach((j, i) => {
+  const out: { start: number; end: number }[] = [], gaps = (list: (Job & { ok: boolean })[]) => list.forEach((j, i) => {
     if (j.ok) return;
     const start = list[i - 1]?.ok ? list[i - 1].end : j.start, end = list[i + 1]?.ok ? list[i + 1].start : j.end, last = out.at(-1);
     if (last && start <= last.end) last.end = end; else if (end > start) out.push({ start, end });
   });
+  gaps(jobs(id, "scan").map((j) => ({ ...j, ok: j.status === "done" || again.has(j.idx) })));
+  if (!out.length) gaps(jobs(id, "watch").map((j) => ({ ...j, ok: j.status === "done" })));
+  if (!out.length) gaps(jobs(id, "shots").map((j) => ({ ...j, ok: j.status === "done" })));
   return out.map((x) => `${clock(x.start)} to ${clock(x.end)}`).join(", ");
 }
 
 const stageOf = (id: string) => one<{ stage: string }>("SELECT stage FROM ai_runs WHERE game_id=?", id)!.stage;
 const moveTo = (id: string, stage: string) => run("UPDATE ai_runs SET stage=? WHERE game_id=?", stage, id);
 
-function work(gameId: string) {
+function work(gameId: string): Promise<void> {
+  const going = working.get(gameId);
+  if (going) return going;
   const mine = search(gameId).finally(() => working.delete(gameId));
   working.set(gameId, mine);
   return mine;
@@ -230,22 +256,36 @@ async function search(gameId: string) {
   const now = g?.status === "ready" ? null : early.get(gameId);
   if (!g || !sport || g.ai_status !== "running" || (g.status === "ready" ? !g.file : !now)) return;
   const dir = path.join(dirs.tmp, `ai-${gameId}-${newId()}`), players = all<Player>("SELECT * FROM players WHERE team_id=?", g.team_id);
+  const night = nightly(g), money = purse(gameId, g.userId);
   const clock: Clock = { stages: {}, cut: 0, upload: 0, wait: 0, mb: 0, retries: 0 };
-  const r: Run = { g, sport, dir, players, clock, film: { ...(now ? now.film : { file: path.join(dirs.games, g.file!), duration: g.duration, width: g.width, height: g.height }), onCut: (s) => { clock.cut += s; } },
-    ask: asker(till(gameId, g.userId), { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }),
+  const count = till(money), live = asker(count, { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }), batches = night ? overnight(gameId, money, live) : null;
+  const r: Run = { g, sport, dir, players, clock, night, film: { ...(now ? now.film : { file: path.join(dirs.games, g.file!), duration: g.duration, width: g.width, height: g.height }), onCut: (s) => { clock.cut += s; }, room: batches?.room },
+    ask: batches?.ask ?? live, till: count,
     target: { mode: g.clip_mode as Target["mode"], jersey: g.target_jersey, color: g.target_color.toLowerCase(), roster: g.clip_mode === "scout" ? "" : players.map((p) => p.jersey).filter(Boolean).join(", ") },
-    say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", m, gameId) };
-  void r.film.early?.ready.then((file) => { if (file) r.film.file = file; else r.film.gone = true; });
+    say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", night ? "Finding plays overnight. They'll be ready by morning." : m, gameId) };
+  void r.film.early?.ready.then((file) => { if (file) r.film.file = file; else { r.film.gone = true; batches?.stop(new FilmGone()); } });
   let how = "failed";
   try {
     await fsp.mkdir(dir, { recursive: true });
     if (stageOf(gameId) === "scan") {
       r.say("Finding plays… 0%");
+      r.score = scoreboard(r);
       // Knowing where nothing happens only saves money, so a failure here means looking at every second.
       r.film.times = await pace(r.film).catch((e) => { console.warn("[autoclip] pace:", (e as Error).message); return undefined; });
       clock.stages.pace = (Date.now() - began) / 1000;
     }
-    const inBudget = await (g.clip_mode === "scout" ? scoutGame(r) : clipGame(r)), gap = missed(gameId);
+    const inBudget = await (g.clip_mode === "scout" ? scoutGame(r) : clipGame(r));
+    if (inBudget === null) {
+      db().transaction(() => {
+        // A game that cost nothing doesn't use up one of the month's searches.
+        run("UPDATE ai_runs SET stage='done', stopped=?, month=CASE WHEN ? THEN '' ELSE month END WHERE game_id=?", NO_BOARD, gameCost(gameId) ? 0 : 1, gameId);
+        run("UPDATE games SET ai_status='done', ai_message=? WHERE id=?", NO_BOARD, gameId);
+      })();
+      how = "has no scoreboard to read";
+      if (!converting(gameId)) void playsReady(gameId, NO_BOARD);
+      return;
+    }
+    const gap = missed(gameId);
     const note = !inBudget ? `Stopped early to stay within this game's limit. ${gap ? `Not searched: ${gap}.` : "Some plays weren't double-checked."}` : gap ? `Part of the game couldn't be searched: ${gap}.` : "";
     const n = one<{ n: number }>(g.clip_mode === "scout" ? "SELECT count(*) n FROM scout_clips WHERE game_id=? AND source='ai' AND hidden=0" : "SELECT count(*) n FROM ai_candidates WHERE game_id=? AND status IN ('checked','unchecked')", gameId)!.n;
     db().transaction(() => {
@@ -258,8 +298,9 @@ async function search(gameId: string) {
     // Whoever was converting the video clears up.
     if (e instanceof FilmGone) return;
     console.error("[autoclip]", e);
-    failed(gameId, hopeless(e) ? "Finding plays isn't available right now." : tooBusy(e) ? "The service that finds plays is busy." : "Finding plays stopped partway.");
+    failed(gameId, hopeless(e) || e instanceof Refused ? "Finding plays isn't available right now." : tooBusy(e) ? "The service that finds plays is busy." : "Finding plays stopped partway.");
   } finally {
+    batches?.close();
     run("UPDATE ai_runs SET seconds=seconds+? WHERE game_id=?", (Date.now() - began) / 1000, gameId);
     const s = one<{ seconds: number }>("SELECT seconds FROM ai_runs WHERE game_id=?", gameId);
     console.log(`[autoclip] ${gameId} ${how}: $${gameCost(gameId).toFixed(4)}, ${Math.round(s?.seconds ?? 0)}s for ${Math.round(r.film.duration / 60)} min of film. Account this month: $${g.userId ? accountCost(g.userId).toFixed(2) : "0"}`);
@@ -283,33 +324,121 @@ async function look<T>(r: Run, see: (model: string, start: number, end: number) 
   return { ok, found: seen.flatMap((j) => JSON.parse(j.result ?? "[]") as T[]) };
 }
 
+type Score = { sighted: Promise<Sight>; read: () => Promise<Board | null> };
+/** Reads the score all through the game while the first look runs. It's free, and kept for a restart. Null when there's no scoreboard to follow. `sighted` says early on whether there is one. */
+function scoreboard(r: Run): Score {
+  const { id } = r.g, had = jobs(id, "board")[0];
+  if (had || /^(off|0|false|no)$/i.test((env("AUTOCLIP_SCOREBOARD") ?? "").trim())) {
+    const board = JSON.parse(had?.result ?? "null") as Board | null;
+    return { sighted: Promise.resolve(board ? "yes" : "no"), read: async () => board };
+  }
+  const began = Date.now(), going = watchBoard(r.film), got = going.board.then((board) => {
+    addJob(id, "board", 0, 0, r.film.duration, null, JSON.stringify(board));
+    run("UPDATE ai_jobs SET status='done' WHERE game_id=? AND stage='board'", id);
+    r.clock.stages.scoreboard = (Date.now() - began) / 1000;
+    console.log(`[autoclip] ${id}: ${board ? `the scoreboard changed ${board.changes.length} times` : "no scoreboard to follow"}.`);
+    return { board };
+  }, (error: unknown) => ({ error }));
+  return { sighted: going.sighted, read: async () => {
+    const x = await got;
+    if ("board" in x) return x.board;
+    if (x.error instanceof FilmGone) throw x.error;
+    console.warn("[autoclip] scoreboard:", (x.error as Error).message);
+    return null;
+  } };
+}
+
+/** The first pass over a game. With a scoreboard, a quick look at everything is held to the score. Without one nothing is paid for, and it gives null, unless a finder for that kind of film is turned on. */
+async function firstPass<T>(r: Run, { see, merge, hold, shotsOf }: { see: (model: string, start: number, end: number) => Promise<{ ok: boolean; refused: boolean; found: T[] }>; merge: (list: T[]) => T[]; hold: (list: T[], board: Board) => T[]; shotsOf: (list: T[]) => Shot[] }) {
+  const how = finder(), score = (r.score ??= scoreboard(r)), sight = how === "claude" ? "yes" : await score.sighted;
+  let ok = true, merged: T[] = [], held = merged, board: Board | null = null;
+  if (sight === "yes") {
+    const seen = await look<T>(r, see);
+    ok = seen.ok; merged = merge(seen.found); board = await score.read();
+    held = board ? hold(merged, board) : merged;
+  } else if (await score.read() === null && sight === "unknown" && !how) throw new Error("The scoreboard reader couldn't run.");
+  if (!how && !board) return null;
+  // A board that can't be matched to the teams is as good as none, but the film is searched all the same.
+  const near = held !== merged || !how ? null : how === "gemini" ? await makes(r) : await baskets(r, shotsOf(merged));
+  return { ok: ok && near?.ok !== false, merged, held, near };
+}
+/** Baskets in a game with no scoreboard to follow, found by Gemini watching the video. Claude then says whose each one was. */
+async function makes(r: Run) {
+  const { id } = r.g, where = { film: r.film, dir: r.dir, sport: r.sport, target: r.target, ask: r.ask, model: verifyModel() };
+  if (!jobs(id, "watch").length) db().transaction(() => pieces(0, r.film.duration).forEach((p, i) => addJob(id, "watch", i, p.start, p.end)))();
+  const onCall = (c: Call) => { for (const k of ["upload", "wait", "mb", "retries"] as const) r.clock[k] += c[k]; };
+  let ok = await each(r, "watch", (n, of) => `Watching the game… ${Math.round((n / of) * 100)}%`, async (j) => ({ status: "done", result: await watch({ film: r.film, dir: r.dir, target: r.target, till: r.till, onCall }, j.start, j.end) }));
+  if (ok && !jobs(id, "watch").some((j) => j.status === "done")) throw new Error("No part of the game could be watched.");
+  if (!jobs(id, "label").length) {
+    const list = mergeMakes(jobs(id, "watch").flatMap((j) => JSON.parse(j.result ?? "[]") as Shot[]));
+    db().transaction(() => list.forEach((s, i) => addJob(id, "label", i, s.t, s.t, null, JSON.stringify({ s }))))();
+  }
+  ok = await each(r, "label", (n, of) => `Checking baskets… ${n} of ${of}`, async (j) => {
+    const { s } = JSON.parse(j.result!) as { s: Shot };
+    return { status: "done", result: { s, made: await labelMake(where, SCAN_MODEL, s) } };
+  }) && ok;
+  return { ok, made: jobs(id, "label").flatMap((j) => {
+    const { s, made } = JSON.parse(j.result!) as { s: Shot; made?: Made | null };
+    if (j.status !== "done") return s.ours || s.kind !== "freethrow" ? [unlabeled(s)] : [];
+    return made ? [made] : [];
+  }) };
+}
+
+/** Baskets in a game with no scoreboard to follow: lists every shot, then watches the hoop up close for each one. `others` are the baskets the first look thought it saw. */
+async function baskets(r: Run, others: Shot[]) {
+  const { id } = r.g, where = { film: r.film, dir: r.dir, sport: r.sport, target: r.target, ask: r.ask, model: verifyModel() };
+  if (!jobs(id, "shots").length) db().transaction(() => shotChunks(r.film, r.sport).forEach((c, i) => addJob(id, "shots", i, c.start, c.end)))();
+  let ok = await each(r, "shots", (n, of) => `Looking for shots… ${Math.round((n / of) * 100)}%`, async (j) => {
+    let s = await shots({ ...where, model: SCAN_MODEL }, j.start, j.end);
+    if (s.refused) s = await shots({ ...where, model: verifyModel().includes("haiku") ? "claude-sonnet-5-6" : verifyModel() }, j.start, j.end);
+    return { status: s.ok ? "done" : s.refused ? "refused" : "failed", result: s.found };
+  });
+  // Shots are listed once, so a restart carries on with the same ones.
+  if (!jobs(id, "rim").length) {
+    const list = mergeShots(jobs(id, "shots").flatMap((j) => JSON.parse(j.result ?? "[]") as Shot[]), others, r.sport.shots.same);
+    db().transaction(() => list.forEach((s, i) => addJob(id, "rim", i, s.t, s.t, null, JSON.stringify({ s }))))();
+  }
+  ok = await each(r, "rim", (n, of) => `Checking shots… ${n} of ${of}`, async (j) => {
+    const { s } = JSON.parse(j.result!) as { s: Shot };
+    return { status: "done", result: { s, made: await settleShot(where, SCAN_MODEL, s) } };
+  }) && ok;
+  return { ok, made: oneEach(jobs(id, "rim").flatMap((j) => { const { s, made } = JSON.parse(j.result!) as { s: Shot; made?: Made | null }; 
+    // Out of money or out of tries: what looked like a basket stays, marked to check.
+    if (j.status !== "done") return s.result === "made" && (s.ours || s.kind !== "freethrow") ? [{ shot: s.t, made: unwatched(s) }] : [];
+    return made ? [{ shot: s.t, made }] : [];
+  })).map((x) => x.made) };
+}
+
 async function clipGame(r: Run) {
   const { id } = r.g, where = { film: r.film, dir: r.dir, sport: r.sport, target: r.target, ask: r.ask }, set = r.sport.highlights;
   let ok = true;
   if (stageOf(id) === "scan") {
-    const seen = await look<Find>(r, (model, start, end) => scan({ ...where, model }, start, end));
-    ok = seen.ok;
-    const finds = mergeFinds(seen.found, set.same).sort((a, b) => rank(b, r.target) - rank(a, r.target)), most = envNumber("AUTOCLIP_MAX_VERIFY", 60);
+    const got = await firstPass<Find>(r, { see: (model, start, end) => scan({ ...where, model }, start, end), merge: (l) => mergeFinds(l, set.same), hold: (l, board) => scoredFinds(l, board, r.film.duration), shotsOf: findShots });
+    if (!got) return null;
+    ok = got.ok;
+    const { merged, held, near } = got, most = envNumber("AUTOCLIP_MAX_VERIFY", 60), finds = (near ? [...merged.filter((f) => f.type !== "three" && f.type !== "finish"), ...shotFinds(near.made.filter((m) => m.open), r.target)] : held).sort((a, b) => rank(b, r.target) - rank(a, r.target));
     db().transaction(() => {
       finds.forEach((f, i) => {
         const cid = newId();
-        run("INSERT INTO ai_candidates (id,game_id,t,type,confidence,jersey,note,status,loc_t,loc_x,loc_y,loc_conf) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-          cid, id, f.t, f.type, f.confidence, f.jersey, f.note, i < most ? "found" : "unchecked", f.loc?.t ?? null, f.loc?.x ?? null, f.loc?.y ?? null, f.loc?.conf ?? 0);
+        run("INSERT INTO ai_candidates (id,game_id,t,type,confidence,jersey,note,status,loc_t,loc_x,loc_y,loc_conf,known) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          cid, id, f.t, f.type, f.confidence, f.jersey, f.note, i < most ? "found" : "unchecked", f.loc?.t ?? null, f.loc?.x ?? null, f.loc?.y ?? null, f.loc?.conf ?? 0, f.known ? JSON.stringify(f.known) : "");
         if (i < most) addJob(id, "check", i, f.t, f.t, cid);
       });
+      for (const f of near ? shotFinds(near.made.filter((m) => !m.open), r.target) : []) run("INSERT INTO ai_candidates (id,game_id,t,type,confidence,mine,jersey,note,status,loc_t,loc_x,loc_y,loc_conf) VALUES (?,?,?,?,?,?,?,?,'checked',?,?,?,?)",
+        newId(), id, f.t, f.type, f.confidence, f.mine, f.jersey, f.note, f.loc?.t ?? null, f.loc?.x ?? null, f.loc?.y ?? null, f.loc?.conf ?? 0);
       moveTo(id, "check");
     })();
   }
-  const row = (j: Job) => one<Candidate>("SELECT * FROM ai_candidates WHERE id=?", j.ref)!;
+  const row = (j: Job) => one<Candidate & { known: string }>("SELECT * FROM ai_candidates WHERE id=?", j.ref)!;
   const locOf = (c: Candidate): Loc | null => (c.loc_t == null ? null : { t: c.loc_t, x: c.loc_x!, y: c.loc_y!, conf: c.loc_conf });
   if (stageOf(id) === "check") {
     ok = await each(r, "check", (n, of) => `Checking plays… ${n} of ${of}`, async (j) => {
-      const c = row(j), v = await check({ ...where, model: verifyModel() }, { ...c, loc: locOf(c) });
+      const c = row(j), v = await recheckFind({ ...where, model: verifyModel() }, SCAN_MODEL, { ...c, loc: locOf(c), known: c.known ? JSON.parse(c.known) : null });
       if (!v) return { status: "failed" };
       // For a whole team, a play by the other side is simply wrong. For one player, someone else's play is kept, further down.
       const status = v.keep && !(r.target.mode === "team" && v.mine === "no") ? "checked" : "rejected";
       run("UPDATE ai_candidates SET status=?, t=?, type=?, confidence=?, mine=?, jersey=?, note=?, loc_t=?, loc_x=?, loc_y=?, loc_conf=? WHERE id=?",
-        status, v.t, v.type, v.confidence, v.mine, v.jersey || c.jersey, v.note, v.loc?.t ?? null, v.loc?.x ?? null, v.loc?.y ?? null, v.loc?.conf ?? 0, c.id);
+        status, v.t, v.type, v.confidence, v.mine, v.jersey, v.note, v.loc?.t ?? null, v.loc?.x ?? null, v.loc?.y ?? null, v.loc?.conf ?? 0, c.id);
       return { status: "done" };
     }) && ok;
     db().transaction(() => {
@@ -373,21 +502,23 @@ async function track(r: Run, take: (j: Job, s: Seen) => Promise<void>, from: (j:
   });
 }
 
-type Row = Omit<Event, "labels" | "loc"> & { id: string; labels: string };
+type Row = Omit<Event, "labels" | "loc" | "known"> & { id: string; labels: string; known: string };
 async function scoutGame(r: Run) {
   const { id, opponent_id } = r.g, where = { film: r.film, dir: r.dir, sport: r.sport, target: r.target, ask: r.ask };
   // Anything the coach has already changed is theirs, so later checks leave it alone.
-  const rows = () => all<Row>("SELECT * FROM scout_clips WHERE game_id=? AND source='ai' AND hidden=0 AND edited=0", id).map((c) => ({ ...c, labels: JSON.parse(c.labels) as ScoutLabel[] }));
+  const rows = () => all<Row>("SELECT * FROM scout_clips WHERE game_id=? AND source='ai' AND hidden=0 AND edited=0", id).map((c) => ({ ...c, labels: JSON.parse(c.labels) as ScoutLabel[], ...(JSON.parse(c.known || "{}") as Pick<Partial<Event>, "loc" | "settled">), known: (JSON.parse(c.known || "{}") as Pick<Partial<Event>, "known">).known }));
   let ok = true;
   if (stageOf(id) === "scan") {
-    const seen = await look<Event>(r, (model, start, end) => scout({ ...where, model }, start, end));
-    ok = seen.ok;
+    const { clip, same } = r.sport.scouting, got = await firstPass<Event>(r, { see: (model, start, end) => scout({ ...where, model }, start, end), merge: (l) => mergeEvents(l, same), hold: (l, board) => scoredEvents(l, board, r.film.duration, clip), shotsOf: eventShots });
+    if (!got) return null;
+    ok = got.ok;
+    const { merged, held, near } = got;
     db().transaction(() => {
       let n = 0;
-      for (const e of mergeEvents(seen.found, r.sport.scouting.same)) {
+      for (const e of near ? shotEvents(merged, near.made, r.film.duration, clip) : held) {
         const cid = newId();
-        run("INSERT INTO scout_clips (id,opponent_id,game_id,t,start,end,labels,shot,turnover,result,jersey,confidence,note,unsure,points) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-          cid, opponent_id, id, e.t, e.start, e.end, JSON.stringify(e.labels), e.shot, e.turnover, e.result, e.jersey, e.confidence, e.note, e.confidence < UNSURE ? 1 : 0, e.points ?? "");
+        run("INSERT INTO scout_clips (id,opponent_id,game_id,t,start,end,labels,shot,turnover,result,jersey,confidence,note,unsure,points,known) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          cid, opponent_id, id, e.t, e.start, e.end, JSON.stringify(e.labels), e.shot, e.turnover, e.result, e.jersey, e.confidence, e.note, e.confidence < UNSURE ? 1 : 0, e.points ?? "", JSON.stringify({ known: e.known, loc: e.loc, settled: e.settled }));
         if (visionOn() && e.loc && e.labels.includes("scoring") && !e.jersey) addJob(id, "track", n++, e.t, e.t, cid, JSON.stringify(e.loc));
       }
       moveTo(id, "track");

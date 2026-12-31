@@ -3,7 +3,7 @@ import { TeamForm } from "@/components/forms";
 import { RosterImport } from "@/components/roster-import";
 import { UploadGame, type Target } from "@/components/upload-game";
 import { aiEnabled } from "@/lib/ai";
-import { findable } from "@/lib/autoclip";
+import { finding } from "@/lib/autoclip";
 import { listing, SAMPLE } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
@@ -27,8 +27,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
     FROM games g JOIN teams t ON t.id=g.team_id WHERE ${where} ORDER BY g.created_at DESC LIMIT 6`, owner);
   const reels = all<Reel & { name: string }>(`SELECT r.*, p.name FROM reels r JOIN players p ON p.id=r.player_id JOIN teams t ON t.id=p.team_id WHERE ${where} AND r.status='ready' ORDER BY r.created_at DESC, r.rowid DESC LIMIT 4`, owner);
   const sample = !games.length && one<{ id: string }>("SELECT id FROM games WHERE team_id=? AND status='ready' ORDER BY created_at DESC", SAMPLE);
-  const targets: Target[] = coach ? teams.map((t) => ({ team: t.id, auto: findable(t.sport), label: [t.name, t.season].filter(Boolean).join(", ") }))
-    : [...players].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ team: p.team_id, player: p.id, jersey: p.jersey, auto: findable(p.sport), label: `#${p.jersey} ${p.name}` }));
+  const targets: Target[] = coach ? teams.map((t) => ({ team: t.id, auto: finding(t.sport, user), label: [t.name, t.season].filter(Boolean).join(", ") }))
+    : [...players].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ team: p.team_id, player: p.id, jersey: p.jersey, auto: finding(p.sport, user), label: `#${p.jersey} ${p.name}` }));
   const ytdlp = await hasTool(YTDLP, "--version");
   return (<>
     <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">

@@ -2,7 +2,7 @@ import { Scouting } from "@/components/scouting";
 import { UploadGame } from "@/components/upload-game";
 import { view } from "@/lib/access";
 import { albumChoices, scoutBook } from "@/lib/albums";
-import { findable } from "@/lib/autoclip";
+import { finding } from "@/lib/autoclip";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
 import { opponentsOf } from "@/lib/target";
@@ -18,5 +18,5 @@ export default async function OpponentPage({ params }: PageProps<"/scouting/[id]
   const rivals = opponentsOf(user!.id).sort((a, b) => Number(b.id === id) - Number(a.id === id));
   return <Scouting opponent={{ id, name: o.name, color: o.color }} initial={scoutBook(o)} key={o.name}
     elsewhere={albumChoices(user!.id).filter((a) => a.id !== id && a.url.startsWith("/api/albums/")).map(({ url, name, opponent }) => ({ url, name, opponent }))}
-    upload={<UploadGame scout ytdlp={await hasTool(YTDLP, "--version")} opponents={rivals} targets={teams.map((t) => ({ team: t.id, auto: findable(t.sport), label: `Saved with ${[t.name, t.season].filter(Boolean).join(", ")}` }))} />} />;
+    upload={<UploadGame scout ytdlp={await hasTool(YTDLP, "--version")} opponents={rivals} targets={teams.map((t) => ({ team: t.id, auto: finding(t.sport, user), label: `Saved with ${[t.name, t.season].filter(Boolean).join(", ")}` }))} />} />;
 }

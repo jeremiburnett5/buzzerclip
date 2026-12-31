@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/forms";
 import { Workspace } from "@/components/workspace";
 import type { Find } from "@/components/find-plays";
-import { autoclipOn, blockedGame, findable, gameCost } from "@/lib/autoclip";
+import { autoclipOn, blockedGame, finding, gameCost } from "@/lib/autoclip";
 import { albumChoices } from "@/lib/albums";
 import { opponentsOf } from "@/lib/target";
 import { SampleNote } from "@/components/account";
@@ -25,7 +25,7 @@ export default async function GamePage({ params, searchParams }: PageProps<"/gam
   const scouts = game.clip_mode === "scout" || (user?.role === "coach" ? !player : !solo);
   const why = user && !sample && autoclipOn() ? blockedGame(id) : null;
   // A reason that ends in "first" is something the form asks for, so it isn't shown as a dead end.
-  const find: Find | null = user && !sample && autoclipOn() ? { auto: findable(team.sport), opponents: scouts ? opponentsOf(user.id) : null, jersey: solo?.jersey ?? "", blocked: why && !/ first\.$/.test(why) ? why : null,
+  const find: Find | null = user && !sample && autoclipOn() ? { auto: finding(team.sport, user), opponents: scouts ? opponentsOf(user.id) : null, jersey: solo?.jersey ?? "", blocked: why && !/ first\.$/.test(why) ? why : null,
     ...(process.env.NODE_ENV === "development" && { cost: `AI cost so far: $${gameCost(id).toFixed(3)} (only shown in development)` }) } : null;
   return (<>
       {sample && <SampleNote />}
