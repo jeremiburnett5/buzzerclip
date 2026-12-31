@@ -13,11 +13,12 @@ export const dirs = {
   live: path.join(DATA_DIR, "live"),
   photos: path.join(DATA_DIR, "photos"),
   songs: path.join(DATA_DIR, "songs"),
+  albums: path.join(DATA_DIR, "albums"),
   tmp: path.join(DATA_DIR, "tmp"),
 };
 
-/** Deletes the video and poster belonging to a game or reel, or a player's photo or song. */
-export async function removeMedia(kind: "games" | "reels" | "photos" | "songs", id: string) {
+/** Deletes the video and poster belonging to a game, reel or album export, or a player's photo or song. */
+export async function removeMedia(kind: "games" | "reels" | "photos" | "songs" | "albums", id: string) {
   for (const x of kind === "songs" ? ["m4a"] : ["mp4", "jpg"])
     await fs.promises.rm(path.join(/* turbopackIgnore: true */ dirs[kind], `${id}.${x}`), { force: true });
 }
@@ -99,6 +100,11 @@ CREATE TABLE IF NOT EXISTS songs (
   player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+-- Sports people are waiting for. typed is 1 for a sport they wrote in themselves, where the email can be empty.
+CREATE TABLE IF NOT EXISTS early_access (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', sport TEXT NOT NULL, side TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '',
+  typed INTEGER NOT NULL DEFAULT 0, utm TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE UNIQUE INDEX IF NOT EXISTS early_access_once ON early_access(email, sport, side) WHERE email<>'';
 CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   device TEXT NOT NULL DEFAULT '', watched INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
@@ -119,6 +125,65 @@ CREATE TABLE IF NOT EXISTS ambassador_referrals (
   id TEXT PRIMARY KEY, code TEXT NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
   userId TEXT REFERENCES users(id) ON DELETE SET NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL,
   createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+-- Automatic clipping. One row per game it has ever run on. No link to the game, so deleting one doesn't hand back the month's allowance.
+CREATE TABLE IF NOT EXISTS ai_runs (
+  game_id TEXT PRIMARY KEY, userId TEXT REFERENCES users(id) ON DELETE CASCADE, month TEXT NOT NULL,
+  stage TEXT NOT NULL DEFAULT 'scan', tries INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0, stopped TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS ai_runs_user ON ai_runs(userId, month);
+-- Each stretch of film to scan and each play to check, so a restart carries on from the last one that finished.
+CREATE TABLE IF NOT EXISTS ai_jobs (
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, stage TEXT NOT NULL, idx INTEGER NOT NULL,
+  start REAL NOT NULL, end REAL NOT NULL, ref TEXT, status TEXT NOT NULL DEFAULT 'todo', tries INTEGER NOT NULL DEFAULT 0, result TEXT,
+  PRIMARY KEY (game_id, stage, idx));
+-- What every model call cost, in dollars. A call in progress holds its highest possible cost until the real one is known.
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id TEXT PRIMARY KEY, game_id TEXT NOT NULL, userId TEXT, stage TEXT NOT NULL, model TEXT NOT NULL,
+  input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0, cache_read INTEGER NOT NULL DEFAULT 0, cache_write INTEGER NOT NULL DEFAULT 0,
+  usd REAL NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS ai_usage_game ON ai_usage(game_id);
+CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage(userId, created_at);
+-- Requests sent through Anthropic's half-price batches, and their answers. A batch has no link to its game, so it can still be cleared away when the game is deleted.
+CREATE TABLE IF NOT EXISTS ai_batches (id TEXT PRIMARY KEY, game_id TEXT NOT NULL, ended INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS ai_asks (
+  game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, key TEXT NOT NULL, batch_id TEXT NOT NULL, usage_id TEXT NOT NULL,
+  stage TEXT NOT NULL, model TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, PRIMARY KEY (game_id, key));
+CREATE TABLE IF NOT EXISTS ai_candidates (
+  id TEXT PRIMARY KEY, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE, t REAL NOT NULL, type TEXT NOT NULL,
+  confidence REAL NOT NULL, jersey TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', mine TEXT NOT NULL DEFAULT 'unsure',
+  status TEXT NOT NULL DEFAULT 'found', player_id TEXT REFERENCES players(id) ON DELETE SET NULL, review TEXT NOT NULL DEFAULT '',
+  built INTEGER NOT NULL DEFAULT 0, tag_id TEXT REFERENCES tags(id) ON DELETE SET NULL,
+  loc_t REAL, loc_x REAL, loc_y REAL, loc_conf REAL NOT NULL DEFAULT 0, spot_by TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS ai_candidates_game ON ai_candidates(game_id, t);
+-- Scouting. Opponents and their players are kept apart from the coach's own roster, and never get a public page.
+CREATE TABLE IF NOT EXISTS opponents (
+  id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS opponents_user ON opponents(userId);
+CREATE TABLE IF NOT EXISTS opponent_players (
+  opponent_id TEXT NOT NULL REFERENCES opponents(id) ON DELETE CASCADE, jersey TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (opponent_id, jersey));
+-- labels is a JSON list. edited stops a later AI check from undoing the coach's changes.
+CREATE TABLE IF NOT EXISTS scout_clips (
+  id TEXT PRIMARY KEY, opponent_id TEXT NOT NULL REFERENCES opponents(id) ON DELETE CASCADE, game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  t REAL NOT NULL, start REAL NOT NULL, end REAL NOT NULL, labels TEXT NOT NULL, shot TEXT NOT NULL DEFAULT '', turnover TEXT NOT NULL DEFAULT '',
+  result TEXT NOT NULL DEFAULT '', jersey TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '',
+  private_note TEXT NOT NULL DEFAULT '', starred INTEGER NOT NULL DEFAULT 0, unsure INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
+  edited INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'ai', tag_id TEXT REFERENCES tags(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS scout_clips_opponent ON scout_clips(opponent_id);
+CREATE INDEX IF NOT EXISTS scout_clips_game ON scout_clips(game_id);
+CREATE TABLE IF NOT EXISTS albums (
+  id TEXT PRIMARY KEY, opponent_id TEXT NOT NULL REFERENCES opponents(id) ON DELETE CASCADE, name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS album_clips (
+  album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE, clip_id TEXT NOT NULL REFERENCES scout_clips(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL, PRIMARY KEY (album_id, clip_id));
+-- Videos made from an album. spec is what it takes to start again after a restart, and is emptied once the work ends.
+CREATE TABLE IF NOT EXISTS album_exports (
+  id TEXT PRIMARY KEY, opponent_id TEXT NOT NULL REFERENCES opponents(id) ON DELETE CASCADE, title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued', progress REAL NOT NULL DEFAULT 0, error TEXT, file TEXT, duration REAL NOT NULL DEFAULT 0,
+  clip_count INTEGER NOT NULL DEFAULT 0, spec TEXT, tries INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')));
 `;
 
 /** Brings a database made by an earlier version up to date. Safe to run every start. */
@@ -126,11 +191,22 @@ function migrate(d: Database.Database) {
   // No owner means the sample team, or something made before accounts existed. The latter stays, but only its public links open.
   for (const [table, col, def] of [["teams", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"], ["promo_codes", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"],
     // Set once a First-Game Pass is used on a game.
-    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"], ["payments", "refundedAt", "TEXT"],
+    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"],
+    // The ad or link that brought someone, as JSON.
+    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["payments", "refundedAt", "TEXT"],
     // Which checkout a code was used on, and whether it bought a full year.
-    ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"]])
+    ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"],
+    // Who automatic clipping looks for, and the opponent when the film is for scouting.
+    ["games", "clip_mode", "TEXT NOT NULL DEFAULT ''"], ["games", "target_jersey", "TEXT NOT NULL DEFAULT ''"], ["games", "target_color", "TEXT NOT NULL DEFAULT ''"],
+    // "fast", "night" or empty for whatever the plan's default is.
+    ["games", "clip_speed", "TEXT NOT NULL DEFAULT ''"],
+    // What the scoreboard did for a play, and where its player was, as JSON for the closer look.
+    ["ai_candidates", "known", "TEXT NOT NULL DEFAULT ''"], ["scout_clips", "known", "TEXT NOT NULL DEFAULT ''"],
+    ["games", "opponent_id", "TEXT REFERENCES opponents(id) ON DELETE SET NULL"],
+    // The moment a clip freezes on a player, and where they are.
+    ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
-  d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId)");
+  d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId); CREATE INDEX IF NOT EXISTS games_opponent ON games(opponent_id)");
   // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.
   if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='referrals'").get())
     d.exec(`INSERT OR IGNORE INTO ambassador_referrals (id,code,plan,amount,createdAt)

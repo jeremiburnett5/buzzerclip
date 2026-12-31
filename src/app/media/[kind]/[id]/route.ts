@@ -9,6 +9,11 @@ export async function GET(req: Request, ctx: RouteContext<"/media/[kind]/[id]">)
   if (kind === "photo") return one("SELECT id FROM players WHERE id=? AND photo>0", id) ? sendFile(req, path.join(dirs.photos, `${id}.jpg`), "image/jpeg") : fail("Not found", 404);
   // A song someone uploaded is only for them.
   if (kind === "song") return await deny("player", id, "read") ?? (one("SELECT player_id FROM songs WHERE player_id=?", id) ? sendFile(req, path.join(dirs.songs, `${id}.m4a`), "audio/mp4") : fail("Not found", 404));
+  // Scouting videos are only ever for the coach who made them.
+  if (kind === "album") {
+    const no = await deny("export", id), x = no ? undefined : one<{ title: string }>("SELECT title FROM album_exports WHERE id=? AND file IS NOT NULL", id);
+    return no ?? (x ? sendFile(req, path.join(dirs.albums, `${id}.mp4`), "video/mp4", new URL(req.url).searchParams.has("download") ? `${x.title}.mp4` : undefined) : fail("Not found", 404));
+  }
   if (kind !== "game" && kind !== "reel") return fail("Not found", 404);
   const q = new URL(req.url).searchParams;
   // The path comes from a database row, never from the address.

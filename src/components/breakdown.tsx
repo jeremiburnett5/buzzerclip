@@ -13,28 +13,28 @@ const LOOP = 12;
 
 /** Small cards around the big one: a tidy grid on phones, floating from lg up. Their widths leave the labels on the big card clear. */
 const CARDS = [
-  { name: "game-action", alt: "A player dunking over two defenders", at: "50% 15%", badge: "16:9 coach reel", by: 9, place: "lg:top-0 lg:left-0 lg:w-52", shape: "lg:aspect-video" },
-  { name: "social-action", alt: "A player dribbling in front of a crowd", at: "58% 50%", badge: "9:16 TikTok cut", by: 5, place: "lg:top-4 lg:right-0 lg:w-34", shape: "lg:aspect-[9/16]" },
-  { name: "hero-dunk", alt: "A player hanging from the rim after a dunk", at: "50% 32%", badge: "Jersey #1 · 6 plays", by: 4, place: "lg:bottom-0 lg:left-10 lg:w-48", shape: "lg:aspect-[4/3]" },
-  { name: "athlete-portrait", alt: "A player holding a basketball", at: "50% 20%", badge: "Recruiting page", by: 8, place: "lg:right-6 lg:bottom-2 lg:w-44", shape: "lg:aspect-[5/4]" },
+  { name: "athletes/teen-boy-basketball-game", alt: "A player driving with the ball in a gym", at: "50% 60%", badge: "16:9 coach reel", by: 9, place: "lg:top-0 lg:left-0 lg:w-52", shape: "lg:aspect-video" },
+  { name: "athletes/girls-volleyball-player-spiking", alt: "A volleyball player in the air about to spike", at: "50% 35%", badge: "9:16 social reel", by: 5, place: "lg:top-4 lg:right-0 lg:w-34", shape: "lg:aspect-[9/16]" },
+  { name: "athletes/teen-boy-soccer-dribbling", alt: "A soccer player controlling the ball", at: "50% 35%", badge: "Name and music", by: 4, place: "lg:bottom-0 lg:left-10 lg:w-48", shape: "lg:aspect-[4/3]" },
+  { name: "athletes/teen-girl-holding-basketball", alt: "A player holding out a basketball", at: "50% 25%", badge: "Recruiting page", by: 8, place: "lg:right-6 lg:bottom-2 lg:w-44", shape: "lg:aspect-[5/4]" },
 ];
 
-export function Breakdown({ film }: { film: string }) {
+export function Breakdown({ page }: { page: string }) {
   // Drop real footage in at public/demo/center-loop.mp4, then rebuild and restart, and it plays here instead of the photo.
   const loop = existsSync(join(process.cwd(), "public", "demo", "center-loop.mp4"));
   return (
     <section id="breakdown" aria-labelledby="breakdown-title" className="overflow-hidden bg-ink">
       <div className="wrap grid items-center gap-10 py-14 md:py-24 lg:py-28 md:gap-14 xl:grid-cols-[2fr_3fr] xl:gap-16">
         <div>
-          <p className="font-medium text-dim">Friday night to Saturday morning</p>
-          <h2 id="breakdown-title" className="display mt-3">Friday night&apos;s game. Saturday morning&apos;s inbox.</h2>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6"><Punch>Other platforms push mounted gym hardware and can make you wait overnight for a breakdown. Tapd runs on **the phone, camcorder, or Hudl export you already have**. Tap plays as you watch and finish your full breakdown and both reels __before you leave the parking lot__.</Punch></p>
-          <ul className="bullets mt-6 text-lg text-chalk/80 md:mt-8">{["**Use the camera you already own.** Nothing to mount in the gym.", "Full game breakdown and both reels in __minutes, not overnight__.", "**Zero editing software.** Stop paying $150 a game for mixtapes."].map((t) => <li key={t}><Punch>{t}</Punch></li>)}</ul>
-          <Link href={film} className="btn btn-go btn-lg mt-8 w-full sm:w-auto md:mt-10">Try the Film Room<Arrow /></Link>
+          <p className="font-medium text-dim">What you get back</p>
+          <h2 id="breakdown-title" className="display mt-3">One full game in. Everything a coach needs to see, out.</h2>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6"><Punch>{"You shouldn't need an editor, an agency or a famous team to get noticed. Tapd turns **one full game** into reels and a page that __put your best plays first__."}</Punch></p>
+          <ul className="bullets mt-6 text-lg text-chalk/80 md:mt-8">{["**A coach reel.** Clean and wide, with your height, grades and jersey up front.", "**A vertical reel.** Your name, your plays and music, ready for Instagram and TikTok.", "**A recruiting page.** Film, grades, measurables and coach contacts on one link."].map((t) => <li key={t}><Punch>{t}</Punch></li>)}</ul>
+          <Link href={page} className="btn btn-lg mt-8 w-full sm:w-auto md:mt-10">See a Finished Page<Arrow /></Link>
         </div>
         <Reveal className="min-w-0">
           <div className="relative isolate grid grid-cols-2 gap-3 lg:block lg:pt-24 lg:pr-24 lg:pb-28 lg:pl-8">
-            <Photo name="film-room" alt="A player finishing at the rim in an indoor gym" at="50% 30%" className="col-span-2 aspect-video rounded-xl border-white/15 shadow-2xl shadow-black">
+            <Photo name="athletes/teen-girl-basketball-with-spectators" alt="A player driving with the ball while a crowd watches" at="60% 40%" className="col-span-2 aspect-video rounded-xl border-white/15 shadow-2xl shadow-black">
               {loop && <LoopVideo src="/demo/center-loop.mp4" />}
               <div aria-hidden className="absolute inset-0 bg-linear-to-t from-[#09090B]/95 via-[#09090B]/25 via-45% to-transparent" />
               <div aria-hidden className="absolute inset-x-4 bottom-4 lg:right-14 lg:bottom-10">

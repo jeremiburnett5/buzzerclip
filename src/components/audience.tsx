@@ -6,12 +6,12 @@ import { Punch } from "./punch";
 import { useRole, useStart } from "./role";
 
 const SIDES = [
-  { id: "players", tab: "Players & Parents", title: "Take recruiting into your own hands tonight.",
-    steps: [["Drop in any game", "Hudl MP4s, gym cameras, or iPhone film from the stands."], ["Tap your best plays", "One pass builds your 16:9 coach reel and 9:16 TikTok cut together."], ["Send it to real programs", "Share your recruiting page and send film-first emails, with 1,300+ programs to pick from."]],
-    punch: "Hudl waits for your school to buy a team plan. Have your film ready to send tonight for __$9__.", cta: "Build My First Reel Now", role: "player" },
-  { id: "teams", tab: "Coaches & Teams", title: "Run varsity, JV, and freshman film for $699/yr.",
-    steps: [["Import your roster in 30 seconds", "Paste from MaxPreps, drop a CSV, or snap a scorebook photo."], ["Tag with keys 1–9", "Pick the jersey, hit the play key, and finish breakdowns without overnight waits."], ["Every player leaves with tape", "Build college reels for the whole roster so parents stop chasing clips."]],
-    punch: "Full-program film room for __$699 a year__. Hudl high school plans run $1,500–$4,000.", cta: "Open Coach Film Room", role: "coach" },
+  { id: "players", tab: "Players & Parents", title: "Send the game. Get the reel. Go get seen.",
+    steps: [["Send the full game", "Phone, camcorder or Hudl export. Add the jersey number and color, and make sure the score is visible in the video. That's when automatic clipping works best."], ["Get the highlights back", "Tapd finds the plays. Give them a quick look, keep the best, and get reels with their name and music. If one got missed, you can add it."], ["Put it in front of coaches", "Send the recruiting page to programs at every level: D1, D2, D3, NAIA, junior colleges and HBCUs."]],
+    punch: "We'll give it everything we've got to get you seen. __One full game is $9__.", cta: "Get My Highlight Reel", role: "player" },
+  { id: "teams", tab: "Coaches & Teams", title: "Stop losing your nights to film.",
+    steps: [["Upload the opponent's full game", "Pick their jersey color and get back to coaching. Automatic clipping works best when the score is visible in the video."], ["Get it back in albums", "How they score, turnovers, fast breaks and top players, already sorted. If a play got missed, you can add it."], ["Walk in with a plan", "Play an album straight through with your team, or export it as one video. Everybody knows who they've got."]],
+    punch: "Scouting albums and player reels for your whole program, for __$699 a year__.", cta: "Scout Our Next Opponent", role: "coach" },
 ] as const;
 
 /** Two versions of How It Works. Both are in the page, so search engines and screen readers get each one. */
@@ -29,6 +29,7 @@ export function Audience() {
             className="relative isolate h-12 cursor-pointer rounded-md px-2 text-sm font-semibold text-chalk/75 transition-colors hover:text-chalk aria-selected:text-white sm:text-base">
             {on === i && <Slide group="audience" className="rounded-md bg-accent" />}{s.tab}</button>)}
         </div>
+        <p className="mt-4 text-dim">Automatic clipping is live for basketball. Support for more sports and more kinds of film is coming.</p>
         {SIDES.map((s, i) => <div key={s.id} role="tabpanel" id={`panel-${s.id}`} aria-labelledby={`tab-${s.id}`} hidden={on !== i}>
           <h2 className="display mt-9 max-w-3xl md:mt-12">{s.title}</h2>
           <ol className="mt-7 grid gap-3 md:mt-12 md:gap-4 lg:grid-cols-3 lg:gap-5">{s.steps.map(([title, text], n) => <li key={title} className="grid grid-cols-[2rem_1fr] rounded-lg border border-white/10 bg-panel p-5 sm:block sm:p-8">

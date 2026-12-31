@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { STATES } from "@/lib/programs";
 import { useGate } from "./account-ui";
 import { Avatar } from "./avatar";
+import { ClipFields, readAim, type Finder } from "./clip-fields";
 import { api, sendFilm } from "@/lib/client";
 import { POSITIONS, type Player } from "@/lib/types";
 
@@ -208,7 +209,7 @@ export function PlayerForm({ teamId, player, hoops, onDone }: { teamId?: string;
 }
 
 /** With a player, the film room opens ready to tag and cut for them. */
-export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boolean; player?: string }) {
+export function GameForm({ teamId, ytdlp, player, finder, jersey, scout }: { teamId: string; ytdlp: boolean; player?: string; finder?: Finder; jersey?: string; scout?: boolean }) {
   const router = useRouter();
   const { busy, error, go } = useSubmit(), gate = useGate();
   const [mode, setMode] = useState<"upload" | "url" | "live">("upload");
@@ -222,7 +223,7 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
       go(() => gate(async () => {
         if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
         const { id } = mode === "upload" && made ? { id: made } : await api<{ id: string }>("/api/games", "POST",
-          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), size: mode === "upload" ? file!.size : 0 });
+          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), ...readAim(f), size: mode === "upload" ? file!.size : 0 });
         if (mode === "upload") { setMade(id); await up.send(id, file!); }
         router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
       }));
@@ -241,6 +242,7 @@ export function GameForm({ teamId, ytdlp, player }: { teamId: string; ytdlp: boo
       {mode === "url" && <div><Field label={ytdlp ? "Video or YouTube link" : "Video link"} name="url" required placeholder="https://" />
         {!ytdlp && <p className="mt-2 text-sm text-dim">Use a direct link to a video file. YouTube links aren&apos;t available here yet.</p>}</div>}
       {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
+      {finder && <ClipFields finder={finder} player={!!player} aim={{ target_jersey: jersey }} start={scout ? "scout" : undefined} />}
       {up.active && <UploadBar {...up} />}
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>

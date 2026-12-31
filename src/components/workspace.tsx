@@ -2,22 +2,27 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import { clock, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
+import { clock, NO_BOARD, PLAY_TYPES, playType, type Game, type Player, type PlayType, type ReelKind, type Tag } from "@/lib/types";
 import { BackgroundNote, useAccount } from "./account-ui";
 import { BoxScore } from "./box-score";
+import { FindPlays, FindStatus, type Find } from "./find-plays";
 import { Err, UploadAgain } from "./forms";
 import { Dots, Full, Pause, Play, Sound, Star } from "./icons";
 import { ReelBuilder } from "./reel-builder";
 import { PAGE_CLOSED } from "./reels";
 import { ShareLink } from "./share-link";
+import { SpotPicker } from "./spot";
 
 const RULER = [2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1200];
 // The plays people tag most come first. Keys 1–9 stay the same.
 const BUTTONS = (["three", "finish", "steal", "assist", "block", "rebound", "big", "defense", "turnover"] as const).map(playType);
 
+/** A place a coach can put a play while scouting. */
+export type AlbumChoice = { url: string; name: string; opponent: string };
+
 /** `shared` is where the film plays from on a view-only link. With it, everything that changes the game is left out. */
-export function Workspace({ shared, initial, initialTags, players, ai, player = null, heading, menu, sample }:
-  { shared?: string; initial: Game; initialTags: Tag[]; players: Player[]; ai: number | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
+export function Workspace({ shared, initial, initialTags, players, find, albums = null, player = null, heading, menu, sample }:
+  { shared?: string; initial: Game; initialTags: Tag[]; players: Player[]; find: Find | null; albums?: AlbumChoice[] | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
   const [game, setGame] = useState(initial);
   const [tags, setTags] = useState(initialTags);
   const [who, setWho] = useState(player);                     // player the next tag goes to
@@ -66,7 +71,7 @@ export function Workspace({ shared, initial, initialTags, players, ai, player = 
     setFlash(`${playType(type).label}${who ? ` for #${byId.get(who)?.jersey}` : ""} tagged at ${clock(t)}`);
   }), [act, byId, initial.id, who]);
 
-  const patch = (id: string, b: Partial<Tag>) => act(async () => {
+  const patch = (id: string, b: Partial<Tag> & { spot?: { t: number; x: number; y: number } | null }) => act(async () => {
     const { tag } = await api<{ tag: Tag }>(`/api/tags/${id}`, "PATCH", b);
     setTags((x) => x.map((t) => (t.id === id ? tag : t)));
   });
@@ -133,7 +138,8 @@ export function Workspace({ shared, initial, initialTags, players, ai, player = 
       {game.status === "failed" ? <><h2 className="h2">This video didn&apos;t load</h2><p className="max-w-prose break-words text-dim">{game.error}</p></>
         : game.status === "recording" ? <><h2 className="h2">Recording not finished</h2><p className="text-dim">Go back to the camera, or build the game from the video saved so far.</p></>
           : game.status === "waiting" ? <><h2 className="h2">Waiting for the video</h2><p className="max-w-prose text-dim">The upload hasn&apos;t finished. If it stopped, choose the file again. The same file carries on where it left off.</p></>
-            : <><h2 className="h2">Getting the video ready</h2><p className="text-dim" role="status">{game.step || "Starting"}</p><BackgroundNote /></>}
+            : <><h2 className="h2">Getting the video ready</h2><p className="text-dim" role="status">{game.step || "Starting"}</p>
+              {(game.ai_status === "running" || game.ai_status === "done") && <p className="text-dim" role="status">{game.ai_message}{game.ai_status === "done" && game.ai_message !== NO_BOARD && " You can watch them once the video is ready."}</p>}<BackgroundNote /></>}
       {game.source !== "live" && !sample && ["failed", "waiting"].includes(game.status) && <UploadAgain game={game.id} onSent={() => setGame({ ...game, status: "processing", step: "", error: null })} />}
       {game.source === "live" && ["failed", "recording"].includes(game.status) && <div className="flex flex-wrap gap-3">
         {game.status === "recording" && <Link className="btn" href={`/live/${game.id}`}>Open camera</Link>}
@@ -164,6 +170,7 @@ export function Workspace({ shared, initial, initialTags, players, ai, player = 
   return (
     <div data-studio>
     {bar(!shared && <Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {find && <FindStatus game={game} find={find} query={player ? `?player=${player}` : ""} />}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">
       <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -264,17 +271,17 @@ export function Workspace({ shared, initial, initialTags, players, ai, player = 
                     <button className="btn btn-sm" onClick={() => patch(t.id, { [edge]: video.current!.currentTime })}>Use playhead</button></div>)}
                   <input aria-label="Coach's note" className="field" placeholder="Coach's note" defaultValue={t.note} maxLength={200}
                     onBlur={(e) => e.target.value !== t.note && patch(t.id, { note: e.target.value })} />
+                  <details><summary className="cursor-pointer py-1.5 text-sm font-semibold hover:text-accent-hi">{t.spot_t != null ? "Player circled" : "Circle the player"}</summary>
+                    <SpotPicker key={`${t.start}-${t.end}`} src={film} width={game.width} height={game.height} at={t.spot_t != null ? { t: t.spot_t, x: t.spot_x!, y: t.spot_y! } : null} on={t.spot_t != null} around={t.t - 1.5} start={t.start} end={t.end - 0.5} onChange={(spot) => patch(t.id, { spot })} /></details>
+                  {!!albums?.length && <select aria-label="Add to a scouting album" className="field text-sm" value="" onChange={(e) => { const a = albums.find((x) => x.url === e.target.value); if (a) act(async () => { await api(a.url, "POST", { tag_id: t.id }); setFlash(`Added to ${a.name} for ${a.opponent}`); }); }}>
+                    <option value="">Add to a scouting album</option>{albums.map((a) => <option key={a.url} value={a.url}>{a.opponent}: {a.name}</option>)}</select>}
                   <button className="btn btn-sm justify-self-start" onClick={() => act(async () => { await api(`/api/tags/${t.id}`, "DELETE"); setTags((x) => x.filter((y) => y.id !== t.id)); })}>Delete play</button>
                 </div>}
               </li>
             );
           })}
         </ul>
-        {ai != null && <div className="grid gap-2 border-t border-line p-4 text-sm">
-          <button className="btn" disabled={game.ai_status === "running"} onClick={() => act(async () => { await api(`/api/games/${game.id}/detect`, "POST"); setGame({ ...game, ai_status: "running", ai_message: "Starting" }); })}>
-            {game.ai_status === "running" ? "Finding plays" : "Find plays automatically"}</button>
-          <p className="text-dim" role="status">{game.ai_status !== "idle" && game.ai_message ? game.ai_message : `Sends ${ai} still frames from this game to an AI service. Check the plays it adds.`}</p>
-        </div>}
+        {find && <FindPlays game={game} find={find} player={!!player && !find.opponents} onStart={() => setGame({ ...game, ai_status: "running", ai_message: "Starting" })} />}
       </aside>
 
       {!shared && <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-line bg-band px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">

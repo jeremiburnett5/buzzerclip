@@ -26,7 +26,7 @@ export default async function SharedGamePage({ params }: PageProps<"/share/game/
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-line"><div className="mx-auto flex h-14 max-w-[1800px] items-center justify-between gap-4 px-4 sm:px-6"><Logo /><span className="text-sm text-dim">View only</span></div></header>
       <main className="mx-auto w-full max-w-[1800px] flex-1 px-4 py-6 sm:px-6 lg:py-4">
-        <Workspace sample={false} shared={`/share/game/${token}/video`} initial={{ ...g, ai_status: "idle", ai_message: "", error: null }} initialTags={tags} players={players} ai={null} menu={null}
+        <Workspace sample={false} shared={`/share/game/${token}/video`} initial={{ ...g, ai_status: "idle", ai_message: "", error: null, clip_mode: "", target_jersey: "", target_color: "", opponent_id: null }} initialTags={tags} players={players} find={null} menu={null}
           heading={<><p className="truncate text-sm text-dim">{team.name}</p><h1 className="truncate text-xl leading-tight font-bold tracking-[-0.02em] sm:text-2xl">{g.title}</h1></>} />
       </main>
     </div>

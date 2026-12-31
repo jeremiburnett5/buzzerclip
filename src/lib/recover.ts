@@ -2,6 +2,8 @@ import "server-only";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { resumeExports } from "./albums";
+import { resumeClips } from "./autoclip";
 import { all, dirs, run } from "./db";
 import { demo } from "./env";
 import { resumeGame } from "./ingest";
@@ -13,7 +15,6 @@ const GONE = "The server restarted, and the video it was working from is gone.",
 /** Runs once when the server starts. Jobs live in memory, so anything still "running" belongs to a server that stopped: start it again. */
 export async function recover() {
   if (demo()) return;
-  run("UPDATE games SET ai_status='failed', ai_message='The server restarted while this was running. Try again.' WHERE ai_status='running'");
   const games = all<{ id: string; tries: number; link: string | null }>("SELECT g.id, coalesce(j.tries,0) tries, j.link FROM games g LEFT JOIN game_jobs j ON j.game_id=g.id WHERE g.status='processing' ORDER BY g.created_at, g.rowid");
   const reels = all<{ id: string; tries: number }>("SELECT r.id, coalesce(j.tries,0) tries FROM reels r LEFT JOIN reel_jobs j ON j.reel_id=r.id WHERE r.status IN ('queued','rendering') ORDER BY r.created_at, r.rowid");
   await tidy(new Set([...games.filter((g) => !g.link).map((g) => `game-${g.id}`), ...reels.map((r) => `song-${r.id}.m4a`)]));
@@ -24,13 +25,15 @@ export async function recover() {
     try { why = tries >= TRIES ? STUCK : resume(id) ? "" : GONE; } catch (e) { why = (e as Error).message; }
     if (why) { run(`UPDATE ${table} SET status='failed', error=? WHERE id=?`, why, id); run(`DELETE FROM ${jobs} WHERE ${key}=?`, id); }
   }
+  resumeExports(TRIES);
+  resumeClips(TRIES);
 }
 
 /** Clears half-made files. Uploads that stopped partway stay for two days, so they can still be finished. */
 async function tidy(keep: Set<string>) {
   const drop = (file: string) => fsp.rm(file, { recursive: true, force: true }).catch(() => {});
   for (const f of await fsp.readdir(dirs.tmp)) {
-    if (!/^(game|reel|song)-/.test(f) || keep.has(f)) continue;
+    if (!/^(game|reel|song|ai|album)-/.test(f) || keep.has(f)) continue;
     const file = path.join(dirs.tmp, f), at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
     if (!f.endsWith(".part") || Date.now() - at > 2 * DAY) await drop(file);
   }

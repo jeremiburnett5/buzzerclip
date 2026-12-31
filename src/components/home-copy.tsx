@@ -1,9 +1,15 @@
 const QUESTIONS = [
-  ["Can we switch mid-season if our school already uses Hudl?", "Yes. Export any game MP4 from Hudl and drop it into Tapd. Players don't need a school plan to start."],
-  ["What does a college coach see when they open my link?", "Clean 16:9 game film first, then your height, position, class year, GPA, and coach references on one fast page. There's no login. No one can promise a coach will open it, but nothing is in the way when they do."],
-  ["Do I need video editing experience or a special gym camera?", "No. Upload from an iPhone, camcorder, or Hudl file and tap when plays happen. Tapd renders both your 16:9 coach reel and 9:16 social cut."],
-  ["What if my player isn't a high-major D1 recruit?", "Most programs aren't high-major. Tapd scores fit across 1,300+ programs in D1, D2, D3, NAIA, and JUCO, so you spend time on staffs that recruit your profile."],
-  ["Does Tapd guarantee a college scholarship or offer?", "No, and avoid anyone who claims they can. Tapd gets your best film, grades, and measurables ready to send, fast."],
+  ["What kind of film works?", "Phone, camcorder or a Hudl export of a full game. Automatic clipping works best when the score is visible in the video, in a graphic or on the gym scoreboard. Support for more kinds of film is coming."],
+  ["What if Tapd misses a play?", "Add it yourself in a few taps. You check the plays before they go in a reel, so nothing goes out that you haven't seen."],
+  ["Which sports does Tapd cover?", "Basketball is live now, for girls and boys. Every other sport is in early access. Pick yours on the Sports page and we'll email you when it's ready."],
+  ["Do club and AAU teams count?", "Yes. High school, club, travel, AAU, or no team at all. You don't need your school to sign up for anything."],
+  ["What if my kid isn't a D1 recruit?", "Most college athletes don't play D1. Tapd helps you reach D2, D3, NAIA, junior college and HBCU programs too, so you can write to staffs that fit."],
+  ["Does Tapd guarantee an offer or a scholarship?", "No, and be careful with anyone who does. We promise effort and tools: the reel, the page, the college list and the email drafts to help you get seen and go after offers."],
+  ["What does a college coach see when they open my link?", "Your film first, then your height, position, class year, GPA and coach references on one page. There's no login. No one can promise a coach will open it, but nothing is in the way when they do."],
+  ["How long does it take?", "It depends on the length of the game and the film. You can close the tab while Tapd works and come back to it."],
+  ["Is there a limit on automatic clipping?", "Yes, there's a monthly limit on how many games can be clipped automatically. You can keep uploading games and making reels after you reach it."],
+  ["Can other teams see our scouting albums?", "No. Albums belong to the coach's account and stay separate from recruiting pages."],
+  ["Can we use Tapd if our school already has Hudl?", "Yes. Export a game from Hudl and upload it to Tapd. Players don't need a school plan to start."],
   ["How do cancellations and the First-Reel Guarantee work?", "Cancel any time from your Billing page, with no contracts. If your first reel isn't worth sending to a coach, click Request First-Reel Refund there within 7 days of buying your first player plan for a full refund."],
 ];
 
@@ -11,7 +17,7 @@ export function Faq() {
   return (
     <section id="faq" aria-labelledby="faq-title" className="bg-band">
       <div className="wrap py-14 md:py-24 lg:py-28">
-        <h2 id="faq-title" className="display">Questions players, parents, and coaches ask before switching.</h2>
+        <h2 id="faq-title" className="display">Straight answers for players, parents and coaches.</h2>
         <div className="mt-8 grid gap-3 md:mt-12 md:gap-4 md:grid-cols-2 lg:gap-5">{QUESTIONS.map(([q, a]) => <article key={q} className="rounded-lg border border-white/10 bg-panel p-5 sm:p-8">
           <h3 className="text-xl leading-snug font-semibold text-balance">{q}</h3>
           <p className="mt-2 leading-relaxed sm:mt-3 sm:text-lg text-dim">{a}</p></article>)}</div>

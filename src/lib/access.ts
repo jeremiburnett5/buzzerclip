@@ -16,6 +16,12 @@ const TEAM = {
   tag: "SELECT t.id, t.userId FROM teams t JOIN games g ON g.team_id=t.id JOIN tags x ON x.game_id=g.id WHERE x.id=?",
   reel: "SELECT t.id, t.userId FROM teams t JOIN players p ON p.team_id=t.id JOIN reels r ON r.player_id=p.id WHERE r.id=?",
   outreach: "SELECT t.id, t.userId FROM teams t JOIN players p ON p.team_id=t.id JOIN outreach o ON o.player_id=p.id WHERE o.id=?",
+  candidate: "SELECT t.id, t.userId FROM teams t JOIN games g ON g.team_id=t.id JOIN ai_candidates c ON c.game_id=g.id WHERE c.id=?",
+  // Scouting belongs to the coach, not to a team.
+  opponent: "SELECT id, userId FROM opponents WHERE id=?",
+  scout: "SELECT o.id, o.userId FROM opponents o JOIN scout_clips c ON c.opponent_id=o.id WHERE c.id=?",
+  album: "SELECT o.id, o.userId FROM opponents o JOIN albums a ON a.opponent_id=o.id WHERE a.id=?",
+  export: "SELECT o.id, o.userId FROM opponents o JOIN album_exports e ON e.opponent_id=o.id WHERE e.id=?",
 };
 type Kind = keyof typeof TEAM;
 

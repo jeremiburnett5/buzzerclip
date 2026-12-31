@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { AccountMenu, useAccount } from "./account-ui";
 
-const LINKS = [["/film-room", "Film Room", "/games"], ["/athlete", "Athletes", "/athlete"]];
+const LINKS = [["/film-room", "Film Room", "/games"], ["/athlete", "Athletes", "/athlete"]], SCOUTING = ["/scouting", "Scouting", "/scouting"];
 const SIDES = [["player", "Player"], ["coach", "Coach"]] as const;
 
 /** The links and the Player or Coach switch in the top bar. */
@@ -12,12 +12,12 @@ export function AppNav() {
   // Someone looking at the sample has nothing of their own to go to yet.
   if (!user && !demo) return <div className="flex flex-1 justify-end"><AccountMenu /></div>;
   const side = path === "/dashboard" ? ((q.get("role") ?? user?.role) === "coach" ? "coach" : "player")
-    : path.startsWith("/teams") || (path.startsWith("/games") && !q.has("player")) ? "coach"
+    : path.startsWith("/teams") || path.startsWith("/scouting") || (path.startsWith("/games") && !q.has("player")) ? "coach"
       : path.startsWith("/ambassadors") || path.startsWith("/billing") ? null : "player";
   return (
     <div className="flex h-full min-w-0 flex-1 items-center justify-between gap-3">
       <nav aria-label="Main" className="flex h-full items-center gap-4 text-sm font-medium sm:gap-6">
-        {LINKS.map(([href, label, under]) => <Link key={href} href={href} prefetch={false} aria-current={path.startsWith(under) ? "page" : undefined}
+        {[...LINKS, ...(user && side === "coach" ? [SCOUTING] : [])].map(([href, label, under]) => <Link key={href} href={href} prefetch={false} aria-current={path.startsWith(under) ? "page" : undefined}
           className="flex h-full items-center whitespace-nowrap text-dim hover:text-chalk aria-[current]:text-chalk">{label}</Link>)}
       </nav>
       <div className="flex items-center gap-3 sm:gap-4">

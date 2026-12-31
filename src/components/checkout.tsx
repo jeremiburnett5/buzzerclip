@@ -43,7 +43,7 @@ export function PromoField({ applied, onApply, id, first = "" }: { applied: Appl
 
 const WHAT: Record<PaidPlan, string[]> = {
   first_game: ["Both reels from one full game", "Live recruiting page", "Coach emails not included"],
-  athlete: ["Unlimited games and reels", "Verified coach emails and drafts", "Live recruiting page"],
+  athlete: ["Reel exports all season, no per-game fee", "Verified coach emails and drafts", "Live recruiting page"],
   team: ["1 roster, up to 15 players", "Unlimited reels for every player", "Verified coach emails and drafts"],
   program: ["Varsity, JV and Freshman rosters", "Unlimited reels for every player", "Verified coach emails and drafts"],
 };

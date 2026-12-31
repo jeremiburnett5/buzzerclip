@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { DeleteButton, GameForm, TeamEdit } from "@/components/forms";
 import { Roster } from "@/components/roster";
 import { aiEnabled } from "@/lib/ai";
+import { finding } from "@/lib/autoclip";
 import { SampleNote } from "@/components/account";
 import { view } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
+import { opponentsOf } from "@/lib/target";
 import { clock, type Game, type Player, type Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
 const STATUS = { waiting: "Waiting for video", processing: "Processing", failed: "Needs attention", recording: "Recording not finished", ready: "" };
 
 export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
-  const { id } = await params, { sample } = await view("team", id, `/teams/${id}`);
+  const { id } = await params, { sample, user } = await view("team", id, `/teams/${id}`);
   const team = one<Team>("SELECT * FROM teams WHERE id=?", id);
   if (!team) notFound();
   const players = all<Player & { plays: number }>(
@@ -49,7 +51,7 @@ export default async function TeamPage({ params }: PageProps<"/teams/[id]">) {
           </section>
           <Roster teamId={id} locked={sample} hoops={team.sport === "Basketball"} players={players} reads={aiEnabled()} />
         </div>
-        {!sample && <GameForm teamId={id} ytdlp={await hasTool(YTDLP, "--version")} />}
+        {!sample && <GameForm teamId={id} finder={{ auto: finding(team.sport, user), opponents: user && opponentsOf(user.id) }} ytdlp={await hasTool(YTDLP, "--version")} />}
       </div>
     </>
   );

@@ -3,9 +3,11 @@ import { TeamForm } from "@/components/forms";
 import { RosterImport } from "@/components/roster-import";
 import { UploadGame, type Target } from "@/components/upload-game";
 import { aiEnabled } from "@/lib/ai";
+import { finding } from "@/lib/autoclip";
 import { listing, SAMPLE } from "@/lib/access";
 import { all, one } from "@/lib/db";
 import { hasTool, YTDLP } from "@/lib/ffmpeg";
+import { opponentsOf } from "@/lib/target";
 import { clock, type Game, type Player, type Reel, type Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,21 +21,21 @@ export default async function Dashboard({ searchParams }: PageProps<"/dashboard"
   const coach = role ? role === "coach" : user?.role === "coach";
   const teams = all<Team & { players: number; games: number }>(`SELECT t.*, (SELECT count(*) FROM players WHERE team_id=t.id) players,
     (SELECT count(*) FROM games WHERE team_id=t.id) games FROM teams t WHERE ${where} ORDER BY created_at DESC`, owner);
-  const players = all<Player & { team: string; plays: number }>(`SELECT p.*, t.name team, (SELECT count(*) FROM tags WHERE player_id=p.id) plays
+  const players = all<Player & { team: string; sport: string; plays: number }>(`SELECT p.*, t.name team, t.sport, (SELECT count(*) FROM tags WHERE player_id=p.id) plays
     FROM players p JOIN teams t ON t.id=p.team_id WHERE ${where} ${coach ? "" : "AND t.sport='Basketball'"} ORDER BY plays DESC, p.name`, owner);
   const games = all<Game & { team: string; plays: number }>(`SELECT g.*, t.name team, (SELECT count(*) FROM tags WHERE game_id=g.id) plays
     FROM games g JOIN teams t ON t.id=g.team_id WHERE ${where} ORDER BY g.created_at DESC LIMIT 6`, owner);
   const reels = all<Reel & { name: string }>(`SELECT r.*, p.name FROM reels r JOIN players p ON p.id=r.player_id JOIN teams t ON t.id=p.team_id WHERE ${where} AND r.status='ready' ORDER BY r.created_at DESC, r.rowid DESC LIMIT 4`, owner);
   const sample = !games.length && one<{ id: string }>("SELECT id FROM games WHERE team_id=? AND status='ready' ORDER BY created_at DESC", SAMPLE);
-  const targets: Target[] = coach ? teams.map((t) => ({ team: t.id, label: [t.name, t.season].filter(Boolean).join(", ") }))
-    : [...players].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ team: p.team_id, player: p.id, label: `#${p.jersey} ${p.name}` }));
+  const targets: Target[] = coach ? teams.map((t) => ({ team: t.id, auto: finding(t.sport, user), label: [t.name, t.season].filter(Boolean).join(", ") }))
+    : [...players].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ team: p.team_id, player: p.id, jersey: p.jersey, auto: finding(p.sport, user), label: `#${p.jersey} ${p.name}` }));
   const ytdlp = await hasTool(YTDLP, "--version");
   return (<>
     <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
       <div><h1 className="h1">{coach ? "Your teams" : "Your film"}</h1>
         <p className="mt-1 text-dim">{coach ? "Upload game film or import your roster to start tagging plays." : "Upload a game, tap the plays and send the reel."}</p></div>
       <div className="flex flex-wrap items-center gap-3">
-        <UploadGame player={!coach} targets={targets} ytdlp={ytdlp} />
+        <UploadGame player={!coach} targets={targets} ytdlp={ytdlp} opponents={coach && user ? opponentsOf(user.id) : null} />
         {coach && <RosterImport reads={aiEnabled()} teams={teams.map((t) => ({ id: t.id, name: [t.name, t.season].filter(Boolean).join(", "), jerseys: players.filter((p) => p.team_id === t.id).map((p) => p.jersey) }))} />}
       </div>
     </div>

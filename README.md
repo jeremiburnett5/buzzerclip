@@ -49,6 +49,53 @@ Leave off `--limit` for every program (roughly an hour or two). `--division=D3`,
 
 An email is saved only if the school prints it next to that coach, with the page and date it came from. Nothing is guessed. Sites that refuse automated visits are skipped, and the app links to their staff page instead. The contacts stay in `data/` and are never part of the code.
 
+## Finding plays automatically
+
+Off unless `.env.local` has both `ANTHROPIC_API_KEY` and `TAPD_AUTOCLIP=on`. The limits are in `.env.example`. Basketball only.
+
+- **Highlights.** Give a jersey number and color with the upload. As soon as the upload is in, a fast model looks through the game, then takes a closer look at each possible play. The plays wait on a review screen, and nothing is tagged until someone keeps it.
+- **Scouting.** Coaches can pick "Scout an opponent" and a jersey color. The clips go straight into albums on the Scouting page, which only that coach can open. Albums also work by hand with all of this off. Clips that need a second look get one.
+- **The fast model decides.** It settles a play when its closer look agrees with the first one, or when a second opinion, asked without being told what the others said, agrees with one of them. The stronger model, which costs about 20 times as much, only sees plays where that fails. To read a jersey number it first has to find the player, so the fast model looks twice, separately, at the seconds around the play. If the two looks point at different players, the stronger model takes a short look. The number is then read from full-size crops that follow that player before and after the play. The stronger model reads it too, unless at least three of the fast model's readings agree. One reading by the fast model alone is never used, so a number is usually left blank rather than guessed.
+- **Reading the scoreboard.** If the score is visible, in a TV graphic or on the gym wall, Tapd reads it on your own computer for free and lines it up with the plays: which team scored, how many points, baskets the first look missed, and shots that never counted. The text reader is PaddleOCR's PP-OCRv4 (Apache 2.0) from `@gutenye/ocr-models` (MIT), run by `onnxruntime-node` (MIT). All three allow business use.
+- **No scoreboard, no search.** Tapd checks for a scoreboard first, for free. Without one, nothing is sent or paid for, the game doesn't count toward the month's searches, and the Film Room says that automatic clipping works best when the scoreboard is visible. Tagging by hand works as always.
+- **Experiment: Gemini for film with no scoreboard.** Off by default. With `TAPD_NOBOARD_FINDER=gemini` and a `GEMINI_API_KEY`, film with no scoreboard goes to Google's Gemini as video, in silent two-minute pieces at 3 pictures a second. It lists every made basket and free throw, and Claude then works out the team, the kind of shot and the jersey number. Only baskets and free throws are found this way. The cost counts toward the same limit per game. `TAPD_NOBOARD_FINDER=claude` brings back an older search through still frames, which found 2 of 8 baskets for about $10 a game. It's only there to compare with.
+- **Ready by morning.** Each game can be "Ready in about 20 minutes" or "Ready by morning". Overnight games go through Anthropic's Message Batches at half the price. Most batches are answered within an hour, but it can take longer, so after 8 hours (`TAPD_AUTOCLIP_NIGHT_HOURS`) the rest is asked the normal way. A restart picks up where it was. Batches are deleted at Anthropic as soon as they've been read. `TAPD_AUTOCLIP_SPEED` sets the default, for everyone (`night`) or per plan (`free:night,athlete:fast`).
+- **Fewer pictures when nothing is happening.** Before anything is sent, FFmpeg measures how much the picture moves. Play gets a picture every second, slow play every 2 seconds, and a camera that stands still for 36 seconds or more (a timeout or halftime) every 10. It can't read a stopped clock, and it does nothing on film from a camera that never moves. Anything under 70% sure is marked "Check this".
+- **No waiting for conversion.** Video that browsers can't play, such as most iPhone recordings, is converted first. Tapd tries reading a few pictures straight from the upload, and if that works it finds plays while the conversion runs. If the upload can't be read, now or partway, it uses the converted video. Clips can be watched once the conversion is done. 4K film is slow to read either way.
+- **Free throws.** They are never counted as baskets. For every score the models say whether players were lined up along the lane, how much the scoreboard went up and for which team. One point is always a free throw, and the other team's free throws are left out.
+- **Several parts at once.** Pictures are cut for up to 4 parts of the game while up to 8 requests are with the AI (`TAPD_AUTOCLIP_CUTS` and `TAPD_AUTOCLIP_AT_ONCE`). When Anthropic says to slow down, everything waits as long as it asks, then carries on with fewer at once and builds back up. A part is only given up on after about 10 minutes of trying. Games are searched one after another. The server log shows how long cutting, uploading and waiting for the AI took.
+
+Each game is searched once. It stops at its spending limit and keeps what it found, and it carries on after a restart. What each call cost is in the `ai_usage` table and the server log. Costs never show in the app outside development.
+
+**What leaves your computer.** Still frames from the game film are sent to Anthropic, the company behind the Claude models. Game film can show minors, including players on the other team, so get whatever permission your school or league asks for first. Anthropic's terms for the API decide how long it keeps them. The newest models need a 30-day retention setting on the account, so expect up to about 30 days and check the current terms. Tapd deletes its own copy of the frames as soon as each game is done. If you turn on the Gemini experiment, pieces of the video itself go to Google, for film with no scoreboard only. Tapd deletes each piece there as soon as it has been watched, and Google deletes any it missed after 48 hours. On Gemini's free tier Google may use what you send to improve its products, so use a key from a project with billing turned on. The film, clips and notes stay in `data/` until you delete the game or opponent. Players are told apart only by jersey number, jersey color and where they are on the court. There is no face recognition.
+
+If you turn on the optional tracking service, short clips go to wherever you run it. See `vision/README.md`.
+
+### Measure it on a real game
+
+1. Upload a game and tag 10 to 15 minutes of it by hand in the Film Room. The more careful the tags, the more the numbers mean.
+2. Copy the game's id from the end of the Film Room's address, then run:
+
+       npm run eval:autoclip -- --game <game id> --start 10:00 --minutes 15 --target-jersey 23 --target-color white
+
+It shows the most it could cost and asks before it sends anything. It stops at `--max-usd` (3 unless you change it). It prints a table and saves the details to an `eval-….json` file. `--models haiku,hybrid,opus` compares the cheap setup, the one the app uses (hybrid) and the old single pass. `--within 5` accepts plays up to 5 seconds off. `--yes` skips the question. Most of the wait is sending pictures, so a slow upload speed makes a slow run. It prints how long cutting, uploading and waiting for the AI took, and an estimate for the whole video on a server with a 100 Mbit/s line. The saved file lists each request.
+
+For a video that isn't in Tapd, use `--video game.mp4 --tags tags.json`. Times are seconds into the whole video, or "12:34":
+
+    [
+      { "t": 612.5, "type": "three", "jersey": "23" },
+      { "t": "14:05", "type": "steal" }
+    ]
+
+For scouting, add `--mode scout --target-color white`. Tags take one or more labels, and the rest is optional:
+
+    [
+      { "t": 640, "labels": ["scoring", "fastbreak"], "shot": "rim", "jersey": "4" },
+      { "t": 702, "labels": ["turnover"] }
+    ]
+
+Labels are `scoring`, `turnover`, `fastbreak`, `allowed` and `freethrow`. Shots are `three`, `rim` and `midrange`. With `--game`, it uses the clips you added to that opponent's albums by hand.
+
 ## What is not real yet
 
 - **Email checks.** Nobody has to prove they own the email they sign up with.
@@ -80,11 +127,13 @@ This is the only version meant for the public. It holds just the made-up demo te
 - `src/lib/recover.ts` restarts video work that a server restart cut off, `src/lib/notify.ts` sends the "ready" emails
 - `src/lib/music.ts` handles reel music. The beats in `public/audio/beats` are made from scratch by `scripts/make-beats.mjs` (`npm run beats`)
 - `src/lib/catalog.ts` is the college list, `src/lib/programs.ts` has its divisions and search, `scripts/import-coaches.mjs` finds the coaches, `src/lib/match.ts` scores it, `src/lib/email.ts` writes the email
-- `src/lib/ai.ts` is the vision hook; replace `detect()` to use another model
-- `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table
+- `src/lib/sports.ts` has the play types, clip lengths and what the AI is asked for. `src/lib/plays.ts` finds and checks plays, `src/lib/autoclip.ts` runs that in the background, `src/lib/model.ts` makes the AI calls within the budget, `src/lib/cost.ts` has the prices
+- `src/lib/review.ts` turns kept plays into tags, `src/lib/albums.ts` has the scouting albums and their exports, `src/lib/target.ts` reads who to look for
+- `src/lib/ai.ts` reads roster photos. `vision/` is the optional tracking service
+- `data/` holds the database, player photos and all video (not in git). Early access signups (sport, girls' or boys', who they are) and sports people typed in are in its `early_access` table. The ad or link that brought each new account is in `users.utm`
 
 ## Test
 
     npm run build && npm run test:e2e
 
-Runs the whole pipeline with generated video in a throwaway folder, `.testdata`.
+Runs the whole pipeline with generated video in a throwaway folder, `.testdata`. The second half checks automatic clipping and scouting in `.testdata-clips`, with made-up answers in place of the AI, so it costs nothing.

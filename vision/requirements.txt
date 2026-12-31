@@ -1,0 +1,19 @@
+# Versions checked on PyPI on Dec 29, 2026, for Python 3.11.
+# Never install rfdetr[plus]: those models are under a different license.
+rfdetr==1.14.2
+trackers==2.7.2
+supervision==0.34.3
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.27.1
+# The SigLIP model's processor needs these two.
+sentencepiece==0.2.3
+protobuf==7.37.1
+umap-learn==0.6.1
+scikit-learn==1.9.1
+numpy==2.4.6
+opencv-python==5.1.0.95
+pillow==13.0.0
+fastapi==0.170.3
+uvicorn==0.58.0
+python-multipart==0.0.37

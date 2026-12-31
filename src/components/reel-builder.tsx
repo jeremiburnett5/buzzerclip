@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client";
-import { clock, defaultLook, INTRO, OUTRO, playType, type Beat, type BuilderClip, type Framing, type Look, type Music, type Player, type ReelKind, type Transition } from "@/lib/types";
+import { clock, defaultLook, INTRO, OUTRO, holdOf, playType, type Beat, type BuilderClip, type Framing, type Look, type Music, type Player, type ReelKind, type Transition } from "@/lib/types";
 import { useGate } from "./account-ui";
 import { Err, useSubmit } from "./forms";
 import { Pause, Play, Star, Up } from "./icons";
@@ -81,7 +81,7 @@ export function ReelBuilder({ player, kind, onClose, onMade }: { player: Player;
   }, [player.id, kind]);
 
   const on = rows?.filter((r) => r.on) ?? [];
-  const total = on.reduce((n, r) => n + r.end - r.start, 0) + (on.length ? INTRO[kind] + OUTRO : 0);
+  const total = on.reduce((n, r) => n + r.end - r.start + (look.framing === "zoomed" && r.off_zoom ? 0 : holdOf(r)), 0) + (on.length ? INTRO[kind] + OUTRO : 0);
   const games = new Set(rows?.map((r) => r.game_id)).size > 1;
   const set = (id: string, b: Partial<Row>) => setRows((x) => x!.map((r) => (r.id === id ? { ...r, ...b } : r)));
   const move = (i: number, by: number, button: HTMLElement) => {
