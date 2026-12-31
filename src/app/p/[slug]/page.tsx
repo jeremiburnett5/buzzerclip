@@ -72,7 +72,7 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={game ? `/media/game/${game.id}?poster` : "/images/film-room.jpg"} alt="" className="absolute inset-0 -z-10 size-full scale-110 object-cover blur-md" />
         <div className="absolute inset-0 -z-10 bg-linear-to-b from-[#09090B]/95 via-[#09090B]/85 to-[#09090B]" />
-        <div className={`${WIDE} flex h-16 items-center justify-between gap-4`}><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</div>
+        <div className={`${WIDE} flex h-16 items-center justify-between gap-4`}><Logo />{fake && <span className="text-right text-sm text-dim">Sample player, made up. Sample film from Pexels.</span>}</div>
         {!live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Only you can see this page.</b> It opens for coaches once you have a plan. <Link href="/billing" className="font-semibold text-chalk underline underline-offset-2">See plans</Link></p></div>}
         {owner && live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
         <div className={`${WIDE} grid gap-7 pt-5 pb-8 lg:pt-6`}>

@@ -11,12 +11,12 @@ export function AlbumShots({ room }: { room?: string }) {
     <figure>
       <Reveal className="hidden overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black md:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/scouting/score-wide.webp" width={1600} height={1000} loading="lazy" alt="A Tapd scouting page for a sample opponent. A 3-pointer is playing next to a list of all 14 baskets." className="h-auto w-full" /></Reveal>
+        <img src="/images/scouting/score-wide.webp" width={1600} height={1000} loading="lazy" alt="A Tapd scouting page for a sample opponent. A shot at the rim is playing next to a list of their 4 baskets." className="h-auto w-full" /></Reveal>
       <ul className="-mx-5 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 pb-3 md:mx-0 md:mt-6 md:grid md:grid-cols-4 md:overflow-visible md:px-0 md:pb-0 lg:gap-6">{ALBUMS.map(([id, name, text]) => <li key={id} className="w-[76%] max-w-80 shrink-0 snap-start md:w-auto md:max-w-none">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/images/scouting/${id}-phone.webp`} width={640} height={1280} loading="lazy" alt={`The ${name.toLowerCase()} album on a phone, for a sample opponent`} className="h-auto w-full rounded-xl border border-white/10" />
         <p className="mt-4 text-xl leading-tight font-bold">{name}</p><p className="mt-1 leading-relaxed text-dim">{text}</p></li>)}</ul>
-      <figcaption className="mt-4 text-sm text-dim">Real screens from Tapd, showing a made-up opponent.{room && <> <Link href={room} className="font-semibold text-chalk underline underline-offset-4">Open the sample film room</Link></>}</figcaption>
+      <figcaption className="mt-4 text-sm text-dim">Real screens from Tapd, showing a made-up opponent. Sample film from Pexels.{room && <> <Link href={room} className="font-semibold text-chalk underline underline-offset-4">Open the sample film room</Link></>}</figcaption>
     </figure>
   );
 }
@@ -70,7 +70,7 @@ export function CoachSection({ room }: { room: string }) {
         <Photo name="athletes/basketball-coach-talking-with-girl-player" alt="A coach holding a basketball and talking a player through a play" at="50% 30%" className="aspect-[4/3] shadow-2xl shadow-black lg:aspect-[5/6]" />
       </div>
       <div className="mt-14 md:mt-24"><h3 className="display max-w-4xl">Their whole game, sorted: how they score, turnovers, fast breaks, top players.</h3><div className="mt-7 md:mt-10"><AlbumShots room={room} /></div>
-        <p className="mt-3 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Scouting stays in your coach account and never shows on a player&apos;s recruiting page.</p></div>
+        <p className="mt-3 max-w-3xl leading-relaxed text-dim">Scouting stays in your coach account and never shows on a player&apos;s recruiting page.</p></div>
       <div className="mt-14 md:mt-24"><ShutDown /></div>
       <div className="mt-14 md:mt-24"><Aau /></div>
       <div className="mt-14 md:mt-24"><GetThemSeen /></div>

@@ -19,7 +19,7 @@ export default function Landing() {
   const albums = AUTO.flatMap((a) => { const n = clips.filter((c) => a.label && c.labels.includes(a.label)).length; return n ? [{ name: a.name, n }] : []; });
   return (
     <SiteShell>
-      <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Marcus Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
+      <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Maya Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
       <Mission />
       <Breakdown page={page} />
       <Recruiting s={s} page={page} />

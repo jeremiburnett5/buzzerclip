@@ -41,8 +41,7 @@ export default async function SportPage({ params }: PageProps<"/sports/[sport]">
           <p className="mt-3 text-lg leading-relaxed text-chalk/85">{v.text}</p>
           <h3 className="mt-6 font-semibold">What to get on film</h3><ul className="bullets mt-2.5 text-dim">{v.film.map((x) => <li key={x}>{x}</li>)}</ul>
           {s.live && id !== "coed" && <div className="mt-7 border-t border-line pt-6"><p className="font-medium text-dim">Coaching {text.toLowerCase()} {s.name.toLowerCase()}?</p><p className="mt-1 text-2xl leading-tight font-bold tracking-[-0.02em]">Find their best player. Shut {id === "girls" ? "her" : "him"} down.</p><p className="mt-2 leading-relaxed text-dim">Upload the opponent&apos;s full game and get it back sorted: how they score, turnovers, fast breaks, top players.</p></div>}</article>; })}</div>
-        {s.live ? <p className="mt-6 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Support for more kinds of film is coming.</p>
-          : <div id="early" className="mt-10 grid scroll-mt-20 items-start gap-8 md:mt-14 lg:grid-cols-2 lg:gap-14">
+        {!s.live && <div id="early" className="mt-10 grid scroll-mt-20 items-start gap-8 md:mt-14 lg:grid-cols-2 lg:gap-14">
             <div><h2 className="display">We believe in you. Get in early.</h2><p className="mt-4 max-w-lg text-lg leading-relaxed text-dim">Automatic clipping isn&apos;t ready for {s.name} yet, and we won&apos;t pretend it is. Tell us who you are and we&apos;ll email you when it&apos;s your turn.</p><p className="mt-5 max-w-lg text-lg leading-relaxed"><b>Coaches, get in early too.</b> You develop them. We help get them seen.</p></div>
             <EarlyAccess sport={s.slug} name={s.name} sides={pick} /></div>}
       </div></section>

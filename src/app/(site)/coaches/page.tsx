@@ -33,7 +33,7 @@ export default async function Coaches({ searchParams }: PageProps<"/coaches">) {
       <section className="bg-band"><div className="wrap py-14 md:py-20"><h2 className="display">Walk into every game with a plan.</h2>
         <p className="mt-4 max-w-2xl text-xl leading-snug font-semibold">Stop losing your nights to film. Upload the game and get back to coaching.</p>
         <ul className="mt-8 grid gap-4 lg:grid-cols-3">{POINTS.map(([t, x]) => <li key={t} className="rounded-lg border border-white/10 bg-panel p-6 sm:p-8"><h3 className="text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-dim">{x}</p></li>)}</ul>
-        <p className="mt-5 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Support for more kinds of film is coming. If a play gets missed, you can add it.</p>
+        <p className="mt-5 max-w-3xl leading-relaxed text-dim">If a play gets missed, you can add it.</p>
       </div></section>
       <section className="bg-ink"><div className="wrap py-14 md:py-20"><ShutDown />
         <h2 className="display mt-14 max-w-4xl md:mt-20">Their whole game, sorted: how they score, turnovers, fast breaks, top players.</h2><div className="mt-7 md:mt-10"><AlbumShots /></div></div></section>
