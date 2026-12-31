@@ -19,7 +19,7 @@ export function Hero({ page, reel, albums, name, line }: Props) {
     player: { eyebrow: "Every sport. Every athlete. Every level.", title: "Your kid has the talent. College coaches just haven't seen it.",
       text: "Send Tapd their full game. Get back a highlight reel with their best plays, their name, and music, plus a recruiting page to send to college coaches.",
       go: ["Get Their Highlight Reel", start("player")], more: ["See a Sample Recruiting Page", page], price: "First game free to upload · $9 for one game · $9.92/mo all season" },
-    coach: { eyebrow: "Opponent film, sorted and ready to watch.", title: "Know exactly how they score before tipoff.",
+    coach: { eyebrow: "Walk into every game with a plan.", title: "Know exactly how they score before tipoff.",
       text: "Upload the opponent's full game. Tapd automatically sorts their scoring plays, turnovers, and fast breaks into albums you can watch with your team.",
       go: ["Scout Our Next Opponent", start("coach")], more: ["See the Albums", "#albums"], price: "Single team $349/yr · Full program $699/yr" },
   };

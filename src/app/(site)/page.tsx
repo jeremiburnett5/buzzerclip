@@ -1,11 +1,12 @@
 import { Audience } from "@/components/audience";
 import { Breakdown } from "@/components/breakdown";
+import { CoachSection } from "@/components/coaches";
 import { Compare } from "@/components/compare";
 import { Hero } from "@/components/hero";
 import { Faq } from "@/components/home-copy";
 import { Mission } from "@/components/mission";
 import { Pricing } from "@/components/pricing";
-import { Recruiting, TeamFilm } from "@/components/showcase";
+import { Recruiting } from "@/components/showcase";
 import { SiteShell } from "@/components/site-shell";
 import { SportPicker } from "@/components/sport-picker";
 import { sample, sampleAlbums } from "@/lib/sample";
@@ -21,9 +22,9 @@ export default function Landing() {
       <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Marcus Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
       <Mission />
       <Breakdown page={page} />
-      <Audience />
       <Recruiting s={s} page={page} />
-      <TeamFilm clips={clips} film={!!s.game} href={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"} />
+      <CoachSection room={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"} />
+      <Audience />
       <SportPicker />
       <Compare />
       <Pricing />

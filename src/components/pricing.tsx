@@ -15,8 +15,8 @@ export function Pricing() {
   const player = role === "player";
   return (
     <section id="pricing" className="bg-ink"><div className="wrap py-14 md:py-24 lg:py-28"><div className="mx-auto max-w-4xl">
-      <h2 className="display">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player."}</h2>
-      <p className="mt-5 text-xl text-dim"><Punch>{player ? "Recruiting agencies can charge **$2,000+** and editors can charge **$150 a game**. You shouldn't need that kind of money to be seen. Start for __$9__, or __$7__ with a player code." : "Hudl's high school plans run **$1,500–$4,000/yr**. Get scouting albums, varsity, JV and freshman film, and reels for your players for __$699/yr__."}</Punch></p>
+      <h2 className="display">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h2>
+      <p className="mt-5 text-xl text-dim"><Punch>{player ? "Recruiting agencies can charge **$2,000+** and editors can charge **$150 a game**. You shouldn't need that kind of money to be seen. Start for __$9__, or __$7__ with a player code." : "Hudl's high school plans run **$1,500–$4,000/yr**. Walk into every game with a plan, and get reels for every player on your roster, for __$699/yr__."}</Punch></p>
       <div className="mt-7 flex flex-wrap items-center gap-3 md:mt-10">
         <Segmented label="Plans for" options={ROLES} value={role} onPick={pick} className="w-full sm:w-auto" />
         <Segmented label="Billing" options={[["monthly", "Monthly"], ["yearly", "Yearly"]]} value={billing} onPick={setBilling} />
@@ -47,7 +47,7 @@ function Plan({ name, price, was, unit, alt, items, busy, onBuy, cta, top, child
   return (
     <article className={`relative flex flex-col rounded-lg p-6 sm:p-9 ${top ? "bg-accent" : "bg-panel"}`}>
       <h3 className="text-xl leading-tight font-semibold tracking-[-0.02em]">{name}</h3>
-      {top && <span className="absolute top-0 right-7 -translate-y-1/2 rounded-md bg-white px-3 py-1.5 text-sm leading-none font-semibold text-ink sm:right-9">Most Popular</span>}
+      {top && <span className="absolute top-0 right-7 -translate-y-1/2 rounded-md bg-white px-3 py-1.5 text-sm leading-none font-semibold text-ink sm:right-9">Best Value</span>}
       <p className="mt-6 flex items-baseline sm:mt-8 gap-2.5"><span className="poster text-7xl leading-[0.8] tabular-nums lg:text-8xl">{price}</span>{was && <s className="poster text-3xl text-dim">{was}</s>}<span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
       <p className={`mt-4 min-h-6 ${top ? "text-white" : "text-dim"}`}>{alt}</p>
       <ul className={`bullets my-6 text-lg sm:my-8 ${top ? "marker:text-white" : ""}`}>{items.map((i) => <li key={i}>{i}</li>)}</ul>

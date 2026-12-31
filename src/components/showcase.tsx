@@ -1,11 +1,8 @@
 import Link from "next/link";
-import type { AlbumClip } from "@/lib/albums";
 import type { sample } from "@/lib/sample";
-import { AlbumPreview } from "./album-preview";
 import { Arrow } from "./icons";
 import { Levels } from "./levels";
 import { CountUp, Fill, Reveal } from "./motion";
-import { Photo } from "./photo";
 import { Punch } from "./punch";
 
 type Sample = ReturnType<typeof sample>;
@@ -33,31 +30,5 @@ export function Recruiting({ s, page }: { s: Sample; page: string }) {
       <Levels />
       <p className="mt-5 max-w-3xl leading-relaxed text-dim">A scholarship is a chance you go after, and nobody honest can promise you one. What we can do is give you everything you need to get seen and go after it.</p>
     </div></section>
-  );
-}
-
-/** Film for coaches. Kept apart from recruiting on purpose. */
-export function TeamFilm({ clips, film, href }: { clips: AlbumClip[]; film: boolean; href: string }) {
-  return (
-    <section id="albums" aria-labelledby="albums-title" className="overflow-hidden bg-ink"><div className="wrap py-14 md:py-24 lg:py-28">
-      <p className="font-medium text-dim">For coaches</p>
-      <div className="mt-3 grid gap-5 lg:grid-cols-2 lg:gap-16"><h2 id="albums-title" className="display">Know what&apos;s coming. Then take it away.</h2>
-        <p className="text-lg leading-relaxed text-dim">Upload the opponent&apos;s full basketball game and pick their jersey color. Tapd sorts how they score, where they turn it over and when they run. Press play and walk your team through it.</p></div>
-      <Reveal className="mt-8 min-w-0 md:mt-12"><AlbumPreview clips={clips} film={film} /></Reveal>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4"><p className="max-w-2xl text-dim">Scouting stays in your coach account. It never shows on a player&apos;s recruiting page.</p>
-        <Link href={href} className="btn btn-lg w-full sm:w-auto">Open the Sample Film Room<Arrow /></Link></div>
-      <Aau />
-    </div></section>
-  );
-}
-
-export function Aau() {
-  return (
-    <div className="mt-14 grid overflow-hidden rounded-xl border border-white/10 bg-panel md:mt-20 md:grid-cols-2">
-      <Photo name="athletes/teen-boys-outdoor-basketball" alt="Players jumping for a ball at an outdoor court" at="50% 50%" className="aspect-[3/2] rounded-none border-0 md:aspect-auto md:min-h-80" />
-      <div className="self-center p-6 sm:p-10"><p className="font-medium text-dim">AAU, club and travel teams</p>
-        <h3 className="mt-2 text-2xl leading-tight font-bold tracking-[-0.02em] text-balance sm:text-3xl">Every player on your team gets a highlight reel.</h3>
-        <p className="mt-4 text-lg leading-relaxed text-dim">Not only your leading scorer. The kid who takes the charge gets one too, plus a recruiting page to send with it.</p></div>
-    </div>
   );
 }
