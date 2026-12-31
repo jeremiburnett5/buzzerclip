@@ -70,7 +70,7 @@ export function CoachSection({ room }: { room: string }) {
         <Photo name="athletes/basketball-coach-talking-with-girl-player" alt="A coach holding a basketball and talking a player through a play" at="50% 30%" className="aspect-[4/3] shadow-2xl shadow-black lg:aspect-[5/6]" />
       </div>
       <div className="mt-14 md:mt-24"><h3 className="display max-w-4xl">Their whole game, sorted: how they score, turnovers, fast breaks, top players.</h3><div className="mt-7 md:mt-10"><AlbumShots room={room} /></div>
-        <p className="mt-3 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Scouting stays in your coach account and never shows on a player&apos;s recruiting page.</p></div>
+        <p className="mt-3 max-w-3xl leading-relaxed text-dim">Scouting stays in your coach account and never shows on a player&apos;s recruiting page.</p></div>
       <div className="mt-14 md:mt-24"><ShutDown /></div>
       <div className="mt-14 md:mt-24"><Aau /></div>
       <div className="mt-14 md:mt-24"><GetThemSeen /></div>

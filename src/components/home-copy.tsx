@@ -1,5 +1,5 @@
 const QUESTIONS = [
-  ["What kind of film works?", "Phone, camcorder or a Hudl export of a full game. Automatic clipping works best when the score is visible in the video, in a graphic or on the gym scoreboard. Support for more kinds of film is coming."],
+  ["What kind of film works?", "Phone, camcorder or a Hudl export of a full game. Automatic clipping works best when the score is visible in the video. Support for more kinds of film is coming."],
   ["What if Tapd misses a play?", "Add it yourself in a few taps. You check the plays before they go in a reel, so nothing goes out that you haven't seen."],
   ["Which sports does Tapd cover?", "Basketball is live now, for girls and boys. Every other sport is in early access. Pick yours on the Sports page and we'll email you when it's ready."],
   ["Do club and AAU teams count?", "Yes. High school, club, travel, AAU, or no team at all. You don't need your school to sign up for anything."],

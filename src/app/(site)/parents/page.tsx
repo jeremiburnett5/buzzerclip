@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: { absolute: "Your kid has the talent. | Tapd" }, description: "Send Tapd their full game. Get back a highlight reel with their best plays, their name, and music, plus a recruiting page to send to college coaches." };
 
 const STEPS = [
-  ["Send the full game", "Upload it from your phone, camera or Hudl. Add their jersey number and color."],
+  ["Send the full game", "Upload it from your phone, camera or Hudl. Add their jersey number and color, and make sure the score is visible in the video. That's when automatic clipping works best."],
   ["Tapd finds their plays", "It automatically turns the full game into highlights. You check them and keep the best. If one got missed, you can add it."],
   ["Send it to coaches", "You get finished reels and a recruiting page with their film, grades and measurables on one link."],
 ] as const;
@@ -36,7 +36,6 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
       </div></section>
       <section className="bg-band"><div className="wrap py-14 md:py-20"><h2 className="display">One full game in. A reel worth sending out.</h2>
         <ol className="mt-8 grid gap-4 lg:grid-cols-3">{STEPS.map(([t, x], i) => <li key={t} className="rounded-lg border border-white/10 bg-panel p-6 sm:p-8"><span className="num text-2xl text-dim">{i + 1}</span><h3 className="mt-3 text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-dim">{x}</p></li>)}</ol>
-        <p className="mt-5 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Support for more kinds of film is coming.</p>
         {s.player && <p className="mt-3"><Link href={`/p/${s.player.slug}?preview=1`} className="font-semibold underline underline-offset-4">See a sample recruiting page</Link></p>}</div></section>
       <section className="bg-ink"><div className="wrap py-14 md:py-20"><h2 className="display">Every level of college. Not just D1.</h2><p className="mt-4 mb-8 max-w-2xl text-lg leading-relaxed text-dim">No one can promise a scholarship. We can give your kid everything they need to get seen and go after one.</p><Levels /></div></section>
       <section className="bg-band"><div className="wrap py-14 md:py-20"><div className="grid overflow-hidden rounded-xl bg-panel lg:grid-cols-[1fr_1.3fr]"><Photo name="athletes/family-bonding-with-football" alt="A family smiling together with a football" at="50% 35%" className="aspect-[3/2] rounded-none border-0 lg:aspect-auto" /><div className="p-6 sm:p-10">
