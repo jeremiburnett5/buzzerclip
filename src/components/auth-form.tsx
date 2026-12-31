@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { authUrl, PLANS, priceLine, type Role, type Wanted } from "@/lib/plans";
+import { keptUtm } from "@/lib/utm";
 import { Err, Field, useSubmit } from "./forms";
 import { ROLES, Segmented } from "./role";
 
@@ -15,7 +16,7 @@ export function AuthForm({ mode, want }: { mode: "signup" | "login"; want: Wante
       e.preventDefault();
       const b = Object.fromEntries(new FormData(e.currentTarget));
       go(async () => {
-        await api(`/api/auth/${mode}`, "POST", up ? { ...b, role, code: want.code } : b);
+        await api(`/api/auth/${mode}`, "POST", up ? { ...b, role, code: want.code, utm: keptUtm() } : b);
         const next = want.next ?? home;
         if (!want.plan) return location.assign(next);
         try { location.assign((await api<{ url: string }>("/api/billing/checkout", "POST", { plan: want.plan, interval: want.interval, promoCode: want.code, next })).url); }
@@ -25,7 +26,7 @@ export function AuthForm({ mode, want }: { mode: "signup" | "login"; want: Wante
     }}>
       <div><h1 className="h1">{up ? "Create your account" : "Sign in"}</h1>
         <p className="mt-1.5 text-dim">{want.plan ? <>{PLANS[want.plan].name}, {want.plan === "first_game" && want.code ? "$7 with your promo code" : priceLine(want.plan, want.interval ?? "year")}. Payment is the next step.</>
-          : up ? "Your first game is free to upload and tag. You only pay to export." : "Pick up where you left off."}</p></div>
+          : up ? "Your first game is free to upload. You only pay to export." : "Pick up where you left off."}</p></div>
       {up && <Segmented label="I am a" options={ROLES} value={role} onPick={setRole} />}
       {up && <Field label="Your name" name="name" required maxLength={60} autoComplete="name" />}
       <Field label="Email" name="email" type="email" required maxLength={200} autoComplete="email" />

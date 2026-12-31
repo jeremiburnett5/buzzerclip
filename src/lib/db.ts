@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS songs (
   player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+-- Sports people are waiting for. typed is 1 for a sport they wrote in themselves, where the email can be empty.
+CREATE TABLE IF NOT EXISTS early_access (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', sport TEXT NOT NULL, side TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '',
+  typed INTEGER NOT NULL DEFAULT 0, utm TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE UNIQUE INDEX IF NOT EXISTS early_access_once ON early_access(email, sport, side) WHERE email<>'';
 CREATE TABLE IF NOT EXISTS views (
   id TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   device TEXT NOT NULL DEFAULT '', watched INTEGER NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
@@ -186,7 +191,9 @@ function migrate(d: Database.Database) {
   // No owner means the sample team, or something made before accounts existed. The latter stays, but only its public links open.
   for (const [table, col, def] of [["teams", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"], ["promo_codes", "userId", "TEXT REFERENCES users(id) ON DELETE CASCADE"],
     // Set once a First-Game Pass is used on a game.
-    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"], ["payments", "refundedAt", "TEXT"],
+    ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"],
+    // The ad or link that brought someone, as JSON.
+    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["payments", "refundedAt", "TEXT"],
     // Which checkout a code was used on, and whether it bought a full year.
     ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"],
     // Who automatic clipping looks for, and the opponent when the film is for scouting.

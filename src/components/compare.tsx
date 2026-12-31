@@ -9,10 +9,11 @@ const TABS = [["0", "vs. Hudl"], ["1", "vs. Agencies"], ["2", "vs. Editors"]] as
 // Hudl's column is from hudl.com/pricing/high-school/hudl and hudl.com/athletes, read December 25, 2026. Check it again before changing the date below.
 const ROWS = [
   ["Price", "__$9/game__ · $119/yr · $349–$699/yr team", "$1,500–$4,000/yr per program", "Often $2,000+", "Often $150+/game"],
-  ["Turnaround", "__Minutes__", "Standard or express, for stat breakdowns", "Varies by service", "Often 3–7 days"],
-  ["No team required?", "__Yes__ — upload tonight", "No — coach must buy & add you", "Yes", "Yes"],
-  ["16:9 + 9:16 reels", "__Both__ built from the same taps", "Highlight tools, using your team's film", "Often costs extra", "Depends on the editor"],
-  ["College matches + emails", "__Included__ (under-75-word drafts)", "College search & contact tools", "Varies by service", "Not usually included"],
+  ["Finding the plays", "__Automatic__ for basketball, from the full game", "Analyst stat breakdowns, on team plans", "Varies by service", "You send film to a person"],
+  ["No team required?", "__Yes.__ Any athlete can start", "No, a coach must buy & add you", "Yes", "Yes"],
+  ["Finished reels", "__Both__ wide and vertical, with name and music", "Highlight tools, using your team's film", "Often costs extra", "Depends on the editor"],
+  ["Opponent scouting", "__Sorted into albums__ by scoring, turnovers and fast breaks", "Film tools and stat breakdowns", "Not usually included", "Not usually included"],
+  ["College matches + emails", "__Included,__ from D1 to junior college and HBCUs", "College search & contact tools", "Varies by service", "Not usually included"],
 ];
 
 // Drawn as a shadow, because a border here would cut notches in the purple outline.
@@ -32,7 +33,7 @@ export function Compare() {
     <section id="compare" aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
       <div className="wrap py-14 md:py-24 lg:py-28">
         <p className="font-medium text-[#52525B]">Tapd vs. the old way</p>
-        <h2 id="compare-title" className="display mt-3">Stop paying thousands to wait on your own film.</h2>
+        <h2 id="compare-title" className="display mt-3">More than a highlight tool. A fraction of the price.</h2>
 
         <div className="mt-7 md:hidden">
           <div className="rounded-lg bg-ink"><Segmented label="Compare Tapd with" options={TABS} value={tab} onPick={setTab} className="[&_button]:px-1" /></div>

@@ -136,6 +136,8 @@ try {
     assert.match((await web(`${base}/api/auth/login`, { method: "POST", headers: { "x-forwarded-proto": "https" }, body: JSON.stringify({ email: "pat@example.com", password: "correct horse" }) })).headers.get("set-cookie"), /Secure/i);
     const [u] = sql("SELECT * FROM users"); assert.equal(u.email, "pat@example.com"); assert.equal(u.plan, "free"); assert.match(u.passwordHash, /^[0-9a-f]{32}:[0-9a-f]{128}$/);
     assert.equal((await post("/api/auth/signup", { ...good, email: "pat@example.com" })).status, 409);
+    await join("ad@example.com", "player", { utm: { utm_source: "fb", utm_campaign: "fall", junk: "x" } });
+    { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); assert.deepEqual(d.prepare("SELECT utm FROM users WHERE email IN ('ad@example.com','pat@example.com') ORDER BY email").all().map((x) => x.utm), ['{"utm_source":"fb","utm_campaign":"fall"}', ""]); d.close(); }
     coach = cookieOf(r); assert.ok(!sql("SELECT id FROM sessions").some((s) => coach.includes(s.id)), "the stored id is not the cookie");
     const bold = await post("/api/auth/signup", { ...good, email: "bold@example.com", plan: "program", gameCredits: 9 }); assert.equal(bold.status, 200); assert.deepEqual(sql("SELECT plan, gameCredits FROM users WHERE email='bold@example.com'"), [{ plan: "free", gameCredits: 0 }]);
     const enter = async (c) => (await web(`${base}/dashboard`, { redirect: "manual", headers: { cookie: c } })).status;
@@ -167,9 +169,12 @@ try {
     html = await page(); assert.ok(html.includes(`/media/photo/${id}`));
     await call(`/api/players/${id}`, "DELETE"); assert.equal((await fetch(`${base}/media/photo/${id}`)).status, 404); assert.ok(!fs.existsSync(path.join(work, "data/photos", `${id}.jpg`)));
   });
-  await check("waitlist saves each email once", async () => {
-    await call("/api/waitlist", "POST", { email: " Mom@Example.com " }); await call("/api/waitlist", "POST", { email: "mom@example.com" }); await call("/api/waitlist", "POST", { email: "mom" }, 400);
-    const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); assert.deepEqual(d.prepare("SELECT email FROM waitlist").all(), [{ email: "mom@example.com" }]); d.close();
+  await check("early access saves the sport, side and person once, and any sport typed in", async () => {
+    const ask = { email: " Mom@Example.com ", sport: "lacrosse", side: "girls", who: "coach", utm: { utm_source: "ig", other: "x" } };
+    await call("/api/waitlist", "POST", ask); await call("/api/waitlist", "POST", { ...ask, email: "mom@example.com", who: "parent" }); await call("/api/waitlist", "POST", { ...ask, side: "boys" });
+    await call("/api/waitlist", "POST", { typed: " Curling " }); await call("/api/waitlist", "POST", { typed: "Rowing", email: "nope" }, 400);
+    for (const bad of [{ email: "mom" }, { sport: "chess" }, { side: "both" }, { who: "" }, { email: "" }]) await call("/api/waitlist", "POST", { ...ask, ...bad }, 400);
+    const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); assert.deepEqual(d.prepare("SELECT email, sport, side, who, typed, utm FROM early_access ORDER BY typed, side").all().map(Object.values), [["mom@example.com", "lacrosse", "boys", "coach", 0, '{"utm_source":"ig"}'], ["mom@example.com", "lacrosse", "girls", "parent", 0, '{"utm_source":"ig"}'], ["", "Curling", "", "", 1, ""]]); d.close();
   });
   let ana, team, p7, p12, game, tags = {};
   await check("team and roster, with bad input refused", async () => {
@@ -691,18 +696,25 @@ try {
       for (const u of ["/", "/dashboard", "/athlete", "/ambassadors", "/teams/demo-team", `/games/${games[0].id}`, `/studio/${p.id}`, `/athlete/${p.id}`, `/outreach/${p.id}`, `/p/${p.slug}`]) assert.equal((await fetch(at + u)).status, 200, u);
       assert.match(await (await fetch(`${at}/dashboard`)).text(), /View-only demo/);
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?owner=1`)).text(), /Your recruiting page is live/); assert.doesNotMatch(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
-      const home = await (await fetch(at + "/")).text(); if (!fs.existsSync("public/demo/center-loop.mp4")) assert.doesNotMatch(home, /<video/);
-      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "Cut your Hudl bill in half", "Stop letting worse players get recruited before you.", "Send it to real programs"]) assert.ok(home.includes(t), t);
+      const home = await (await fetch(at + "/")).text(); assert.match(home, /<video[^>]+preload="none"[^>]+src="\/media\/reel\//);
+      const text = (h) => h.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'"), pages = { "/": home };
+      for (const u of ["/about", "/sports", "/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); pages[u] = await r.text(); }
+      const sports = [...new Set([...pages["/sports"].matchAll(/href="(\/sports\/[a-z-]+)"/g)].map((m) => m[1]))]; assert.equal(sports.length, 25);
+      for (const u of sports) { const r = await fetch(at + u), h = await r.text(); assert.equal(r.status, 200, u); assert.equal(/Early access/.test(text(h)), u !== "/sports/basketball", u); assert.equal(/Get early access to/.test(text(h)), u !== "/sports/basketball", u); pages[u] = h; }
+      assert.equal((await fetch(at + "/sports/chess")).status, 404);
+      for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|in minutes|[Uu]nlimited (automatic|games)/, u);
+      for (const u of Object.keys(pages).slice(3, 5)) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
+      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "Your kid has the talent. College coaches just haven&#x27;t seen it.", "Know exactly how they score before tipoff.", "Every player on your team gets a highlight reel.", "HBCUs", "score is visible"]) assert.ok(home.includes(t), t);
       const side = async (u) => (await fetch(at + u)).text(); for (const u of ["/dashboard", "/dashboard?role=player", "/dashboard?role=coach"]) assert.match(await side(u), /Upload a Game/); assert.match(await side("/dashboard?role=coach"), /Upload game film or import your roster to start tagging plays/); assert.doesNotMatch(await side("/dashboard?role=coach"), /camera roll/);
       const start = await side("/athlete?new"); for (const x of ["name", "jersey"]) assert.ok(start.includes(`name="${x}"`), x); for (const x of ["height", "gpa", "email", "grad_year"]) assert.ok(!start.includes(`name="${x}"`), `${x} is not asked for before film`);
       const room = await fetch(at + "/film-room", { redirect: "manual" }); assert.equal(room.headers.get("location"), `/games/${games[0].id}`); const studio = await side(`/games/${games[0].id}`); assert.doesNotMatch(studio, /Auto-detect|Not available yet/); assert.match(studio, /<video[^>]+poster="\/media\/game\/[^>]+preload="auto"/); for (const t of ["Play the film", "Make 16:9 Coach Reel", "Make 9:16 Social Reel", "Copy Recruiting Page Link"]) assert.equal(studio.split(t).length, 2, `one ${t}`);
       assert.equal((await fetch(`${at}/media/game/${games[0].id}?poster`)).headers.get("content-type"), "image/jpeg");
-      for (const id of ["how", "panel-players", "panel-teams", "breakdown", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
+      for (const id of ["how", "panel-players", "panel-teams", "breakdown", "mission", "albums", "sports", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
       for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
       for (const x of ["vs. Hudl", "vs. Agencies", "vs. Editors"]) assert.ok(home.includes(x), x); assert.ok(!home.includes("Swipe the table")); assert.ok(!/__|\*\*/.test(home.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ")), "highlight marks are not shown as text");
-      const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.equal(shots.length, 5);
+      const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.ok(shots.length > 10); assert.ok(shots.every((u) => !/contact|credits/.test(u)));
       assert.match(pub, /\/media\/photo\//);
-      for (const u of [...shots, `/media/photo/${p.id}`]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); assert.equal(r.headers.get("content-type"), "image/jpeg"); assert.ok((await r.arrayBuffer()).byteLength > 20_000, u); }
+      for (const u of [...shots, `/media/photo/${p.id}`]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); assert.match(r.headers.get("content-type"), /^image\/(jpeg|webp)$/); assert.ok((await r.arrayBuffer()).byteLength > 10_000, u); }
       assert.equal((await fetch(`${at}/media/reel/${reels[0].id}`, { headers: { Range: "bytes=0-99" } })).status, 206);
       // Finds every write route in the code, so one added later is covered too.
       const ids = { games: games[0].id, players: p.id, tags: tags[0].id, reels: reels[0].id, outreach: outreach[0].id, teams: "demo-team" };

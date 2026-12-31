@@ -65,9 +65,9 @@ export const currentUser = cache(async (): Promise<User | null> => {
 });
 
 export const findUser = (email: string) => one<User>("SELECT * FROM users WHERE email=?", email);
-export function createUser(u: { email: string; password: string; name: string; role: Role; code: string | null }) {
+export function createUser(u: { email: string; password: string; name: string; role: Role; code: string | null; utm: string }) {
   const id = newId();
-  run("INSERT INTO users (id,email,passwordHash,name,role,referredByCode) VALUES (?,?,?,?,?,?)", id, u.email, hashPassword(u.password), u.name, u.role, u.code);
+  run("INSERT INTO users (id,email,passwordHash,name,role,referredByCode,utm) VALUES (?,?,?,?,?,?,?)", id, u.email, hashPassword(u.password), u.name, u.role, u.code, u.utm);
   return id;
 }
 

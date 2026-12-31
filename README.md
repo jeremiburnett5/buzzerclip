@@ -130,7 +130,7 @@ This is the only version meant for the public. It holds just the made-up demo te
 - `src/lib/sports.ts` has the play types, clip lengths and what the AI is asked for. `src/lib/plays.ts` finds and checks plays, `src/lib/autoclip.ts` runs that in the background, `src/lib/model.ts` makes the AI calls within the budget, `src/lib/cost.ts` has the prices
 - `src/lib/review.ts` turns kept plays into tags, `src/lib/albums.ts` has the scouting albums and their exports, `src/lib/target.ts` reads who to look for
 - `src/lib/ai.ts` reads roster photos. `vision/` is the optional tracking service
-- `data/` holds the database, player photos and all video (not in git). Waitlist signups are in its `waitlist` table
+- `data/` holds the database, player photos and all video (not in git). Early access signups (sport, girls' or boys', who they are) and sports people typed in are in its `early_access` table. The ad or link that brought each new account is in `users.utm`
 
 ## Test
 

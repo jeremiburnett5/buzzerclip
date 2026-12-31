@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { Depth } from "./motion";
 import { Photo } from "./photo";
-import { Punch } from "./punch";
 import { ROLES, Segmented, useRole, useStart, type Role } from "./role";
+import { SampleReel } from "./sample-reel";
 
 /** Holds both versions in the same spot and fades between them, so nothing below moves. The hidden one can't be read out or tabbed to. */
 function Swap({ children, className = "" }: { children: (role: Role, on: boolean) => React.ReactNode; className?: string }) {
@@ -11,47 +11,49 @@ function Swap({ children, className = "" }: { children: (role: Role, on: boolean
   return <div className={`grid ${className}`}>{ROLES.map(([r]) => <div key={r} className={`min-w-0 transition-[opacity,visibility] [grid-area:1/1] ${role === r ? "delay-100 duration-300" : "invisible opacity-0 duration-100"}`}>{children(r, role === r)}</div>)}</div>;
 }
 
-type Props = { page: string; film: string; plays: number; score?: number; matches: string; name: string; line: string };
+type Props = { page: string; reel?: string; albums: { name: string; n: number }[]; name: string; line: string };
 
-export function Hero({ page, film, plays, score, matches, name, line }: Props) {
+export function Hero({ page, reel, albums, name, line }: Props) {
   const { role, pick } = useRole(), start = useStart();
   const copy = {
-    player: { eyebrow: "College roster spots don't wait for slow film.", title: "Stop letting worse players get recruited before you.",
-      text: "**Coaches can't offer what they never see.** Drop in Friday's game, tap your best plays, and have a 16:9 coach reel, a 9:16 social cut, and your live recruiting page ready to send to real college programs __before Saturday morning__.",
-      go: ["Build My First Reel ($9)", start("player")], more: ["See Sample Recruiting Page", page], price: "Start for $9 (1 game) · $9.92/mo all season" },
-    coach: { eyebrow: "Why are programs still paying up to $4,000 a year for film?", title: "Keep your film room. Cut your Hudl bill in half.",
-      text: "Hudl runs **$1,500–$4,000/yr** and still makes staffs wait on breakdowns. Upload from any camera, tag your full roster with keys 1–9, and hand every player their own college reel for __$699/yr__.",
-      go: ["Switch Your Program ($699/yr)", start("coach")], more: ["Compare Tapd vs. Hudl", "#compare"], price: "Single team $349/yr · Full program $699/yr · Less than half of Hudl" },
+    player: { eyebrow: "Every sport. Every athlete. Every level.", title: "Your kid has the talent. College coaches just haven't seen it.",
+      text: "Send Tapd their full game. Get back a highlight reel with their best plays, their name, and music, plus a recruiting page to send to college coaches.",
+      go: ["Get Their Highlight Reel", start("player")], more: ["See a Sample Recruiting Page", page], price: "First game free to upload · $9 for one game · $9.92/mo all season" },
+    coach: { eyebrow: "Opponent film, sorted and ready to watch.", title: "Know exactly how they score before tipoff.",
+      text: "Upload the opponent's full game. Tapd automatically sorts their scoring plays, turnovers, and fast breaks into albums you can watch with your team.",
+      go: ["Scout Our Next Opponent", start("coach")], more: ["See the Albums", "#albums"], price: "Single team $349/yr · Full program $699/yr" },
   };
-  const badge = "block rounded-lg bg-accent px-4 py-3 shadow-xl shadow-black transition-[translate,background-color] duration-300 ease-out group-hover:-translate-y-1.5 hover:bg-accent-hi";
+  const card = "flex items-center gap-4 rounded-lg border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-colors hover:bg-[#25252d]";
   return (
     <section className="overflow-hidden">
-      <div className="wrap grid items-center gap-9 pt-8 pb-14 md:gap-12 md:pt-10 md:pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-14 lg:py-14">
+      <div className="wrap grid items-center gap-10 pt-6 pb-14 md:pt-10 md:pb-24 lg:min-h-[min(calc(100svh-4rem),58rem)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:py-14">
         <div>
           <Segmented label="Using Tapd as" options={ROLES} value={role} onPick={pick} className="max-w-sm" />
-          <Swap className="mt-7 md:mt-8">{(r, on) => { const c = copy[r], Title = on ? "h1" : "p"; return <>
-            <p className="max-w-lg leading-relaxed font-medium text-chalk/80">{c.eyebrow}</p>
-            <Title className="poster mt-4 text-[clamp(3.5rem,6vw,6.5rem)] leading-[0.92] text-balance uppercase">{c.title}</Title>
-            <p className="mt-5 max-w-xl text-lg md:mt-7 leading-relaxed text-dim"><Punch>{c.text}</Punch></p>
-            <div className="mt-7 flex flex-wrap gap-3 md:mt-8 sm:flex-nowrap lg:flex-wrap xl:flex-nowrap">
-              <Link href={c.go[1]} className="btn btn-go btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.go[0]}</Link>
-              <Link href={c.more[1]} className="btn btn-lg w-full sm:w-auto lg:px-5 lg:text-base">{c.more[0]}</Link>
+          <Swap className="mt-6 md:mt-8">{(r, on) => { const c = copy[r], Title = on ? "h1" : "p"; return <>
+            <p className="font-medium text-chalk/80">{c.eyebrow}</p>
+            <Title className="poster mt-3 text-[clamp(2.9rem,5vw,5.5rem)] leading-[0.94] text-balance uppercase">{c.title}</Title>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim md:mt-6">{c.text}</p>
+            <div className="mt-6 flex flex-wrap gap-3 md:mt-8">
+              <Link href={c.go[1]} className="btn btn-go btn-lg w-full sm:w-auto">{c.go[0]}</Link>
+              <Link href={c.more[1]} className="btn btn-lg w-full sm:w-auto">{c.more[0]}</Link>
             </div>
-            <p className="mt-5 text-[0.8125rem] leading-6 tracking-[-0.01em] text-chalk/75 tabular-nums sm:text-sm lg:whitespace-nowrap">{c.price} · <a href="#pricing" className="font-semibold whitespace-nowrap text-chalk underline-offset-4 hover:underline">See plans →</a></p></>; }}</Swap>
+            <p className="mt-5 text-sm leading-6 text-chalk/75 tabular-nums">{c.price} · <a href="#pricing" className="font-semibold whitespace-nowrap text-chalk underline-offset-4 hover:underline">See plans →</a></p>
+            <p className="mt-1 text-sm leading-6 text-chalk/75">Live for basketball. <Link href="/sports" className="font-semibold text-chalk underline underline-offset-4">Early access for every other sport</Link></p></>; }}</Swap>
         </div>
-        <div className="group relative isolate min-w-0 pb-16 sm:px-8 sm:pb-14">
-          <div aria-hidden className="absolute -inset-x-10 inset-y-0 -z-10 bg-[radial-gradient(closest-side,rgba(124,58,237,0.16),transparent)]" />
-          <Photo eager deep name="hero-dunk" alt="A player hanging from the rim after a dunk" at="50% 9%" className="aspect-[4/5] shadow-2xl shadow-black sm:aspect-[5/4]" />
-          <Depth by={30} className="absolute top-[34%] right-3 sm:right-0"><Swap className="justify-items-end">{(r) => r === "coach"
-            ? <a href="#pricing" className={badge}><span className="num text-3xl leading-none tracking-[-0.02em]">$699<span className="text-base">/yr</span></span><span className="block text-sm font-semibold">Whole roster</span></a>
-            : score ? <Link href={matches} className={badge}><span className="num text-3xl leading-none tracking-[-0.02em]">{score}<span className="text-base">/100</span></span><span className="block text-sm font-semibold">Match</span></Link> : null}</Swap></Depth>
-          <Depth by={-18} className="absolute inset-x-3 bottom-0 sm:right-auto sm:left-16 sm:w-[25rem]"><Swap>{(r) =>
-            <Link href={r === "player" ? page : film} className="flex items-center gap-4 rounded-lg border border-white/10 bg-raise p-3 shadow-2xl shadow-black transition-[translate,background-color] duration-300 ease-out group-hover:-translate-y-1 hover:bg-[#25252d] sm:gap-5 sm:p-4">
-              {r === "player" ? <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-20 shrink-0 rounded-md sm:size-24" zoom /> : <Photo eager name="film-room" alt="" at="50% 30%" className="size-20 shrink-0 rounded-md sm:size-24" />}
-              <span className="min-w-0"><span className="block text-xl leading-tight font-semibold">{r === "player" ? name : "Team film room"}</span>
-                <span className="stat mt-1.5 block text-sm text-dim">{r === "player" ? line : plays ? `${plays} plays tagged` : "Every play by jersey"}</span>
-                <span className="mt-1.5 block text-sm text-dim">{r === "player" ? "Sample recruiting page" : "Sample game"}</span></span></Link>}</Swap></Depth>
-        </div>
+        <Swap>{(r, on) => r === "player"
+          ? <div className="relative isolate pb-10">
+            <Photo eager deep name="athletes/teen-girls-soccer-team-hugging" alt="Soccer teammates hugging and laughing after a win" at="62% 30%" className="absolute! inset-x-0 top-0 bottom-24 shadow-2xl shadow-black" />
+            <Depth by={-14} className="relative mx-auto w-[64%] max-w-[19rem] pt-10 lg:mr-10"><SampleReel id={reel} on={on} /></Depth>
+            <Link href={page} className={`${card} relative mx-3 mt-4 sm:mx-auto sm:w-96 lg:mr-0`}>
+              <Photo eager name="athlete-portrait" alt="" at="50% 24%" className="size-16 shrink-0 rounded-md" zoom />
+              <span className="min-w-0"><span className="block text-lg leading-tight font-semibold">{name}</span><span className="stat mt-1 block text-sm text-dim">{line}</span><span className="mt-0.5 block text-sm text-dim">Sample recruiting page</span></span></Link>
+          </div>
+          : <div className="relative isolate pb-16">
+            <Photo eager deep name="athletes/basketball-coach-encouraging-players" alt="A basketball coach smiling and talking with two players" at="50% 25%" className="aspect-[4/5] shadow-2xl shadow-black sm:aspect-[5/5]" />
+            <Depth by={-14} className="absolute inset-x-3 bottom-0 sm:right-auto sm:left-8 sm:w-96"><a href="#albums" className="block rounded-lg border border-white/10 bg-raise p-5 shadow-2xl shadow-black transition-colors hover:bg-[#25252d]">
+              <span className="flex items-baseline justify-between gap-3"><span className="text-xl font-semibold">Central High</span><span className="text-sm text-dim">Sample opponent</span></span>
+              <span className="mt-3 block divide-y divide-line">{albums.map((a) => <span key={a.name} className="flex justify-between py-2.5 font-medium"><span>{a.name}</span><span className="stat text-[#A78BFA]">{a.n} {a.n === 1 ? "clip" : "clips"}</span></span>)}</span></a></Depth>
+          </div>}</Swap>
       </div>
     </section>
   );
