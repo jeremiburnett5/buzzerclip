@@ -2,11 +2,30 @@ import "server-only";
 import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { demo, env } from "./env";
 import { PROGRAMS } from "./catalog";
 
-export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
+/** The app folder can be read-only on a host. Keep the database somewhere the server can write. */
+function openDataDir() {
+  const wanted = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
+  try {
+    fs.mkdirSync(wanted, { recursive: true });
+    const probe = path.join(wanted, ".write-check");
+    fs.writeFileSync(probe, "");
+    fs.unlinkSync(probe);
+    return wanted;
+  } catch {
+    const fallback = path.join(os.tmpdir(), "tapd-data");
+    fs.mkdirSync(fallback, { recursive: true });
+    process.env.TAPD_DATA_DIR = fallback;
+    console.warn(`[data] ${wanted} is not writable, using ${fallback}`);
+    return fallback;
+  }
+}
+
+export const DATA_DIR = openDataDir();
 export const dirs = {
   games: path.join(DATA_DIR, "games"),
   reels: path.join(DATA_DIR, "reels"),
