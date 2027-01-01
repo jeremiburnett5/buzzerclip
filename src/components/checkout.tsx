@@ -33,7 +33,7 @@ export function PromoField({ applied, onApply, id, first = "" }: { applied: Appl
   // Not a form: it can sit inside other windows, and Enter works the same.
   const apply = () => { if (code.trim()) { onApply(null); go(async () => onApply(await api("/api/promo", "POST", { code }))); } };
   return <div className="mb-4">
-    <label className="label" htmlFor={id}>$7 with a player promo code</label>
+    <label className="label" htmlFor={id}>Have a code from another Tapd player? Enter it to pay $7.</label>
     <div className="flex gap-2"><input id={id} maxLength={20} autoComplete="off" autoCapitalize="characters" className="field uppercase placeholder:normal-case" placeholder="Code" value={code}
       onChange={(e) => { setCode(e.target.value); if (applied) onApply(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } }} />
       <button type="button" className="btn" disabled={busy} onClick={apply}>Apply</button></div>
@@ -44,7 +44,7 @@ export function PromoField({ applied, onApply, id, first = "" }: { applied: Appl
 const WHAT: Record<PaidPlan, string[]> = {
   first_game: ["Both reels from one full game", "Live recruiting page", "Coach emails not included"],
   athlete: ["Reel exports all season, no per-game fee", "Verified coach emails and drafts", "Live recruiting page"],
-  team: ["1 roster, up to 15 players", "Unlimited reels for every player", "Verified coach emails and drafts"],
+  team: ["1 roster, up to 15 players", "Unlimited reels for all 15", "Verified coach emails and drafts"],
   program: ["Varsity, JV and Freshman rosters", "Unlimited reels for every player", "Verified coach emails and drafts"],
 };
 
@@ -55,21 +55,21 @@ export function PlanChoices({ role, next }: { role: Role; next?: string }) {
   const { busy, problem, start } = useCheckout();
   const go = (plan: PaidPlan, interval: Interval) => start(plan, interval, { code: applied?.code, next: next ?? location.pathname + location.search });
   const card = (plan: PaidPlan, top: boolean, price: string, unit: string, alt: string, month: string | null, extra?: React.ReactNode) => (
-    <article className={`flex flex-col rounded-lg p-5 sm:p-6 ${top ? "bg-accent" : "bg-panel"}`}>
+    <article className={`flex flex-col rounded-lg p-5 sm:p-6 ${top ? "bg-accent text-[#0a0a0a]" : "bg-panel"}`}>
       <h3 className="text-lg leading-tight font-semibold tracking-[-0.02em]">{PLANS[plan].name}</h3>
-      <p className="mt-4 flex items-baseline gap-2"><span className="poster text-6xl leading-[0.85] tabular-nums">{price}</span><span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
-      <p className={`mt-2.5 min-h-6 text-sm ${top ? "text-white" : "text-dim"}`}>{alt}</p>
-      <ul className={`bullets my-5 gap-1.5! ${top ? "marker:text-white" : ""}`}>{WHAT[plan].map((x) => <li key={x}>{x}</li>)}</ul>
+      <p className="mt-4 flex items-baseline gap-2"><span className="poster text-6xl leading-[0.85] tabular-nums">{price}</span><span className={top ? "" : "text-dim"}>{unit}</span></p>
+      <p className={`mt-2.5 min-h-6 text-sm ${top ? "" : "text-dim"}`}>{alt}</p>
+      <ul className={`bullets my-5 gap-1.5! ${top ? "marker:text-[#0a0a0a]" : ""}`}>{WHAT[plan].map((x) => <li key={x}>{x}</li>)}</ul>
       {extra}
-      <div className="mt-auto grid gap-1"><button type="button" disabled={!!busy} onClick={() => go(plan, "year")} className={`btn ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : role === "coach" ? "" : "btn-go"}`}>{busy === plan ? "Opening checkout" : plan === "first_game" ? `Get First-Game Pass, ${price}` : `Get ${plan === "athlete" ? "All-Season" : plan === "team" ? "Single Team" : "Full Program"}`}</button>
-        {month && <button type="button" disabled={!!busy} onClick={() => go(plan, "month")} className={`min-h-9 cursor-pointer text-sm underline underline-offset-2 ${top ? "text-white" : "text-dim hover:text-chalk"}`}>Or pay {month} monthly</button>}</div>
+      <div className="mt-auto grid gap-1"><button type="button" disabled={!!busy} onClick={() => go(plan, "year")} className={`btn ${top ? "border-[#0a0a0a] bg-[#0a0a0a] text-[#f6f1ea] hover:border-[#0a0a0a] hover:bg-[#1a1a1a]" : role === "coach" ? "" : "btn-go"}`}>{busy === plan ? "Opening checkout" : plan === "first_game" ? `Get First-Game Pass, ${price}` : `Get ${plan === "athlete" ? "All-Season" : plan === "team" ? "Single Team" : "Full Program"}`}</button>
+        {month && <button type="button" disabled={!!busy} onClick={() => go(plan, "month")} className={`min-h-11 cursor-pointer text-sm underline underline-offset-2 ${top ? "" : "text-dim hover:text-chalk"}`}>Or pay {month} monthly</button>}</div>
     </article>);
   return <div className="grid gap-4">
     <Problem problem={problem} />
     <div className="grid gap-4 sm:grid-cols-2">
-      {role === "coach" ? <>{card("team", false, "$349", "/yr", "$29 a month, billed yearly", "$39")}{card("program", true, "$699", "/yr", "Less than half of Hudl", "$69")}</>
+      {role === "coach" ? <>{card("team", false, "$349", "/year", "or $39/month", "$39")}{card("program", true, "$699", "/year", "or $69/month", "$69")}</>
         : <>{card("first_game", false, applied ? "$7" : "$9", "one time", "One game", null, <PromoField id="upgrade-promo" applied={applied} onApply={setApplied} first={user?.code} />)}
-          {card("athlete", true, "$9.92", "/mo", "Billed $119/yr · Save 48%", "$19")}</>}
+          {card("athlete", true, "$119", "/year", "or $19/month", "$19")}</>}
     </div>
     <p className="text-sm text-dim">Payment is handled by Stripe. Cancel any time from Billing.</p>
   </div>;

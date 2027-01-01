@@ -26,7 +26,7 @@ export function Segmented<T extends string>({ label, options, value, onPick, cla
   return (
     <div role="group" aria-label={label} className={`grid auto-cols-fr grid-flow-col rounded-lg border border-white/10 bg-white/5 p-1 ${className}`}>
       {options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id} onClick={() => onPick(id)}
-        className="relative isolate h-11 cursor-pointer rounded-md px-4 text-sm font-semibold whitespace-nowrap text-chalk/75 transition-colors hover:text-chalk aria-pressed:text-white sm:text-base">
+        className="relative isolate h-11 cursor-pointer rounded-md px-4 text-sm font-semibold whitespace-nowrap text-chalk/75 transition-colors hover:text-chalk aria-pressed:text-[#0a0a0a] sm:text-base">
         {value === id && <Slide group={label} className="rounded-md bg-accent" />}{text}</button>)}
     </div>
   );

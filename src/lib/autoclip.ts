@@ -32,7 +32,8 @@ export const findable = (sport: string) => autoclipOn() && !!autoclipFor(sport);
 export const finding = (sport: string, user: { plan: string } | null | undefined): Speed | false => findable(sport) && speedFor(user?.plan ?? "free");
 
 const perGame = () => envNumber("AUTOCLIP_MAX_USD_PER_GAME", 3);
-const perMonth = () => envNumber("AUTOCLIP_GAMES_PER_MONTH", 10);
+/** Games in one month that mark an account for the owner to look at. Nothing stops: plans include unlimited games, subject to fair use. */
+const reviewAt = () => envNumber("AUTOCLIP_REVIEW_AT", 60);
 const month = () => new Date().toISOString().slice(0, 7);
 
 /** What a game, or an account in one month ("2026-12"), has cost in AI calls. Never send this to a customer. */
@@ -70,7 +71,6 @@ const till = (p: Purse): Till => ({ hold(stage, model, usd) { const id = p.take(
 type Info = Game & { sport: string; userId: string | null };
 const info = (id: string) => one<Info>("SELECT g.*, t.sport, t.userId FROM games g JOIN teams t ON t.id=g.team_id WHERE g.id=?", id);
 
-export const LIMIT = "Automatic clipping limit reached this month. You can still tag plays by hand.";
 export const noSport = (sport: string) => `Finding plays automatically only works for basketball right now. You can still tag ${sport} plays by hand.`;
 const aimed = (g: Info) => (g.clip_mode === "player" ? !!g.target_jersey : g.clip_mode === "team" ? !!g.target_color : g.clip_mode === "scout" && !!g.target_color && !!g.opponent_id);
 
@@ -82,7 +82,6 @@ export function blocked(g: Info, early = false): string | null {
   if (g.ai_status === "running") return "We're already finding plays in this game.";
   const ran = one("SELECT game_id FROM ai_runs WHERE game_id=?", g.id);
   if (ran && g.ai_status !== "failed") return "This game has already been searched. You can add more plays by hand.";
-  if (!ran && one<{ n: number }>("SELECT count(*) n FROM ai_runs WHERE userId IS ? AND month=?", g.userId, month())!.n >= perMonth()) return LIMIT;
   if (!aimed(g)) return g.clip_mode === "team" || g.clip_mode === "scout" ? "Pick the team's jersey color first." : "Add the player's jersey number first.";
   return null;
 }
@@ -94,6 +93,8 @@ export function startClips(gameId: string, early = false): string | null {
   if (no) return no;
   db().transaction(() => {
     run("INSERT INTO ai_runs (game_id,userId,month) VALUES (?,?,?) ON CONFLICT(game_id) DO UPDATE SET tries=0, stopped=''", gameId, g!.userId, month());
+    if (g!.userId && one<{ n: number }>("SELECT count(*) n FROM ai_runs WHERE userId=? AND month=?", g!.userId, month())!.n > reviewAt())
+      run("UPDATE users SET reviewAt=coalesce(reviewAt, datetime('now')) WHERE id=?", g!.userId);
     run("UPDATE ai_jobs SET status='todo', tries=0 WHERE game_id=? AND status='failed'", gameId);
     run("UPDATE games SET ai_status='running', ai_message='Waiting to start' WHERE id=?", gameId);
   })();
@@ -289,7 +290,7 @@ async function search(gameId: string) {
       return;
     }
     const gap = missed(gameId);
-    const note = !inBudget ? `Stopped early to stay within this game's limit. ${gap ? `Not searched: ${gap}.` : "Some plays weren't double-checked."}` : gap ? `Part of the game couldn't be searched: ${gap}.` : "";
+    const note = !inBudget ? `This game reached its search limit, so we stopped there and kept everything found so far. ${gap ? `Not searched: ${gap}. You can add those plays by hand.` : "Some plays weren't double-checked, so give them a quick look."}` : gap ? `Part of the game couldn't be searched: ${gap}.` : "";
     const n = one<{ n: number }>(g.clip_mode === "scout" ? "SELECT count(*) n FROM scout_clips WHERE game_id=? AND source='ai' AND hidden=0" : "SELECT count(*) n FROM ai_candidates WHERE game_id=? AND status IN ('checked','unchecked')", gameId)!.n;
     db().transaction(() => {
       run("UPDATE ai_runs SET stage='done', stopped=? WHERE game_id=?", note, gameId);

@@ -117,6 +117,12 @@ CREATE TABLE IF NOT EXISTS shares (
 -- The song a player last uploaded for their reels. The file is songs/<player id>.m4a.
 CREATE TABLE IF NOT EXISTS songs (
   player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, title TEXT NOT NULL);
+-- Small facts the app keeps about itself, like which version of the sample team is in place.
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Messages from the contact form. Only the site's owner can read them.
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, who TEXT NOT NULL, message TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 -- Sports people are waiting for. typed is 1 for a sport they wrote in themselves, where the email can be empty.
@@ -227,7 +233,7 @@ function migrate(d: Database.Database) {
     // Set once a First-Game Pass is used on a game.
     ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"],
     // The ad or link that brought someone, as JSON.
-    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["payments", "refundedAt", "TEXT"],
+    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["users", "reviewAt", "TEXT"], ["payments", "refundedAt", "TEXT"],
     // Which checkout a code was used on, and whether it bought a full year.
     ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"],
     // Who automatic clipping looks for, and the opponent when the film is for scouting.
@@ -245,7 +251,9 @@ function migrate(d: Database.Database) {
     ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId); CREATE INDEX IF NOT EXISTS games_opponent ON games(opponent_id)");
-  for (const [col, def] of [["follow_at", "TEXT"], ["opt_token", "TEXT"], ["replied_at", "TEXT"], ["lane", "TEXT NOT NULL DEFAULT ''"]])
+  for (const [col, def] of [["follow_at", "TEXT"], ["opt_token", "TEXT"], ["replied_at", "TEXT"], ["lane", "TEXT NOT NULL DEFAULT ''"],
+    // When the owner read this email and said it can go. Changing the words clears it.
+    ["approved_at", "TEXT"]])
     if (!(d.pragma("table_info(outreach)") as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE outreach ADD COLUMN ${col} ${def}`);
   // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.
   if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='referrals'").get())
@@ -256,7 +264,9 @@ function migrate(d: Database.Database) {
     // When the photo was last changed, or 0 for none.
     ["photo", "INTEGER NOT NULL DEFAULT 0"],
     ...["email", "phone", "instagram", "tiktok", "hs_coach", "hs_coach_contact", "aau_coach", "aau_coach_contact", "parent_email"].map((c) => [c, "TEXT NOT NULL DEFAULT ''"]),
-    ["adult", "INTEGER NOT NULL DEFAULT 0"], ["parent_ok_at", "TEXT"], ["list_ok_at", "TEXT"]])
+    ["adult", "INTEGER NOT NULL DEFAULT 0"], ["parent_ok_at", "TEXT"], ["list_ok_at", "TEXT"],
+    // Set when the owner takes the recruiting page down.
+    ["hidden_at", "TEXT"]])
     if (!have.has(col)) d.exec(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
   const set = d.prepare("UPDATE players SET slug=? WHERE id=?");
   for (const p of d.prepare("SELECT id, name FROM players WHERE slug IS NULL").all() as { id: string; name: string }[]) set.run(newSlug(p.name), p.id);

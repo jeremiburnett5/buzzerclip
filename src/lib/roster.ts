@@ -75,7 +75,7 @@ function readHeader(cells: string[]) {
   return (at.name != null || at.last != null) && Object.keys(at).length > 1 ? at : null;
 }
 
-/** One line in no fixed order, such as: #4 Marcus Hill PG 6'2" */
+/** One line in no fixed order, such as: #3 Maya Hill PG 5'9" */
 function readLine(cells: string[]): RosterRow {
   const row: RosterRow = { jersey: "", name: "", position: "", height: "" }, left: string[] = [];
   for (const raw of cells) {

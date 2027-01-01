@@ -8,4 +8,4 @@ const LEVELS = [
 ] as const;
 
 /** Every kind of college Tapd helps people reach. */
-export const Levels = () => <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">{LEVELS.map(([name, text]) => <li key={name} className="border-t-2 border-current/20 bg-panel p-4 sm:p-5"><h3 className="poster text-3xl leading-none uppercase sm:text-4xl">{name}</h3><p className="mt-2 text-sm leading-relaxed text-dim sm:text-base">{text}</p></li>)}</ul>;
+export const Levels = () => <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 lg:gap-3">{LEVELS.map(([name, text]) => <li key={name} className="border-t-2 border-current/20 bg-panel p-3 sm:p-5"><h3 className="poster text-3xl leading-none uppercase sm:text-4xl">{name}</h3><p className="mt-2 text-sm leading-relaxed text-dim sm:text-base">{text}</p></li>)}</ul>;

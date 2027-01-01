@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/client";
+import { REFUND } from "@/lib/plans";
 import { Problem } from "./checkout";
 import { Err, useSubmit } from "./forms";
 
@@ -23,7 +24,7 @@ export function RefundButton({ what }: { what: string }) {
   const { busy, error, go } = useSubmit();
   return <section className="panel grid justify-items-start gap-4 p-6">
     <div><h2 className="h2">First-Reel Guarantee</h2>
-      <p className="mt-1 max-w-prose text-dim">{sure ? `This refunds your ${what} in full and ends it now. Exports lock again, and your recruiting page closes unless you have another purchase.` : "First reel not worth sending to a coach? Get a full refund within 7 days of buying."}</p></div>
+      <p className="mt-1 max-w-prose text-dim">{sure ? `This refunds your ${what} in full and ends it now. Exports lock again, and your recruiting page closes unless you have another purchase.` : REFUND}</p></div>
     <div className="flex flex-wrap gap-3">
       <button type="button" className={`btn ${sure ? "border-bad text-bad" : ""}`} disabled={busy} onClick={() => sure ? go(async () => { await api("/api/billing/refund", "POST"); router.replace("/billing?notice=refunded"); router.refresh(); }) : setSure(true)}>{busy ? "Sending refund" : sure ? "Yes, Refund Me" : "Request First-Reel Refund"}</button>
       {sure && !busy && <button type="button" className="btn" onClick={() => setSure(false)}>Keep My Plan</button>}</div>

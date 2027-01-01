@@ -55,7 +55,7 @@ export function PublicReel({ playerId, reels, preview, campaign, summary, about,
               <div role="tablist" aria-label="Reel format" className="flex min-w-0 rounded-lg border border-white/10 bg-panel p-1">
                 {reels.map((r, i) => <button key={r.id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`reel-tab-${r.kind}`} aria-selected={on === i} aria-controls="reel-stage" tabIndex={on === i ? 0 : -1}
                   onClick={() => show(i)} onKeyDown={(e) => { if (reels.length < 2 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return; e.preventDefault(); show(1 - i); tabs.current[1 - i]?.focus(); }}
-                  className="relative isolate h-10 cursor-pointer rounded-md px-3 text-sm font-semibold whitespace-nowrap text-chalk/75 transition-colors hover:text-chalk aria-selected:text-white sm:px-4">
+                  className="relative isolate h-11 cursor-pointer rounded-md px-3 text-sm font-semibold whitespace-nowrap text-chalk/75 transition-colors hover:text-chalk aria-selected:text-[#0a0a0a] sm:px-4">
                   {on === i && <Slide group="public-reel" className="rounded-md bg-accent" />}{TABS[r.kind]}</button>)}
               </div>
               <span className="num shrink-0 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-sm" aria-label={`Length ${clock(reel.duration)}`}>{clock(reel.duration)}</span>
@@ -83,8 +83,8 @@ export function PublicReel({ playerId, reels, preview, campaign, summary, about,
         {!!clips.length && <section aria-labelledby="jump" className="overflow-hidden rounded-xl border border-white/10 bg-panel">
           <h2 id="jump" className="h2 flex items-center justify-between px-5 pt-4 pb-3">Jump to Play<span className="num text-sm text-dim">{clips.length} {clips.length === 1 ? "play" : "plays"}</span></h2>
           <ul className="grid max-h-[22rem] gap-1 overflow-y-auto px-2 pb-2">{clips.map((c) => { const t = playType(c.type); return <li key={c.idx}><button type="button" onClick={() => jump(c)} aria-current={cur?.idx === c.idx || undefined}
-            className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left transition-colors hover:bg-white/7 aria-[current]:bg-accent">
-            <Play /><span className="shrink-0 font-semibold">{t.label}</span>{games && <span className="min-w-0 truncate text-sm text-white/75">{c.title}</span>}<span className="num ml-auto text-sm">{clock(c.at)}</span></button></li>; })}</ul>
+            className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left transition-colors hover:bg-white/7 aria-[current]:bg-accent aria-[current]:text-[#0a0a0a]">
+            <Play /><span className="shrink-0 font-semibold">{t.label}</span>{games && <span className="min-w-0 truncate text-sm opacity-75">{c.title}</span>}<span className="num ml-auto text-sm">{clock(c.at)}</span></button></li>; })}</ul>
         </section>}
         {aside}
       </aside>}

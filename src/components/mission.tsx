@@ -11,17 +11,15 @@ export function PhotoWall({ photos }: { photos: readonly (readonly [name: string
 
 export function Mission() {
   return (
-    <section id="mission" aria-labelledby="mission-title" className="tone-light"><div className="wrap py-16 md:py-24 lg:py-28">
+    <section id="mission" aria-labelledby="mission-title" className="tone-light"><div className="wrap py-12 md:py-16">
       <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end lg:gap-16">
         <h2 id="mission-title" className="poster text-[clamp(3.2rem,8vw,6rem)] leading-[0.86] uppercase">Every athlete deserves to be seen.</h2>
-        <div><p className="text-lg leading-relaxed text-[#3d3832]">You put in the work. You deserve to be seen. Your talent is real. Let&apos;s put it in front of the coaches who can change your life. Girls and boys. High school, club and AAU. Every background. If you compete, you belong here.</p>
+        <div><p className="text-lg leading-relaxed text-[#3d3832]">You put in the work. Your talent is real. Let&apos;s put it in front of the coaches who can change your life. Girls and boys. High school, club and AAU. Every background. If you compete, you belong here.</p>
           <p className="mt-4 text-xl leading-snug font-semibold">We believe in you. Now let&apos;s make college coaches see it.</p>
           <Link href="/about" className="btn btn-lg mt-7 w-full sm:w-auto">Why We Built Tapd<Arrow /></Link></div>
       </div>
-      <div className="mt-12 md:mt-16"><PhotoWall photos={[
-        ["girls-field-hockey-celebrating", "Field hockey teammates jumping together after a win"], ["soccer-friends-happy-embrace", "Two friends smiling with their arms around each other", "50% 25%"],
-        ["girls-basketball-team-huddle", "A basketball team in a huddle before a game", "50% 55%"], ["high-school-baseball-pitcher", "A pitcher throwing under a bright blue sky", "50% 40%"],
-        ["family-bonding-with-football", "A family laughing together with a football", "50% 35%"]]} /></div>
+      <div className="mt-8 grid grid-cols-3 gap-2 md:mt-10">{([["girls-field-hockey-celebrating", "Field hockey teammates jumping together after a win"], ["girls-basketball-team-huddle", "A basketball team in a huddle before a game", "50% 55%"], ["family-bonding-with-football", "A family laughing together with a football", "50% 35%"]] as const).map(([name, alt, at]) =>
+        <Photo key={name} name={`athletes/${name}`} alt={alt} at={at} sizes="33vw" className="aspect-[3/4] rounded-none border-0 md:aspect-[21/10]" />)}</div>
     </div></section>
   );
 }

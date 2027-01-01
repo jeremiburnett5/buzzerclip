@@ -29,7 +29,7 @@ export default async function GamePage({ params, searchParams }: PageProps<"/gam
     ...(process.env.NODE_ENV === "development" && { cost: `AI cost so far: $${gameCost(id).toFixed(3)} (only shown in development)` }) } : null;
   return (<>
       {sample && <SampleNote />}
-      <Workspace sample={sample} heading={<><Link href={`/teams/${team.id}`} className="text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
+      <Workspace sample={sample} heading={<><Link href={`/teams/${team.id}`} className="-mt-3 -mb-1 flex min-h-11 w-fit items-end text-sm text-dim hover:text-chalk hover:underline">{team.name}</Link>
           <h1 className="truncate text-xl leading-tight font-bold tracking-[-0.02em] sm:text-2xl">{game.title}</h1></>}
         menu={sample ? null : <DeleteButton url={`/api/games/${id}`} what="game and plays" to={`/teams/${team.id}`} />}
         initial={game} initialTags={all<Tag>("SELECT * FROM tags WHERE game_id=? ORDER BY t", id)} players={players}

@@ -20,11 +20,11 @@ fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(data, { recursiv
 const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { cwd: work, maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "inherit"] });
 const probe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", f]));
 const luma = (f, t) => { const b = ff(...(t ? ["-ss", String(t)] : []), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
-/** The middle of everything purple in one frame, as parts of its width and height. Null when there is none. */
+/** The middle of everything orange in one frame, as parts of its width and height. Null when there is none. */
 const ring = (f, t) => {
   const W = 180, H = Math.round(W * probe(f).streams[0].height / probe(f).streams[0].width), b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `scale=${W}:${H},format=rgb24`, "-f", "rawvideo", "-"), at = [];
-  // The bottom of a reel carries a purple tag of its own.
-  for (let i = 0; i < W * H * 0.8; i++) if (b[i * 3 + 2] - b[i * 3 + 1] > 50) at.push([(i % W) / W, Math.floor(i / W) / H]);
+  // The bottom of a reel carries an orange tag of its own.
+  for (let i = 0; i < W * H * 0.8; i++) if (b[i * 3] - b[i * 3 + 1] > 50) at.push([(i % W) / W, Math.floor(i / W) / H]);
   return at.length > 20 ? [0, 1].map((k) => (Math.min(...at.map((p) => p[k])) + Math.max(...at.map((p) => p[k]))) / 2) : null;
 };
 
@@ -135,7 +135,7 @@ await new Promise((ok) => (gemini.listening ? ok() : gemini.once("listening", ok
 const make = (time, kind, more) => ({ time, team: "ours", kind, confidence: 0.9, note: "in", ...more });
 const watched = { TAPD_NOBOARD_FINDER: "gemini", GEMINI_API_KEY: KEY, TAPD_GEMINI_URL: `http://127.0.0.1:${gemini.address().port}` };
 
-const env = { ...process.env, BUZZERCLIP_DATA_DIR: "", TAPD_DATA_DIR: data, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_AUTOCLIP: "on", TAPD_AUTOCLIP_MAX_USD_PER_GAME: "", TAPD_AUTOCLIP_GAMES_PER_MONTH: "5",
+const env = { ...process.env, BUZZERCLIP_DATA_DIR: "", TAPD_DATA_DIR: data, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_AUTOCLIP: "on", TAPD_AUTOCLIP_MAX_USD_PER_GAME: "", TAPD_AUTOCLIP_REVIEW_AT: "5",
   TAPD_AUTOCLIP_MAX_VERIFY: "", TAPD_AUTOCLIP_AT_ONCE: "", TAPD_AUTOCLIP_CUTS: "", TAPD_AUTOCLIP_SPOTLIGHT: "", TAPD_AUTOCLIP_VERIFY_MODEL: "", TAPD_AUTOCLIP_SPEED: "fast", TAPD_AUTOCLIP_SCOREBOARD: "", TAPD_NOBOARD_FINDER: "claude", TAPD_NOBOARD_MODEL: "", TAPD_NOBOARD_FPS: "", TAPD_NOBOARD_DETAIL: "", TAPD_GEMINI_URL: "", GEMINI_API_KEY: "", TAPD_AUTOCLIP_NIGHT_HOURS: "", TAPD_AUTOCLIP_NIGHT_POLL: "0.2", TAPD_SCOUT_MAX_VERIFY: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "", TAPD_LOCAL_FILES: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base,
   RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${AI}`, STRIPE_SECRET_KEY: "", TAPD_VISION_TIMEOUT: "10" };
 let log = "", server;
@@ -388,7 +388,7 @@ try {
     }
   });
   await check("the spending limit stops a game and keeps what it found", async () => {
-    const id = await game1({ clip_mode: "team", target_color: "Gold" }), { game: g } = await searched(id); assert.equal(g.ai_status, "done"); assert.match(g.ai_message, /Found 1 play\. Stopped early to stay within this game's limit/);
+    const id = await game1({ clip_mode: "team", target_color: "Gold" }), { game: g } = await searched(id); assert.equal(g.ai_status, "done"); assert.match(g.ai_message, /Found 1 play\. This game reached its search limit, so we stopped there and kept everything found so far\./);
     assert.ok(!asked.some((a) => a.color === "gold" && a.stage === "check"), "no more calls once the money is gone"); assert.deepEqual(found(id).map((c) => c.status), ["unchecked"]);
   });
 
@@ -448,10 +448,12 @@ try {
     const { game: g } = await searched(id); assert.equal(g.ai_message, "Found 2 plays."); assert.equal(asked.filter((a) => a.color === "green" && a.stage === "scan" && a.from === 0).length, 1, "the finished part isn't paid for twice");
     assert.deepEqual(found(id).map((c) => [c.t, c.review]), [[15, "keep"], [105, "keep"]]); assert.ok(!fs.readdirSync(path.join(data, "tmp")).some((f) => f.startsWith("ai-")), "no frames left behind");
   });
-  await check("the monthly limit refuses another game, which can still be tagged by hand", async () => {
-    const n = asked.length, id = await game1({ clip_mode: "player", target_jersey: "23", target_color: "White" }), { game: g } = await until(() => call(`/api/games/${id}`), (r) => r.game.ai_message, "message");
-    assert.equal(g.status, "ready"); assert.equal(g.ai_status, "idle"); assert.match(g.ai_message, /limit reached this month/); assert.match((await call(`/api/games/${id}/detect`, "POST", undefined, 409)).error, /limit reached/);
-    assert.equal(asked.length, n); await call(`/api/games/${id}/tags`, "POST", { type: "three", t: 20, player_id: p23 }); await until(async () => mail, (m) => m.some((x) => x.subject === "Your game is ready to tag" && x.text.includes(id)), "the usual email");
+  await check("a busy month marks the account for a look, and never stops a game", async () => {
+    const flag = () => sql("SELECT u.reviewAt FROM users u JOIN ai_runs r ON r.userId=u.id LIMIT 1")[0].reviewAt, n = asked.length;
+    for (let i = sql("SELECT count(*) n FROM ai_runs")[0].n; i <= 5; i++) sql("INSERT INTO ai_runs (game_id,userId,month) SELECT 'busy'||?, userId, month FROM ai_runs LIMIT 1", i);
+    const id = await game1({ clip_mode: "player", target_jersey: "23", target_color: "White" }), { game: g } = await searched(id);
+    assert.equal(g.status, "ready"); assert.equal(g.ai_status, "done", g.ai_message); assert.ok(asked.length > n, "the game was still searched"); assert.ok(flag(), "the account is marked");
+    await call(`/api/games/${id}/tags`, "POST", { type: "three", t: 20, player_id: p23 }); await until(async () => mail, (m) => m.some((x) => x.text.includes(id)), "the usual email");
   });
   await check("deleting an opponent takes its clips and videos, and leaves the games", async () => {
     await call(`/api/opponents/${opp}`, "DELETE"); assert.equal(sql("SELECT count(*) n FROM scout_clips")[0].n, 0); assert.deepEqual(fs.readdirSync(path.join(data, "albums")), []); assert.equal((await call(`/api/games/${scout1}`)).game.status, "ready");

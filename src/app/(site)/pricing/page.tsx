@@ -1,3 +1,4 @@
+import { PlanTable } from "@/components/plan-table";
 import { Pricing } from "@/components/pricing";
 import { SiteShell } from "@/components/site-shell";
 
@@ -8,6 +9,7 @@ export default function Page() {
   return (
     <SiteShell>
       <Pricing page />
+      <PlanTable />
     </SiteShell>
   );
 }

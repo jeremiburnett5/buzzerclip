@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { contactOf } from "./contact";
 import { all, newId, one, run } from "./db";
-import { draftEmail } from "./email";
+import { draftEmail, FOLLOW_UP } from "./email";
 import { env } from "./env";
 import { mailUrl, sendMail } from "./mail";
 import type { Outreach, Player, Program, Team } from "./types";
@@ -10,6 +10,10 @@ import type { Outreach, Player, Program, Team } from "./types";
 const CAP = 20;
 /** Real sending stays off. Test mode writes every message to outreach_log and never calls the mail service. */
 export const outreachLive = () => /^(1|true|yes|on)$/i.test((env("OUTREACH_LIVE") ?? "").trim());
+
+/** Nobody writes to a coach until the college list is approved, and for anyone under 18, until a parent or guardian approves too. */
+export const mayWrite = (p: Pick<Player, "list_ok_at" | "adult" | "parent_ok_at">) => !!p.list_ok_at && !!(p.adult || p.parent_ok_at);
+export const ASK_FIRST = "Approve the college list first. For athletes under 18, a parent or guardian has to approve before any email goes to a coach.";
 
 const token = () => randomBytes(12).toString("base64url");
 const today = () => new Date().toISOString().slice(0, 10);
@@ -49,16 +53,16 @@ async function deliver(row: { outreach_id: string; player_id: string; to: string
   if (outreachLive()) await sendMail(row.to, row.subject, `${row.body}\n\nReply-To: ${row.reply}`);
 }
 
-/** Sends approved, personal notes. Test mode only unless live sending is turned on, which this build leaves off. */
+/** Sends the notes the owner has read and approved, and drafts the rest for them to read. Test mode only unless live sending is turned on, which this build leaves off. */
 export async function sendApproved(playerId: string) {
   const p = one<Player>("SELECT * FROM players WHERE id=?", playerId);
   if (!p) throw new Error("Player not found.");
-  if (!p.list_ok_at) throw new Error("Approve the college list before anything sends.");
-  if (!p.adult && !p.parent_ok_at) throw new Error("A parent needs to approve outreach for athletes under 18.");
+  if (!mayWrite(p)) throw new Error(ASK_FIRST);
+  if (p.hidden_at) throw new Error("The recruiting page is off, so the film link wouldn't open. Put the page back up first.");
   if (!p.email) throw new Error("Add the athlete's email so coaches can reply.");
   const team = one<Team>("SELECT * FROM teams WHERE id=?", p.team_id)!;
   const picks = all<{ program_id: string }>("SELECT program_id FROM match_picks WHERE player_id=? AND approved=1", playerId);
-  let sent = 0;
+  let sent = 0, waiting = 0;
   for (const { program_id } of picks) {
     if (sentToday(playerId) >= CAP) break;
     const program = one<Program>("SELECT * FROM programs WHERE id=?", program_id);
@@ -75,12 +79,13 @@ export async function sendApproved(playerId: string) {
       o = one<Outreach>("SELECT * FROM outreach WHERE id=?", id)!;
     }
     if (o.status !== "Matched") continue;
+    if (!o.approved_at) { waiting++; continue; }
     const tok = o.opt_token || optToken(to);
     await deliver({ outreach_id: o.id, player_id: p.id, to, reply: p.email, subject: o.subject, body: o.body + footer(p, tok), kind: "first" });
     run("UPDATE outreach SET status='Sent', follow_at=datetime('now','+7 days'), opt_token=?, updated_at=datetime('now') WHERE id=?", tok, o.id);
     sent++;
   }
-  return { sent, test: !outreachLive() };
+  return { sent, waiting, test: !outreachLive() };
 }
 
 let following: Promise<void> | null = null;
@@ -96,12 +101,13 @@ async function followDue() {
   for (const o of due) {
     const p = one<Player>("SELECT * FROM players WHERE id=?", o.player_id), program = one<Program>("SELECT * FROM programs WHERE id=?", o.program_id);
     const to = program && contactOf(program)?.email;
-    if (!p || !to || optedOut(to) || sentToday(p.id) >= CAP) continue;
+    // Permission can be taken back, and the page taken down, after the first note went out.
+    if (!p || !mayWrite(p) || p.hidden_at || !o.approved_at || !to || optedOut(to) || sentToday(p.id) >= CAP) continue;
     const age = one<{ n: number }>("SELECT count(*) n FROM outreach_log WHERE outreach_id=? AND kind LIKE 'follow%'", o.id)!.n;
     if (age >= 2) { run("UPDATE outreach SET follow_at=NULL WHERE id=?", o.id); continue; }
     const kind = age ? "follow-14" : "follow-7";
     if (one("SELECT id FROM outreach_log WHERE outreach_id=? AND kind=?", o.id, kind)) continue;
-    const body = `${o.body}\n\nJust checking you saw my film. Happy to send a full game if that's useful.`;
+    const body = `${o.body}\n\n${FOLLOW_UP}`;
     await deliver({ outreach_id: o.id, player_id: p.id, to, reply: p.email, subject: o.subject, body: body + footer(p, o.opt_token || optToken(to)), kind });
     run("UPDATE outreach SET follow_at=? WHERE id=?", age ? null : new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 19).replace("T", " "), o.id);
   }

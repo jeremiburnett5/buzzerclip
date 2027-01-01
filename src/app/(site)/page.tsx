@@ -9,22 +9,21 @@ import { Pricing } from "@/components/pricing";
 import { Recruiting } from "@/components/showcase";
 import { SiteShell } from "@/components/site-shell";
 import { SportPicker } from "@/components/sport-picker";
-import { sample, sampleAlbums } from "@/lib/sample";
-import { AUTO } from "@/lib/scouting";
+import { albumTiles, sample, sampleAlbums } from "@/lib/sample";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: { absolute: "Tapd | High School Sports Highlights, Recruiting and Scouting" } };
 
 export default function Landing() {
-  const s = sample(), page = "/sample?preview=1", clips = sampleAlbums(s);
-  const albums = AUTO.flatMap((a) => { const n = clips.filter((c) => a.label && c.labels.includes(a.label)).length; return n ? [{ name: a.name, n }] : []; });
+  const s = sample(), page = "/sample?preview=1", room = "/sample/film";
   return (
     <SiteShell>
-      <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Maya Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
-      <Mission />
-      <Breakdown page={page} />
-      <Recruiting page={page} />
-      <CoachSection room="/sample/film" />
+      <Hero page={page} room={room} reel={s.reel} albums={albumTiles(sampleAlbums(s))} name={s.player?.name ?? "Maya Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
       <Audience />
+      <Breakdown />
+      <Recruiting page={page} />
+      <CoachSection room={room} />
+      <Mission />
       <SportPicker />
       <Compare />
       <Pricing />

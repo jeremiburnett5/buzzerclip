@@ -7,7 +7,7 @@ import { NO_BOARD } from "./types";
 // and a message that can't be sent never fails the job it's about.
 async function tell(to: string | undefined, subject: string, text: string) {
   if (!to || !canMail()) return;
-  try { await sendMail(to, subject, text); } catch (e) { console.error("[mail]", (e as Error).message); }
+  try { await sendMail(to, subject, `${text}\n\nDon't want these emails? ${mailUrl()}/contact?about=unsubscribe\n`); } catch (e) { console.error("[mail]", (e as Error).message); }
 }
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
 

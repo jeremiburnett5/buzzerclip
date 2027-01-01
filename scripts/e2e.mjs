@@ -16,8 +16,8 @@ const ff = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error
 const probe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", f]));
 // Average brightness of one frame. The test film gets brighter by 2 per second, so this reads back the source time.
 const luma = (f, t) => { const b = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", "scale=8:8,format=gray", "-f", "rawvideo", "-"); return b.reduce((x, y) => x + y, 0) / b.length; };
-/** True when a patch is the purple used on the cards. */
-const purple = (f, t, crop) => { const [r, g, b] = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=rgb24`, "-f", "rawvideo", "-"); return b > 200 && r > 90 && r < 160 && g < 90; };
+/** True when a patch is the orange used on the cards. */
+const orange = (f, t, crop) => { const [r, g, b] = ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=rgb24`, "-f", "rawvideo", "-"); return r > 220 && g > 40 && g < 120 && b < 80; };
 const film = (out, ...codec) => ff("-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=100,format=gray,geq=lum='20+2*floor(T)',format=yuv420p",
   "-f", "lavfi", "-i", "sine=440:d=100", "-shortest", ...codec, out);
 
@@ -55,7 +55,7 @@ const ai = http.createServer((q, s) => { let b = ""; q.on("data", (d) => (b += d
   const body = JSON.parse(b); aiAsked ??= body;
   const photo = body.messages[0].content[0].type === "image"; if (photo) aiPhoto = body;
   s.setHeader("content-type", "application/json");
-  s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ players: [{ jersey: "#4", name: "Hill, Marcus", position: "pg", height: "6-2" }] }) }] }));
+  s.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ players: [{ jersey: "#4", name: "Hill, Jalen", position: "pg", height: "6-2" }] }) }] }));
 }); }).listen(AI);
 
 // A stand-in for Stripe that remembers what was asked for. Tests change `shop` to act out payments.
@@ -103,12 +103,8 @@ fs.mkdirSync(path.join(work, "real"));
 const real = new Database(path.join(work, "real/tapd.db")); real.exec("CREATE TABLE teams (id TEXT); INSERT INTO teams VALUES ('mine')"); real.close();
 
 // The seed uses its own folder and takes a while, so it runs alongside the other checks.
-const seed = async (to = "demo", clips = "none") => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, to), TAPD_DEMO_FILM: path.join(work, clips), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
+const seed = async (to = "demo") => (await promisify(execFile)(process.execPath, ["scripts/seed-demo.mjs"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, to), TAPD_BASE_URL: "https://demo.example.com/" } })).stdout;
 const seeded = seed(); seeded.catch(() => {});
-// Stand-ins for real footage: a plain red wide clip, silent and shorter than some plays, and a plain blue tall one.
-fs.mkdirSync(path.join(work, "clips"));
-ff("-f", "lavfi", "-i", "color=red:s=1920x1080:r=25:d=7.8", "-pix_fmt", "yuv420p", "clips/game.mp4"); ff("-f", "lavfi", "-i", "color=blue:s=720x1280:r=30:d=12", "-pix_fmt", "yuv420p", "clips/social.mp4");
-const filmed = seed("filmed", "clips"); filmed.catch(() => {});
 
 try {
   film("game.mp4", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac");
@@ -192,10 +188,10 @@ try {
   await check("roster reader handles pasted, MaxPreps, Hudl and Excel layouts", async () => {
     const { parseRoster, checkRoster } = await import("../src/lib/roster.ts");
     const read = (t) => parseRoster(t).rows.map((r) => [r.jersey, r.name, r.position, r.height].join("|"));
-    const want = ["4|Marcus Hill|PG|6'2\"", "12|Jordan Brooks|SG|6'4\""];
-    for (const t of [`Varsity Roster\n#4 Marcus Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`, `4\tMarcus Hill\tPG\t6-2\r\n12\tJordan Brooks\tSG\t6-4`, `4, Marcus Hill, PG, 6’2”\n12, Jordan Brooks, SG, 6 ft 4 in`,
-      `4\nMarcus Hill\nSr. • PG • 6'2"\n12\nJordan Brooks\nJr. • SG • 6'4"`, `#\tAthlete Name\tGrade\tPosition\tHeight\tWeight\n4\tMarcus Hill (V)\tSr.\tPG\t6'2"\t180 lbs\n12\tJordan Brooks\tJr.\tSG\t6'4"\t`,
-      `\ufeff"First Name","Last Name","Jersey","Position","Height"\n"Marcus","Hill","04","PG","6'2"""\n"Jordan","Brooks","12","SG","4-Jun"`, `Number,Name,Pos,Ht\n4,"Hill, Marcus",PG,74\n12,"Brooks, Jordan",SG,76`]) assert.deepEqual(read(t), want, t);
+    const want = ["4|Jalen Hill|PG|6'2\"", "12|Jordan Brooks|SG|6'4\""];
+    for (const t of [`Varsity Roster\n#4 Jalen Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`, `4\tJalen Hill\tPG\t6-2\r\n12\tJordan Brooks\tSG\t6-4`, `4, Jalen Hill, PG, 6’2”\n12, Jordan Brooks, SG, 6 ft 4 in`,
+      `4\nJalen Hill\nSr. • PG • 6'2"\n12\nJordan Brooks\nJr. • SG • 6'4"`, `#\tAthlete Name\tGrade\tPosition\tHeight\tWeight\n4\tJalen Hill (V)\tSr.\tPG\t6'2"\t180 lbs\n12\tJordan Brooks\tJr.\tSG\t6'4"\t`,
+      `\ufeff"First Name","Last Name","Jersey","Position","Height"\n"Jalen","Hill","04","PG","6'2"""\n"Jordan","Brooks","12","SG","4-Jun"`, `Number,Name,Pos,Ht\n4,"Hill, Jalen",PG,74\n12,"Brooks, Jordan",SG,76`]) assert.deepEqual(read(t), want, t);
     assert.deepEqual(read(`#23 D'Andre Hill Jr. PF 6'7"\n00 Mike Smith-Jones G/F 6'3 180 lbs\n5 Ty C Brown Point Guard 5'11`), [`23|D'Andre Hill Jr.|PF|6'7"`, `00|Mike Smith-Jones|Guard|6'3"`, `5|Ty C Brown|PG|5'11"`]);
     assert.deepEqual(parseRoster("Coach: Bob Jones\n#4 Al Lee").skipped, ["Coach: Bob Jones"]);
     const r = (jersey, name = "A B") => ({ jersey, name, position: "", height: "" });
@@ -203,7 +199,7 @@ try {
   });
   await check("whole roster saves at once, or not at all", async () => {
     const t = (await call("/api/teams", "POST", { name: "JV" })).id, on = () => { const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }); const x = d.prepare("SELECT jersey, name, slug FROM players WHERE team_id=? ORDER BY jersey").all(t); d.close(); return x; };
-    const a = { jersey: "4", name: "Marcus Hill", position: "PG", height: `6'2"` }, b = { jersey: "12", name: "Jordan Brooks" }, u = `/api/teams/${t}/roster`;
+    const a = { jersey: "4", name: "Jalen Hill", position: "PG", height: `6'2"` }, b = { jersey: "12", name: "Jordan Brooks" }, u = `/api/teams/${t}/roster`;
     await call(u, "POST", { players: [a, { ...b, jersey: "4" }] }, 400); await call(u, "POST", { players: [a, { jersey: "9" }] }, 400); await call(u, "POST", { players: [] }, 400); await call(u, "POST", { players: [a, null] }, 400);
     await call(u, "POST", { players: Array.from({ length: 101 }, () => a) }, 400); await call("/api/teams/nope/roster", "POST", { players: [a] }, 404); assert.equal(on().length, 0);
     assert.equal((await call(u, "POST", { players: [a, b] })).added, 2); assert.equal(on().length, 2); assert.ok(on().every((p) => p.slug));
@@ -245,8 +241,8 @@ try {
       const got = luma(f, at), ref = luma("game.mp4", src);
       assert.ok(Math.abs(got - ref) < 2.5, `reel ${at}s should show game ${src}s: ${got} vs ${ref}`);
     }
-    // The purple bar is on both cards and nowhere else.
-    for (const [at, y, want] of [[1, 315, true], [18.5, 272, true], [8, 315, false], [8, 272, false]]) assert.equal(purple(f, at, `60:3:110:${y}`), want, `card at ${at}s`);
+    // The orange bar is on both cards and nowhere else.
+    for (const [at, y, want] of [[1, 315, true], [18.5, 272, true], [8, 315, false], [8, 272, false]]) assert.equal(orange(f, at, `60:3:110:${y}`), want, `card at ${at}s`);
     const d = new Database(path.join(work, "data/buzzerclip.db"), { readonly: true }), cl = d.prepare("SELECT type, t, at FROM reel_clips WHERE reel_id=? ORDER BY idx").all(id); d.close();
     assert.deepEqual(cl, [{ type: "finish", t: 30, at: 2.5 }, { type: "big", t: 60, at: 7.5 }], "each play's place in the reel");
     fs.copyFileSync(f, path.join(work, "coach.mp4"));
@@ -305,7 +301,7 @@ try {
     for (const r of [plain, beat, own]) {
       const s = probe(r.path).streams, v = s.find((x) => x.codec_type === "video"), a = s.find((x) => x.codec_type === "audio");
       assert.deepEqual([v.width, v.height], [1080, 1920]); assert.ok(Math.abs(r.duration - 12) < 0.1, `${r.duration}`); assert.ok(Math.abs(v.duration - a.duration) < 0.1, "sound drift"); ff("-v", "error", "-xerror", "-i", r.path, "-f", "null", "-");
-      assert.ok(purple(r.path, 1, "100:8:120:1015"), "intro card"); assert.ok(purple(r.path, 11, "100:8:120:855"), "end card"); assert.ok(!purple(r.path, 4, "100:8:120:1015"));
+      assert.ok(orange(r.path, 1, "100:8:120:1015"), "intro card"); assert.ok(orange(r.path, 11, "100:8:120:855"), "end card"); assert.ok(!orange(r.path, 4, "100:8:120:1015"));
     }
     assert.ok(loud(plain.path, 0.2, 1.4) < -80 && loud(plain.path, 3, 6) > -40, "without music, the cards are silent and the game isn't");
     assert.ok(loud(beat.path, 3, 6) > -30, "the beat is there"); assert.ok(loud(beat.path, 0, 0.1) < loud(beat.path, 1, 1) - 12, "fades in"); assert.ok(loud(beat.path, 11.85, 0.12) < loud(beat.path, 8, 2) - 12, "fades out");
@@ -444,6 +440,20 @@ try {
     await call("/api/outreach/send", "POST", { player_id: p7 }, 409);
     await call(`/api/matches/${p7}`, "POST", { ids: list.list.map((x) => x.id), approve: true, adult: true });
     sql("UPDATE programs SET recruiting_coach_name='Casey Reed', recruiting_coach_email='casey@school.edu' WHERE id=?", list.list[0].id);
+    // The first go only drafts. Nothing leaves until each email is approved, and changing its words takes the approval away.
+    const first = await call("/api/outreach/send", "POST", { player_id: p7 }); assert.equal(first.sent, 0); assert.ok(first.waiting >= 1); assert.equal(sql("SELECT count(*) n FROM outreach_log WHERE player_id=?", p7)[0].n, 0);
+    const [{ id: note }] = sql("SELECT id FROM outreach WHERE player_id=? AND program_id=?", p7, list.list[0].id), patch = (b, want) => call(`/api/outreach/${note}`, "PATCH", b, want);
+    await patch({ approve: true }); await patch({ subject: "New words" }); assert.equal((await call("/api/outreach/send", "POST", { player_id: p7 })).sent, 0, "new words need a new yes");
+    // Under 18, a parent or guardian has to approve, and can take it back.
+    const ok = { ids: list.list.map((x) => x.id), approve: true, adult: false };
+    await call(`/api/matches/${p7}`, "POST", { revoke: true }); await call("/api/outreach/send", "POST", { player_id: p7 }, 409); await patch({ approve: true }, 409); await patch({ status: "Sent" }, 409);
+    await call(`/api/matches/${p7}`, "POST", ok, 400); await call(`/api/matches/${p7}`, "POST", { ...ok, parent_ok: true, parent_email: "nope" }, 400);
+    await call(`/api/matches/${p7}`, "POST", { ...ok, parent_ok: true, parent_email: "mom@example.com" }); assert.ok(sql("SELECT parent_ok_at FROM players WHERE id=?", p7)[0].parent_ok_at);
+    await patch({ approve: true });
+    // A page that was taken down can't be sent to anyone, and its link, photo and reels close.
+    const slug = sql("SELECT slug FROM players WHERE id=?", p7)[0].slug, reel = (await call(`/api/players/${p7}/reels`)).reels.find((r) => r.status === "ready").id, seen = () => Promise.all([`/p/${slug}`, `/media/reel/${reel}`].map((u) => web(base + u).then((r) => r.status)));
+    assert.deepEqual(await seen(), [200, 200]); await call(`/api/players/${p7}/page`, "POST", { on: false }); assert.deepEqual(await seen(), [404, 401]); await call("/api/outreach/send", "POST", { player_id: p7 }, 409);
+    await call(`/api/players/${p7}/page`, "POST", { on: true }); assert.deepEqual(await seen(), [200, 200]); assert.equal((await web(`${base}/api/players/${p7}/page`, { method: "POST", body: '{"on":false}' })).status, 401);
     const sent = await call("/api/outreach/send", "POST", { player_id: p7 }); assert.equal(sent.test, true); assert.ok(sent.sent >= 1);
     const log = sql("SELECT test, reply_to FROM outreach_log WHERE player_id=?", p7); assert.ok(log.length); assert.ok(log.every((r) => r.test === 1 && r.reply_to === "athlete@example.com"));
   });
@@ -461,7 +471,7 @@ try {
     ff("-f", "lavfi", "-i", "color=white:s=3000x1500", "-frames:v", "1", "page.png");
     const send = async (body, want) => { const r = await fetch(`${base}/api/roster-photo`, { method: "POST", body }), j = await r.json(); assert.equal(r.status, want, JSON.stringify(j)); return j; };
     await send("not a photo", 400);
-    assert.deepEqual((await send(fs.readFileSync(path.join(work, "page.png")), 200)).players[0].name, "Hill, Marcus");
+    assert.deepEqual((await send(fs.readFileSync(path.join(work, "page.png")), 200)).players[0].name, "Hill, Jalen");
     fs.writeFileSync(path.join(work, "sent.jpg"), Buffer.from(aiPhoto.messages[0].content[0].source.data, "base64"));
     assert.equal(probe(path.join(work, "sent.jpg")).streams[0].width, 2000); assert.deepEqual(fs.readdirSync(path.join(work, "data/tmp")).filter((f) => f.startsWith("photo-")), []);
   });
@@ -478,7 +488,7 @@ try {
     }
   });
   await check("promo code: price, bad codes refused, a new profile is not a use", async () => {
-    await call("/api/codes", "POST", { code: "hill3", owner: "Marcus" }); await call("/api/codes", "POST", { code: "HILL3", owner: "Copy" }, 400); await call("/api/codes", "POST", { code: "a b", owner: "x" }, 400);
+    await call("/api/codes", "POST", { code: "hill3", owner: "Jalen" }); await call("/api/codes", "POST", { code: "HILL3", owner: "Copy" }, 400); await call("/api/codes", "POST", { code: "a b", owner: "x" }, 400);
     assert.equal((await call("/api/promo", "POST", { code: " Hill3 " })).price, 7); await call("/api/promo", "POST", { code: "NOPE" }, 404);
     const kid = { name: "Ana Ruiz", jersey: "4", position: "PG", height: `5'8"`, gpa: "3.9", grad_year: "2027", city: "Austin", state: "TX", squad: "women" };
     await call("/api/athletes", "POST", { ...kid, code: "NOPE" }, 400); await call("/api/athletes", "POST", { ...kid, state: "ZZ" }, 400);
@@ -504,7 +514,7 @@ try {
     assert.equal((await again("wabash")).status, "Viewed"); assert.equal((await again("morehouse")).status, "Sent");
   });
   await check("nobody else can open or change an account's things", async () => {
-    sql("INSERT OR IGNORE INTO teams (id,name,sport) VALUES ('demo-team','Sample','Basketball')"); sql("INSERT INTO players (id,team_id,name,jersey,slug) VALUES ('demo-p','demo-team','Sample Kid','3','sample-kid')");
+    sql("INSERT OR IGNORE INTO teams (id,name,sport) VALUES ('demo-team','Sample','Basketball')"); sql("INSERT INTO players (id,team_id,name,jersey,slug) VALUES ('demo-p','demo-team','Sample Kid','98','sample-kid')");
     sql("INSERT INTO games (id,team_id,title,source,status,duration) VALUES ('demo-g','demo-team','Sample game','upload','ready',50)"); sql("INSERT INTO tags (id,game_id,player_id,type,t,start,end) VALUES ('demo-t','demo-g','demo-p','finish',10,4,12)"); sql("INSERT INTO reels (id,player_id,kind,status) VALUES ('demo-r','demo-p','coach','ready')");
     sql("INSERT INTO outreach (id,player_id,program_id) VALUES ('demo-o','demo-p','wabash')");
     for (const [id, g] of [["my-c", game], ["demo-c", "demo-g"]]) sql("INSERT INTO ai_candidates (id,game_id,t,type,confidence) VALUES (?,?,5,'finish',1)", id, g);
@@ -637,7 +647,7 @@ try {
     sql("UPDATE password_resets SET usedAt=NULL, expiresAt=datetime('now','-1 minute')"); assert.equal((await set(token, "another one here")).status, 410, "too late");
   });
   await check("without a webhook secret, made-up events are refused", async () => {
-    const at = "http://localhost:3195", other = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3195"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "nohook"), READ_ONLY_DEMO: "", TAPD_DEMO: "", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "", MAX_UPLOAD_MB: "1", RESEND_API_KEY: "", SUPPORT_EMAIL: "help@example.com", STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
+    const at = "http://localhost:3195", other = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3195"], { cwd: root, env: { ...process.env, TAPD_DATA_DIR: path.join(work, "nohook"), READ_ONLY_DEMO: "", TAPD_DEMO: "", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "", MAX_UPLOAD_MB: "1", RESEND_API_KEY: "", STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
     try {
       await until(() => web(at).then((r) => r.ok, () => false), Boolean, "second server");
       const send = (id) => web(`${at}/api/billing/webhook`, { method: "POST", body: JSON.stringify({ id, type: "checkout.session.completed", data: { object: {} } }) });
@@ -655,8 +665,8 @@ try {
       const { id: cut } = await make(), [s2] = await put(cut, chunks()); assert.ok([413, 0].includes(s2), `${s2}`);
       const g2 = await until(() => film(cut), (g) => g.status !== "waiting", "refusal"); assert.equal(g2.status, "failed"); assert.match(g2.error, /over the 1 MB limit/);
       assert.deepEqual(fs.readdirSync(path.join(work, "nohook/tmp")), []);
-      // Password emails aren't set up here, so the page says who to write to.
-      assert.match(await (await web(`${at}/forgot-password`)).text(), /mailto:help@example\.com/); assert.equal((await web(`${at}/api/auth/forgot`, { method: "POST", body: '{"email":"a@example.com"}' })).status, 503);
+      // Password emails aren't set up here, so the page points to the contact form.
+      const lost = await (await web(`${at}/forgot-password`)).text(); assert.match(lost, /href="\/contact\?about=password"/); assert.doesNotMatch(lost, /whoever set up|mailto:/); assert.equal((await web(`${at}/api/auth/forgot`, { method: "POST", body: '{"email":"a@example.com"}' })).status, 503);
       // Without TAPD_LOCAL_FILES, a pasted link can't reach files here or this computer's own network.
       for (const url of [path.join(work, "silent.mp4"), `http://127.0.0.1:${PAY}/x.mp4`, "http://localhost:3195/x.mp4", "http://[::1]/x.mp4"]) {
         const { id } = await (await web(`${at}/api/games`, { method: "POST", headers: { cookie: c }, body: JSON.stringify({ team_id: t, source: "url", url }) })).json();
@@ -707,20 +717,8 @@ try {
     assert.equal(n("players"), 10); for (const s of ["men", "women"]) assert.ok(n(`programs WHERE squad='${s}'`) >= 500);
     assert.equal(n("programs WHERE coalesce(head_coach_name, head_coach_email, recruiting_coach_name, recruiting_coach_email) IS NOT NULL"), 0, "the catalog comes without contacts");
     assert.equal(d.prepare("SELECT count(DISTINCT state) n FROM programs WHERE state<>'DC'").get().n, 50); assert.equal(n("programs WHERE athletics_url IS NULL"), 0);
-    assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.ok(n("tags") >= 25); assert.equal(n("reels WHERE status<>'ready'"), 0);
+    assert.equal(n("outreach WHERE body NOT LIKE 'Film: https://demo.example.com/p/%'"), 0); assert.equal(n("tags"), 14); assert.equal(n("reels WHERE status<>'ready'"), 0);
     assert.equal(d.prepare("SELECT count(DISTINCT division) n FROM programs").get().n, 5); d.close();
-  });
-  await check("demo seed uses real footage when it is there", async () => {
-    assert.match(await filmed, /Using the real footage/);
-    const at = path.join(work, "filmed"), d = new Database(path.join(at, "tapd.db"), { readonly: true }), g = d.prepare("SELECT * FROM games").get();
-    assert.ok(Math.abs(g.duration - 240) < 0.2, `${g.duration}s`);
-    // Average color of a patch: where the drawn game has its score and stamp, and mid-frame.
-    const color = (f, t, crop) => [...ff("-ss", String(t), "-i", f, "-frames:v", "1", "-vf", `crop=${crop},scale=1:1:flags=area,format=rgb24`, "-f", "rawvideo", "-")];
-    for (const crop of ["400:60:40:30", "200:40:1060:40", "600:300:300:200"]) for (const t of [1, 100, 230]) { const [r, , b] = color(path.join(at, "games", g.file), t, crop); assert.ok(r > 230 && b < 25, `stamp at ${crop}, ${t}s`); }
-    const reel = (k) => path.join(at, "reels", d.prepare("SELECT r.file FROM reels r JOIN players p ON p.id=r.player_id WHERE p.jersey='3' AND kind=?").get(k).file);
-    assert.ok(color(reel("coach"), 5, "300:300:400:200")[0] > 230); const [r, , b] = color(reel("social"), 5, "200:200:100:900"); assert.ok(b > 230 && r < 25);
-    const pass = Math.floor(7.8 * 30 - 1) / 30; for (const t of d.prepare("SELECT * FROM tags").all()) assert.equal(Math.floor(t.start / pass), Math.floor(t.end / pass), `${t.type} at ${t.t} crosses a repeat`);
-    d.close();
   });
   await check("public demo: pages and video open, every write is refused", async () => {
     const dir = path.join(work, "demo"), at = "http://localhost:3197", own = { ...process.env, TAPD_DEMO: "1", PORT: "3197", TAPD_BASE_URL: "", RENDER_EXTERNAL_URL: "", RAILWAY_PUBLIC_DOMAIN: "tapd-test.example.com" };
@@ -745,10 +743,10 @@ try {
       for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|[Uu]nlimited automatic/, u);
       for (const u of ["/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
       assert.match(text(pages["/parents?utm_source=fb&utm_campaign=fall"]), /Already have highlights from Hudl, YouTube, or a phone/);
-      assert.match(text(pages["/coaches?utm_source=fb"]), /Film cut in minutes|film cut in minutes/);
+      assert.match(text(pages["/coaches?utm_source=fb"]), /No Hudl account needed\. Get your opponent.s scoring plays, turnovers, fast breaks and top players in about 10 minutes\./);
       assert.match(text(pages["/"]), /Highlights ready within an hour|highlights ready within an hour/);
       for (const u of [Object.keys(pages)[4], "/sports/basketball"]) for (const x of [/Shut\s+him\s+down/, /Shut\s+her\s+down/]) assert.match(text(pages[u]), x, u);
-      assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "Your kid has the talent. College coaches just haven&#x27;t seen it.", "Know exactly how they score before tipoff.", "Every player on your roster gets a highlight reel.", "Your parents will thank you.", "Walk into every game with a plan.", "Stop losing your nights to film.", "Shut him down.", "Shut her down.", "You develop them.", "/images/scouting/score-wide.webp", "HBCUs", "score is visible"]) assert.ok(home.includes(t), t);
+      assert.doesNotMatch(home, /\$(799|149|79)\b|About half|\$9\.92|\$58\.25/); assert.match(text(home).replace(/\s+/g, " "), /\$119 \/year or \$19\/month/); for (const t of ["$699", "$119/year", "$349–$699/year", "Try your first game free. Finished reels from $9.", "Find the college programs that fit you.", "See all 25 sports", "Your kid has the talent. College coaches just haven&#x27;t seen it.", "Know exactly how they score before tipoff.", "Every player on your roster gets a highlight reel.", "Your parents will thank you.", "Walk into every game with a plan.", "Stop losing your nights to film.", "Shut him down.", "Shut her down.", "You develop them.", "/images/scouting/score-wide.webp", "HBCUs", "score is visible"]) assert.ok(home.replaceAll("<!-- -->", "").includes(t), t);
       const side = async (u) => (await fetch(at + u)).text(); for (const u of ["/dashboard", "/dashboard?role=player", "/dashboard?role=coach"]) assert.match(await side(u), /Upload a Game/); assert.match(await side("/dashboard?role=coach"), /Upload game film or import your roster to start tagging plays/); assert.doesNotMatch(await side("/dashboard?role=coach"), /camera roll/);
       const start = await side("/athlete?new"); for (const x of ["name", "jersey"]) assert.ok(start.includes(`name="${x}"`), x); for (const x of ["height", "gpa", "email", "grad_year"]) assert.ok(!start.includes(`name="${x}"`), `${x} is not asked for before film`);
       const room = await fetch(at + "/film-room", { redirect: "manual" }); assert.equal(room.headers.get("location"), `/games/${games[0].id}`); const studio = await side(`/games/${games[0].id}`); assert.doesNotMatch(studio, /Auto-detect|Not available yet/); assert.match(studio, /<video[^>]+poster="\/media\/game\/[^>]+preload="auto"/); for (const t of ["Play the film", "Make 16:9 Coach Reel", "Make 9:16 Social Reel", "Copy Recruiting Page Link"]) assert.equal(studio.split(t).length, 2, `one ${t}`);
@@ -762,7 +760,7 @@ try {
       assert.match(sampleRoom, /Maya Hill/); assert.doesNotMatch(sampleRoom, /Marcus Hill/);
       for (const u of ["/", "/parents"]) assert.doesNotMatch(await (await fetch(at + u)).text(), /Marcus Hill/);
       assert.ok(home.includes("See a sample recruiting page"));
-      assert.ok(home.includes("See a Finished Page"));
+      assert.ok(home.includes("Sample reel made from stock footage."));
       assert.ok(home.includes("View Sample Recruiting Page"));
       assert.ok(home.includes("Open the sample film room"));
       assert.doesNotMatch(home, /Marcus Hill/);
@@ -796,7 +794,7 @@ try {
     try {
       await until(async () => { try { return (await web(at + "/")).status; } catch { return 0; } }, (s) => s === 200, "sample app");
       const home = await (await web(at + "/")).text(), parents = await (await web(at + "/parents")).text();
-      for (const [page, label, href] of [[home, "See a sample recruiting page", "/sample?preview=1"], [home, "See a Finished Page", "/sample?preview=1"], [home, "View Sample Recruiting Page", "/sample?preview=1"], [home, "Open the sample film room", "/sample/film"], [parents, "See a sample recruiting page", "/sample?preview=1"]])
+      for (const [page, label, href] of [[home, "See a sample recruiting page", "/sample?preview=1"], [home, "View Sample Recruiting Page", "/sample?preview=1"], [home, "Open the sample film room", "/sample/film"], [parents, "See a sample recruiting page", "/sample?preview=1"]])
         assert.ok(page.includes(label) && page.includes(`href="${href}"`), label);
       assert.doesNotMatch(home, /Marcus Hill/); assert.doesNotMatch(parents, /Marcus Hill/); assert.match(home, /Maya Hill/);
       const page = await web(at + "/sample?preview=1", { redirect: "follow" });

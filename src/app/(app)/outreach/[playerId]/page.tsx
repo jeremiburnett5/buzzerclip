@@ -7,6 +7,7 @@ import { unlimited } from "@/lib/plans";
 import { all, one } from "@/lib/db";
 import { inches, fitList, matchPrograms, mixDivisions, positionCode } from "@/lib/match";
 import { MatchApprove } from "@/components/match-approve";
+import { mayWrite } from "@/lib/send";
 import type { Outreach, Player, Program } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +33,8 @@ export default async function OutreachPage({ params }: PageProps<"/outreach/[pla
       <p className="mt-1 mb-6 max-w-prose text-dim">Scored out of 100 on size for the position, region and GPA. The list starts with a mix of divisions. It can&apos;t judge skill, so treat it as a place to start.</p>
       {!!missing.length && <p className="panel mb-4 p-4">Add {missing.join(", ")} for better matches. <Link href={`/athlete/${playerId}?details#details`} className="underline">Add recruiting details</Link></p>}
       {!reel && <p className="panel mb-4 p-4">There&apos;s no coach reel yet, so the film link would open an empty page. <Link href={`/studio/${playerId}`} className="underline">Make one first</Link></p>}
-      {!sample && <MatchApprove playerId={playerId} list={fitList(matchPrograms(p, all<Program>("SELECT * FROM programs WHERE squad=?", p.squad))).map((m) => ({ id: m.program.id, name: m.program.name, division: m.program.division, conference: m.program.conference, state: m.program.state, score: m.score, why: m.why }))} approved={!!p.list_ok_at} adult={!!p.adult} parentEmail={p.parent_email} />}
-      <OutreachBoard playerId={playerId} matches={matches} initial={all<Outreach>("SELECT o.* FROM outreach o JOIN programs x ON x.id=o.program_id WHERE o.player_id=? AND x.squad=?", playerId, p.squad)} />
+      {!sample && <MatchApprove playerId={playerId} list={fitList(matchPrograms(p, all<Program>("SELECT * FROM programs WHERE squad=?", p.squad))).map((m) => ({ id: m.program.id, name: m.program.name, division: m.program.division, conference: m.program.conference, state: m.program.state, score: m.score, why: m.why }))} approved={mayWrite(p)} adult={!!p.adult} parentEmail={p.parent_email} />}
+      <OutreachBoard playerId={playerId} ok={sample || mayWrite(p)} matches={matches} initial={all<Outreach>("SELECT o.* FROM outreach o JOIN programs x ON x.id=o.program_id WHERE o.player_id=? AND x.squad=?", playerId, p.squad)} />
     </>
   );
 }

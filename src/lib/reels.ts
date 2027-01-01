@@ -143,7 +143,7 @@ function pageLink(slug: string) {
 }
 
 const GAME_LEVEL = { off: 0, low: 0.35, full: 1 };
-const PURPLE = "0x7c3aed", GREY = "0xa1a1aa";
+const ORANGE = "0xff4d1a", GREY = "0xa1a1aa";
 
 async function render(id: string, playerId: string, kind: ReelKind, { clips, look }: Spec) {
   // A folder of its own each time, since an FFmpeg left over from before a restart may still be writing to the last one.
@@ -167,8 +167,8 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
     const left = Math.round(W * 0.08), wide = W * 0.84, u = H / 1080;
     /** Text that slides in from the left and settles. */
     const slide = (wait: number) => `'${left}-${Math.round(W * 0.35)}*pow(max(0,1-max(0,t-${wait})/0.3),3)'`;
-    const bar = (y: number, h: number, w = 0.07) => `drawbox=x=${left}:y=${Math.round(y)}:w=${Math.round(W * w)}:h=${Math.round(h)}:color=${PURPLE}:t=fill`;
-    const edge = `drawbox=x=0:y=0:w=${Math.round(W * (tall ? 0.022 : 0.012))}:h=${H}:color=${PURPLE}:t=fill`;
+    const bar = (y: number, h: number, w = 0.07) => `drawbox=x=${left}:y=${Math.round(y)}:w=${Math.round(W * w)}:h=${Math.round(h)}:color=${ORANGE}:t=fill`;
+    const edge = `drawbox=x=0:y=0:w=${Math.round(W * (tall ? 0.022 : 0.012))}:h=${H}:color=${ORANGE}:t=fill`;
     /** A still card with silence under it. `back` is a picture to sit behind the words. */
     const card = async (name: string, len: number, shapes: string[], text: Text[], join: string, back?: string) => {
       const words = await new Card(dir, name).draw(text);
@@ -179,7 +179,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
     if (intro && tall) {
       // The first play, blurred and darkened, so the card already feels like part of the edit.
       await ffmpeg(["-ss", moment(clips[0]).toFixed(3), "-i", path.join(dirs.games, clips[0].file), "-frames:v", "1", "-update", "1",
-        "-vf", `scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=9:3,eq=brightness=-0.12:contrast=0.8:saturation=0.7,drawbox=color=0x09090b@0.62:t=fill,drawbox=color=${PURPLE}@0.1:t=fill`, "back.png"], { cwd: dir }).catch(() => {});
+        "-vf", `scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=9:3,eq=brightness=-0.12:contrast=0.8:saturation=0.7,drawbox=color=0x09090b@0.62:t=fill,drawbox=color=${ORANGE}@0.1:t=fill`, "back.png"], { cwd: dir }).catch(() => {});
       // Split after dropping what the font can't draw, so a missing word never leaves a hole.
       const words = clean(player.name).toUpperCase().trim().split(/\s+/), first = words.length > 1 ? words.slice(0, -1).join(" ") : "", last = words.at(-1)!;
       const facts = [player.position, player.height, player.grad_year && `Class of ${player.grad_year}`].filter(Boolean).join("  ·  ");
@@ -188,7 +188,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
       const cap = (size: number) => size * 0.72, firstAt = Math.round(965 - cap(big) - 42), jerseyAt = Math.round(first ? firstAt - cap(small) - 52 : firstAt);
       // Kept clear of the top and bottom, where Instagram and TikTok put their own buttons and captions.
       await card("intro", intro, [edge, bar(1010, 18, 0.3)], [
-        { text: `#${player.jersey}`, size: 230, x: slide(0), y: `${jerseyAt}-text_h`, color: "0xa78bfa" },
+        { text: `#${player.jersey}`, size: 230, x: slide(0), y: `${jerseyAt}-text_h`, color: "0xff8a5c" },
         { text: first, size: small, x: slide(0.05), y: `${firstAt}-text_h` },
         { text: last, size: big, x: slide(0.1), y: `965-text_h` },
         { text: facts, size: fit(facts, 88, wide), x: slide(0.15), y: 1080 },
@@ -237,9 +237,9 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
       let graph = `[0:v:0]fps=30,format=yuv420p,${picture}${text},${tail};[${sound}]aresample=async=1:first_pts=0,apad,${fades}[a]`;
       if (spot) {
         const at = (spot.frame / 30).toFixed(3), ring = `ring${i}.png`, r = spot.size / 2, line = Math.max(3, spot.size * 0.028);
-        // A purple ring with a thin dark edge, so it shows on a light floor and a dark crowd alike.
+        // An orange ring with a thin dark edge, so it shows on a light floor and a dark crowd alike.
         const off = `abs(hypot(X-${r}+0.5,Y-${r}+0.5)-${(r - line * 2).toFixed(2)})`, edge = `clip(${(line * 1.6).toFixed(2)}-${off},0,1)`, core = `clip(${line.toFixed(2)}-${off},0,1)`;
-        await ffmpeg(["-f", "lavfi", "-i", `color=black:s=${spot.size}x${spot.size},format=rgba,geq=r='9+130*${core}':g='9+83*${core}':b='11+235*${core}':a='255*max(${core},0.55*${edge})'`, "-frames:v", "1", "-update", "1", ring], { cwd: dir });
+        await ffmpeg(["-f", "lavfi", "-i", `color=black:s=${spot.size}x${spot.size},format=rgba,geq=r='9+246*${core}':g='9+68*${core}':b='11+15*${core}':a='255*max(${core},0.55*${edge})'`, "-frames:v", "1", "-update", "1", ring], { cwd: dir });
         // The picture freezes on one frame, and the game sound drops out until it moves again.
         const same = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
         graph = `[0:v:0]fps=30,format=yuv420p,${picture},loop=loop=${HOLD * 30}:size=1:start=${spot.frame},setpts=N/30/TB[p];movie=${ring}[ring];`
@@ -264,7 +264,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
         await card("outro", outro, [edge, bar(850, 18, 0.3)], [
           { text: name, size: fit(name, 230, wide), x: slide(0), y: "800-text_h" },
           { text: facts, size: fit(facts, 84, wide), x: slide(0.05), y: 915, color: "0xd4d4d8", bold: false },
-          ...(link ? [{ text: "Recruiting page", size: 56, x: slide(0.1), y: 1075, color: "0xa78bfa" },
+          ...(link ? [{ text: "Recruiting page", size: 56, x: slide(0.1), y: 1075, color: "0xff8a5c" },
             { text: link[0], size: fit(link[0], 76, wide), x: slide(0.1), y: 1145 }, { text: link[1], size: fit(link[1], 76, wide), x: slide(0.1), y: 1235 }] : []),
           { text: "TAPD", size: 110, x: slide(0.15), y: 1430 },
         ], joins(outro, true, false));
@@ -276,7 +276,7 @@ async function render(id: string, playerId: string, kind: ReelKind, { clips, loo
           { text: name, size: fit(name, 120 * u, wide), x, y: `${Math.round(H * 0.25)}-text_h` },
           { text: [facts, team.name].filter(Boolean).join("  ·  "), size: fit(`${facts}  ·  ${team.name}`, 52 * u, wide), x, y: Math.round(H * 0.29), color: "0xd4d4d8", bold: false },
           ...lines.flatMap(([what, value], i) => { const y = Math.round(H * (0.43 + i * 0.08)); return [
-            { text: what, size: 40 * u, x, y, color: "0xa78bfa", bold: false }, { text: value, size: fit(value, 46 * u, W * 0.62), x: String(left + Math.round(W * 0.17)), y }]; }),
+            { text: what, size: 40 * u, x, y, color: "0xff8a5c", bold: false }, { text: value, size: fit(value, 46 * u, W * 0.62), x: String(left + Math.round(W * 0.17)), y }]; }),
           { text: "TAPD", size: 44 * u, x: `w-text_w-${Math.round(W * 0.05)}`, y: Math.round(H * 0.08), color: "white@0.5" },
         ], joins(outro, true, false));
       }

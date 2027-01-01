@@ -21,6 +21,16 @@ export async function POST(req: Request, ctx: RouteContext<"/api/matches/[player
   const p = one<Player>("SELECT * FROM players WHERE id=?", playerId);
   if (!p) return fail("Player not found.", 404);
   const b = await req.json().catch(() => ({}));
+  if (b.revoke) {
+    // Everything stops: new emails, and follow-ups to ones already sent.
+    run("UPDATE players SET list_ok_at=NULL, parent_ok_at=NULL WHERE id=?", playerId);
+    return Response.json({ ok: true, approved: false });
+  }
+  const adult = typeof b.adult === "boolean" ? b.adult : !!p.adult, parent = str(b.parent_email, 120) || p.parent_email;
+  if (b.approve && !adult) {
+    if (b.parent_ok !== true) return fail("A parent or guardian has to approve first. Ask them to check the box.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parent)) return fail("Enter the parent or guardian's email.");
+  }
   const ids = Array.isArray(b.ids) ? b.ids.map((x: unknown) => str(x, 80)).filter(Boolean) : [];
   if (ids.length < 1) return fail("Keep at least one program on the list.");
   const list = fitList(matchPrograms(p, all<Program>("SELECT * FROM programs WHERE squad=?", p.squad)));
@@ -29,8 +39,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/matches/[player
   run("DELETE FROM match_picks WHERE player_id=?", playerId);
   for (const m of list) run("INSERT INTO match_picks (player_id,program_id,score,approved) VALUES (?,?,?,?)", playerId, m.program.id, m.score, ids.includes(m.program.id) ? 1 : 0);
   if (b.approve) run("UPDATE players SET list_ok_at=datetime('now') WHERE id=?", playerId);
-  if (b.parent_ok) run("UPDATE players SET parent_ok_at=datetime('now') WHERE id=?", playerId);
-  if (typeof b.adult === "boolean") run("UPDATE players SET adult=? WHERE id=?", b.adult ? 1 : 0, playerId);
-  if (b.parent_email) run("UPDATE players SET parent_email=? WHERE id=?", str(b.parent_email, 120), playerId);
+  if (b.approve) run("UPDATE players SET adult=?, parent_email=?, parent_ok_at=CASE WHEN ? THEN NULL ELSE datetime('now') END WHERE id=?", adult ? 1 : 0, parent, adult ? 1 : 0, playerId);
   return Response.json({ ok: true, approved: !!one<{ list_ok_at: string | null }>("SELECT list_ok_at FROM players WHERE id=?", playerId)?.list_ok_at });
 }

@@ -238,7 +238,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
               <option value="">All players</option>{players.map((p) => <option key={p.id} value={p.id}>#{p.jersey} {p.name}</option>)}{tags.some((t) => !t.player_id) && <option value="none">No player</option>}</select>
             <select aria-label="Play type" className="field min-w-0 flex-1 text-sm" value={fType} onChange={(e) => setFType(e.target.value as PlayType | "")}>
               <option value="">All plays</option>{BUTTONS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-            <button className={`btn w-11 shrink-0 px-0 ${fStar ? "border-accent bg-accent" : ""}`} aria-label="Starred only" title="Starred only" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} /></button>
+            <button className={`btn w-11 shrink-0 px-0 ${fStar ? "border-accent bg-accent text-[#0a0a0a]" : ""}`} aria-label="Starred only" title="Starred only" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} /></button>
           </div>
           <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}><Play />Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
         </div>

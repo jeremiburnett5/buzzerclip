@@ -77,7 +77,7 @@ export function RosterImport({ teams, fixed, reads, className = "" }: { teams: C
 
           <div role="group" aria-label="How to import" className="grid grid-cols-3 gap-1 rounded-lg border border-white/10 bg-ink p-1">
             {TABS.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} disabled={busy} onClick={() => change(id)}
-              className="min-h-11 cursor-pointer rounded-md px-1 text-xs leading-tight font-semibold text-chalk/75 transition-colors hover:text-chalk aria-pressed:bg-accent aria-pressed:text-white sm:text-base">{label}</button>)}
+              className="min-h-11 cursor-pointer rounded-md px-1 text-xs leading-tight font-semibold text-chalk/75 transition-colors hover:text-chalk aria-pressed:bg-accent aria-pressed:text-[#0a0a0a] sm:text-base">{label}</button>)}
           </div>
 
           {!rows && tab === "paste" && <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); go(async () => show(parseRoster(text))); }}>

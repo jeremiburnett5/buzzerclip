@@ -41,14 +41,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Real footage for the demo. Kept off GitHub, since it can show real players.
-# The committed sample clips are Pexels stock, listed in public/demo/CREDITS.md.
-/public/demo/*
-!/public/demo/CREDITS.md
-!/public/demo/game.mp4
-!/public/demo/social.mp4
-!/public/demo/film/
-!/public/demo/film/*.mp4
+# The stock clips the sample is built from. Only the finished sample in /sample is committed.
+/public/demo/
 
 # Results from npm run eval:autoclip
 /eval-*.json

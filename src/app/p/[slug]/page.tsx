@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CopyLink } from "@/components/copy-link";
 import { PhotoSlot } from "@/components/forms";
+import { LegalLinks } from "@/components/legal-links";
 import { Logo, Mark } from "@/components/logo";
 import { PublicReel, type PublicCut } from "@/components/public-reel";
 import { SAMPLE } from "@/lib/access";
 import { currentUser } from "@/lib/auth";
 import { everPaid } from "@/lib/billing";
 import { all, one } from "@/lib/db";
+import { trySample } from "@/lib/sample-install";
 import { PLAY_TYPES, type Player, type Reel, type ReelClip, type Team } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +22,15 @@ const tel = (v: string) => `tel:${v.replace(/[^\d+]/g, "")}`;
 /** A coach's contact is one free-text box, so work out whether it's an email or a phone number. */
 const reach = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? `mailto:${v.trim()}` : /^[\d\s()+.-]+$/.test(v) && v.replace(/\D/g, "").length >= 7 ? tel(v) : null;
 
-const find = (slug: string) => one<Player & { userId: string | null }>("SELECT p.*, t.userId FROM players p JOIN teams t ON t.id=p.team_id WHERE slug=?", slug);
-/** `live` is false until the owner has bought a plan. Pages from before accounts have no owner and stay up. */
-async function access(p: { userId: string | null }) {
+function find(slug: string) {
+  // The sample page has to open on any server, even one whose disk was just wiped.
+  if (slug === "maya-hill") trySample();
+  return one<Player & { userId: string | null }>("SELECT p.*, t.userId FROM players p JOIN teams t ON t.id=p.team_id WHERE slug=?", slug);
+}
+/** `live` is false until the owner has bought a plan, and while they've taken the page down. Pages from before accounts have no owner and stay up. */
+async function access(p: { userId: string | null; hidden_at: string | null }) {
   const user = await currentUser(), mine = !!user && p.userId === user.id;
-  return { mine, live: !p.userId || everPaid(p.userId) };
+  return { mine, live: !p.hidden_at && (!p.userId || everPaid(p.userId)) };
 }
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
@@ -73,14 +79,14 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
         <img src={game ? `/media/game/${game.id}?poster` : "/images/film-room.jpg"} alt="" className="absolute inset-0 -z-10 size-full scale-110 object-cover blur-md" />
         <div className="absolute inset-0 -z-10 bg-linear-to-b from-[#09090B]/95 via-[#09090B]/85 to-[#09090B]" />
         <div className={`${WIDE} flex h-16 items-center justify-between gap-4`}><Logo />{fake && <span className="text-sm text-dim">Sample player</span>}</div>
-        {!live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Only you can see this page.</b> It opens for coaches once you have a plan. <Link href="/billing" className="font-semibold text-chalk underline underline-offset-2">See plans</Link></p></div>}
+        {!live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-white/15 bg-white/5 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Only you can see this page.</b> {p.hidden_at ? <>You took it down. <Link href={`/athlete/${p.id}`} className="font-semibold text-chalk underline underline-offset-2">Put it back up</Link></> : <>It opens for coaches once you have a plan. <Link href="/billing" className="font-semibold text-chalk underline underline-offset-2">See plans</Link></>}</p></div>}
         {owner && live && <div className={`${WIDE} pt-2`}><p className="rounded-lg border border-accent-hi/40 bg-accent/10 px-4 py-3 text-chalk/90"><b className="font-semibold text-chalk">Your recruiting page is live.</b> Put this link in your IG &amp; TikTok bio and send it to coaches tonight.</p></div>}
         <div className={`${WIDE} grid gap-7 pt-5 pb-8 lg:pt-6`}>
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
             <div className="flex min-w-0 flex-col items-start gap-6 sm:flex-row sm:items-center sm:gap-8">
               <div className="relative shrink-0">
                 {!p.photo && owner ? <PhotoSlot id={p.id} className={portrait} /> : <Avatar player={p} className={`${portrait} border border-white/15 text-6xl shadow-xl shadow-black/50 sm:text-8xl`} />}
-                {(!!p.photo || owner) && <span className="num absolute -right-3 -bottom-2.5 rounded-full border-2 border-ink bg-accent px-3 py-0.5 text-lg text-white">#{p.jersey}</span>}
+                {(!!p.photo || owner) && <span className="num absolute -right-3 -bottom-2.5 rounded-full border-2 border-ink bg-accent px-3 py-0.5 text-lg text-[#0a0a0a]">#{p.jersey}</span>}
               </div>
               <div className="min-w-0">
                 <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-sm font-medium text-chalk/85"><Mark className="size-3.5" />Tapd Recruiting Profile</p>
@@ -111,12 +117,12 @@ export default async function RecruitingPage({ params, searchParams }: PageProps
             {(!!p.email || school) && <div className="mt-4 grid gap-2">
               {p.email && <a className="btn btn-go" href={`mailto:${p.email}${subject}`}>Email Athlete</a>}
               {school && <a className="btn" href={school.startsWith("mailto:") ? school + subject : school}>{school.startsWith("mailto:") ? "Email" : "Call"} High School Coach</a>}</div>}
-            {!!coaches.length && <dl className="mt-5 grid gap-3.5 border-t border-white/10 pt-4">{coaches.map(([k, name, how]) => <div key={k}><dt className="text-sm text-dim">{k}</dt><dd className="font-semibold break-words">{name}{how && <span className="block font-normal text-chalk/85">{reach(how) ? <a className={LINK} href={reach(how)!}>{how}</a> : how}</span>}</dd></div>)}</dl>}
-            {!!contact.length && <dl className="mt-5 grid gap-2 border-t border-white/10 pt-4">{contact.map(([k, v, href]) => <div key={k} className="flex justify-between gap-4"><dt className="text-dim">{k}</dt><dd className="min-w-0 text-right font-medium break-words">
-              {fake && href.startsWith("https") ? v : <a className={LINK} href={href} {...(href.startsWith("https") && { target: "_blank", rel: "noreferrer" })}>{v}</a>}</dd></div>)}</dl>}
+            {!!coaches.length && <dl className="mt-5 grid gap-3.5 border-t border-white/10 pt-4">{coaches.map(([k, name, how]) => <div key={k}><dt className="text-sm text-dim">{k}</dt><dd className="font-semibold break-words">{name}{how && <span className="block font-normal text-chalk/85">{reach(how) ? <a className={`${LINK} inline-flex min-h-11 items-center`} href={reach(how)!}>{how}</a> : how}</span>}</dd></div>)}</dl>}
+            {!!contact.length && <dl className="mt-5 grid gap-2 border-t border-white/10 pt-4">{contact.map(([k, v, href]) => <div key={k} className="flex items-center justify-between gap-4"><dt className="text-dim">{k}</dt><dd className="min-w-0 text-right font-medium break-words">
+              {fake && href.startsWith("https") ? v : <a className={`${LINK} inline-flex min-h-11 items-center`} href={href} {...(href.startsWith("https") && { target: "_blank", rel: "noreferrer" })}>{v}</a>}</dd></div>)}</dl>}
           </section>} />
       </main>
-      <footer className="border-t border-white/10"><div className={`${WIDE} py-8 text-dim`}><Link href="/" className="inline-flex items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link></div></footer>
+      <footer className="border-t border-white/10"><div className={`${WIDE} flex flex-wrap items-center gap-x-6 py-6 text-dim`}><Link href="/" className="inline-flex min-h-11 items-center gap-2 hover:text-chalk"><Mark className="size-4" />Made with Tapd</Link><LegalLinks /></div></footer>
     </>
   );
 }

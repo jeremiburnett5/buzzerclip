@@ -19,7 +19,7 @@ export default async function SharedGamePage({ params }: PageProps<"/share/game/
   if (!g) notFound();
   const team = one<Team>("SELECT * FROM teams WHERE id=?", g.team_id)!;
   // Only what the page shows leaves the server. Grades, contacts and the coach's notes stay with the owner.
-  const blank = { team_id: "", position: "", grad_year: null, height: "", gpa: null, bio: "", slug: "", city: "", state: "", squad: "men" as const, photo: 0, email: "", phone: "", instagram: "", tiktok: "", hs_coach: "", hs_coach_contact: "", aau_coach: "", aau_coach_contact: "", parent_email: "", adult: 0, parent_ok_at: null, list_ok_at: null };
+  const blank = { team_id: "", position: "", grad_year: null, height: "", gpa: null, bio: "", slug: "", city: "", state: "", squad: "men" as const, photo: 0, email: "", phone: "", instagram: "", tiktok: "", hs_coach: "", hs_coach_contact: "", aau_coach: "", aau_coach_contact: "", parent_email: "", adult: 0, parent_ok_at: null, list_ok_at: null, hidden_at: null };
   const players = all<Pick<Player, "id" | "name" | "jersey">>("SELECT id, name, jersey FROM players WHERE team_id=? ORDER BY CAST(jersey AS INTEGER)", team.id).map((p): Player => ({ ...p, ...blank }));
   const tags = all<Tag>("SELECT id, game_id, player_id, type, t, start, end, starred, '' note, source, '' created_at FROM tags WHERE game_id=? ORDER BY t", g.id);
   return (

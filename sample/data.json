@@ -1,0 +1,840 @@
+{
+ "version": "e0b9860b105c",
+ "tables": [
+  [
+   "teams",
+   [
+    {
+     "id": "demo-team",
+     "name": "Westside Wolves (Demo)",
+     "sport": "Basketball",
+     "season": "2026-27 Club",
+     "ago": {
+      "created_at": 18
+     }
+    }
+   ]
+  ],
+  [
+   "players",
+   [
+    {
+     "id": "sample-p1",
+     "team_id": "demo-team",
+     "name": "Devin Price",
+     "jersey": "1",
+     "position": "PG",
+     "grad_year": 2028,
+     "height": "5'7\"",
+     "gpa": 3.1,
+     "bio": "",
+     "slug": "devin-price",
+     "city": "Petersburg",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "devin.price@example.com",
+     "phone": "(804) 555-0101",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p14",
+     "team_id": "demo-team",
+     "name": "Sam Whitaker",
+     "jersey": "14",
+     "position": "SG",
+     "grad_year": 2029,
+     "height": "5'8\"",
+     "gpa": 3.7,
+     "bio": "",
+     "slug": "sam-whitaker",
+     "city": "Richmond",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "sam.whitaker@example.com",
+     "phone": "(804) 555-0114",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p24",
+     "team_id": "demo-team",
+     "name": "Jaylin Brooks",
+     "jersey": "24",
+     "position": "SF",
+     "grad_year": 2027,
+     "height": "5'11\"",
+     "gpa": 3.2,
+     "bio": "",
+     "slug": "jaylin-brooks",
+     "city": "Norfolk",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "jaylin.brooks@example.com",
+     "phone": "(804) 555-0124",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p3",
+     "team_id": "demo-team",
+     "name": "Maya Hill",
+     "jersey": "3",
+     "position": "PG",
+     "grad_year": 2027,
+     "height": "5'9\"",
+     "gpa": 3.8,
+     "bio": "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.8 in honors classes. (Sample player.)",
+     "slug": "maya-hill",
+     "city": "Richmond",
+     "state": "VA",
+     "squad": "women",
+     "photo": 1798841491249,
+     "email": "maya.hill@example.com",
+     "phone": "(804) 555-0103",
+     "instagram": "tapd_sample_player",
+     "tiktok": "tapd_sample_player",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p32",
+     "team_id": "demo-team",
+     "name": "Taylor Brandt",
+     "jersey": "32",
+     "position": "C",
+     "grad_year": 2027,
+     "height": "6'2\"",
+     "gpa": 3.4,
+     "bio": "",
+     "slug": "taylor-brandt",
+     "city": "Hampton",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "taylor.brandt@example.com",
+     "phone": "(804) 555-0132",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p4",
+     "team_id": "demo-team",
+     "name": "Nia Fields",
+     "jersey": "4",
+     "position": "SF",
+     "grad_year": 2028,
+     "height": "5'10\"",
+     "gpa": 3,
+     "bio": "",
+     "slug": "nia-fields",
+     "city": "Chesapeake",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "nia.fields@example.com",
+     "phone": "(804) 555-0104",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p5",
+     "team_id": "demo-team",
+     "name": "Ava Kim",
+     "jersey": "5",
+     "position": "PG",
+     "grad_year": 2029,
+     "height": "5'6\"",
+     "gpa": 4,
+     "bio": "",
+     "slug": "ava-kim",
+     "city": "Henrico",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "ava.kim@example.com",
+     "phone": "(804) 555-0105",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p67",
+     "team_id": "demo-team",
+     "name": "Tess Dunn",
+     "jersey": "67",
+     "position": "PF",
+     "grad_year": 2028,
+     "height": "5'11\"",
+     "gpa": 2.9,
+     "bio": "",
+     "slug": "tess-dunn",
+     "city": "Suffolk",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "tess.dunn@example.com",
+     "phone": "(804) 555-0167",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p7",
+     "team_id": "demo-team",
+     "name": "Kayla Cole",
+     "jersey": "7",
+     "position": "PF",
+     "grad_year": 2027,
+     "height": "6'0\"",
+     "gpa": 2.8,
+     "bio": "",
+     "slug": "kayla-cole",
+     "city": "Newport News",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "kayla.cole@example.com",
+     "phone": "(804) 555-0107",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    },
+    {
+     "id": "sample-p95",
+     "team_id": "demo-team",
+     "name": "Jordan Navarro",
+     "jersey": "95",
+     "position": "SG",
+     "grad_year": 2028,
+     "height": "5'8\"",
+     "gpa": 3.9,
+     "bio": "",
+     "slug": "jordan-navarro",
+     "city": "Richmond",
+     "state": "VA",
+     "squad": "women",
+     "photo": 0,
+     "email": "jordan.navarro@example.com",
+     "phone": "(804) 555-0195",
+     "instagram": "",
+     "tiktok": "",
+     "hs_coach": "Coach Dana Whitlock (sample)",
+     "hs_coach_contact": "d.whitlock@example.com",
+     "aau_coach": "Coach Ray Santos (sample)",
+     "aau_coach_contact": "(804) 555-0190",
+     "parent_email": "",
+     "adult": 0
+    }
+   ]
+  ],
+  [
+   "games",
+   [
+    {
+     "id": "sample-game",
+     "team_id": "demo-team",
+     "title": "vs. Central High",
+     "game_date": "2026-12-12",
+     "source": "upload",
+     "status": "ready",
+     "step": "",
+     "file": "sample-game.mp4",
+     "duration": 92.6,
+     "width": 1280,
+     "height": 720,
+     "has_audio": 1,
+     "ai_status": "idle",
+     "ai_message": "",
+     "unlocked": 0,
+     "clip_mode": "",
+     "target_jersey": "",
+     "target_color": "",
+     "clip_speed": "",
+     "ago": {
+      "created_at": 18
+     }
+    }
+   ]
+  ],
+  [
+   "tags",
+   [
+    {
+     "id": "sample-tag-0",
+     "game_id": "sample-game",
+     "player_id": "sample-p3",
+     "type": "finish",
+     "t": 7.4,
+     "start": 3.2,
+     "end": 9.4,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-1",
+     "game_id": "sample-game",
+     "player_id": "sample-p3",
+     "type": "big",
+     "t": 15.4,
+     "start": 13.6,
+     "end": 19.6,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-2",
+     "game_id": "sample-game",
+     "player_id": "sample-p3",
+     "type": "assist",
+     "t": 29.2,
+     "start": 24,
+     "end": 29.9,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-3",
+     "game_id": "sample-game",
+     "player_id": "sample-p3",
+     "type": "three",
+     "t": 34.2,
+     "start": 30.1,
+     "end": 35,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-4",
+     "game_id": "sample-game",
+     "player_id": "sample-p7",
+     "type": "assist",
+     "t": 41.8,
+     "start": 40.2,
+     "end": 43.6,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-5",
+     "game_id": "sample-game",
+     "player_id": "sample-p5",
+     "type": "defense",
+     "t": 43.4,
+     "start": 42,
+     "end": 46.2,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-6",
+     "game_id": "sample-game",
+     "player_id": "sample-p67",
+     "type": "assist",
+     "t": 50.2,
+     "start": 49,
+     "end": 51.6,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-7",
+     "game_id": "sample-game",
+     "player_id": "sample-p24",
+     "type": "finish",
+     "t": 51.9,
+     "start": 49.8,
+     "end": 53,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-8",
+     "game_id": "sample-game",
+     "player_id": "sample-p4",
+     "type": "defense",
+     "t": 61.8,
+     "start": 60.4,
+     "end": 63,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-9",
+     "game_id": "sample-game",
+     "player_id": "sample-p24",
+     "type": "defense",
+     "t": 64.4,
+     "start": 63.6,
+     "end": 66.6,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-10",
+     "game_id": "sample-game",
+     "player_id": "sample-p95",
+     "type": "defense",
+     "t": 70.5,
+     "start": 69.4,
+     "end": 72.8,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-11",
+     "game_id": "sample-game",
+     "player_id": "sample-p32",
+     "type": "defense",
+     "t": 76.4,
+     "start": 74.8,
+     "end": 77.6,
+     "starred": 1,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-12",
+     "game_id": "sample-game",
+     "player_id": "sample-p1",
+     "type": "defense",
+     "t": 78.1,
+     "start": 76.8,
+     "end": 79.8,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    },
+    {
+     "id": "sample-tag-13",
+     "game_id": "sample-game",
+     "player_id": "sample-p14",
+     "type": "defense",
+     "t": 90,
+     "start": 88,
+     "end": 91.8,
+     "starred": 0,
+     "note": "",
+     "source": "manual",
+     "spot_by": "",
+     "ago": {
+      "created_at": 18
+     }
+    }
+   ]
+  ],
+  [
+   "reels",
+   [
+    {
+     "id": "sample-reel-coach",
+     "player_id": "sample-p3",
+     "kind": "coach",
+     "status": "ready",
+     "progress": 1,
+     "file": "sample-reel-coach.mp4",
+     "duration": 27.5,
+     "clip_count": 4,
+     "ago": {
+      "created_at": 7
+     }
+    },
+    {
+     "id": "sample-reel-social",
+     "player_id": "sample-p3",
+     "kind": "social",
+     "status": "ready",
+     "progress": 1,
+     "file": "sample-reel-social.mp4",
+     "duration": 27,
+     "clip_count": 4,
+     "ago": {
+      "created_at": 7
+     }
+    }
+   ]
+  ],
+  [
+   "reel_clips",
+   [
+    {
+     "reel_id": "sample-reel-social",
+     "idx": 0,
+     "type": "finish",
+     "title": "vs. Central High",
+     "t": 4.2,
+     "at": 2
+    },
+    {
+     "reel_id": "sample-reel-social",
+     "idx": 1,
+     "type": "three",
+     "title": "vs. Central High",
+     "t": 4.100000000000001,
+     "at": 8.2
+    },
+    {
+     "reel_id": "sample-reel-social",
+     "idx": 2,
+     "type": "assist",
+     "title": "vs. Central High",
+     "t": 5.199999999999999,
+     "at": 13.1
+    },
+    {
+     "reel_id": "sample-reel-social",
+     "idx": 3,
+     "type": "big",
+     "title": "vs. Central High",
+     "t": 1.8000000000000007,
+     "at": 19
+    },
+    {
+     "reel_id": "sample-reel-coach",
+     "idx": 0,
+     "type": "finish",
+     "title": "vs. Central High",
+     "t": 7.4,
+     "at": 2.5
+    },
+    {
+     "reel_id": "sample-reel-coach",
+     "idx": 1,
+     "type": "three",
+     "title": "vs. Central High",
+     "t": 34.2,
+     "at": 8.7
+    },
+    {
+     "reel_id": "sample-reel-coach",
+     "idx": 2,
+     "type": "assist",
+     "title": "vs. Central High",
+     "t": 29.2,
+     "at": 13.6
+    },
+    {
+     "reel_id": "sample-reel-coach",
+     "idx": 3,
+     "type": "big",
+     "title": "vs. Central High",
+     "t": 15.4,
+     "at": 19.5
+    }
+   ]
+  ],
+  [
+   "outreach",
+   [
+    {
+     "id": "sample-outreach-3",
+     "player_id": "sample-p3",
+     "program_id": "bluefield-university-women",
+     "status": "Sent",
+     "subject": "5'9\" 2027 PG, 3.80 GPA, Maya Hill film",
+     "body": "Film: http://localhost:3100/p/maya-hill?from=bluefield-university-women\n\nCoach, I'm Maya Hill, a 5'9\" 2027 PG from Richmond, VA. 3.80 GPA.\n\nAre you recruiting 2027 PGs at Bluefield University? I'd like to know what you look for.\n\nThe reel is mostly threes and finishes. I can send a full game too.\n\nMaya Hill\n#3, Westside Wolves",
+     "lane": "",
+     "ago": {
+      "updated_at": 1
+     }
+    },
+    {
+     "id": "sample-outreach-2",
+     "player_id": "sample-p3",
+     "program_id": "emory-henry-university-women",
+     "status": "Viewed",
+     "subject": "5'9\" 2027 PG, 3.80 GPA, Maya Hill film",
+     "body": "Film: http://localhost:3100/p/maya-hill?from=emory-henry-university-women\n\nCoach, I'm Maya Hill, a 5'9\" 2027 PG from Richmond, VA. 3.80 GPA.\n\nAre you recruiting 2027 PGs at Emory & Henry University? I'd like to know what you look for.\n\nThe reel is mostly threes and finishes. I can send a full game too.\n\nMaya Hill\n#3, Westside Wolves",
+     "lane": "",
+     "ago": {
+      "updated_at": 1
+     }
+    },
+    {
+     "id": "sample-outreach-0",
+     "player_id": "sample-p3",
+     "program_id": "richmond-women",
+     "status": "Replied",
+     "subject": "5'9\" 2027 PG, 3.80 GPA, Maya Hill film",
+     "body": "Film: http://localhost:3100/p/maya-hill?from=richmond-women\n\nCoach, I'm Maya Hill, a 5'9\" 2027 PG from Richmond, VA. 3.80 GPA.\n\nAre you recruiting 2027 PGs at Richmond? I'd like to know what you look for.\n\nThe reel is mostly threes and finishes. I can send a full game too.\n\nMaya Hill\n#3, Westside Wolves",
+     "lane": "",
+     "ago": {
+      "updated_at": 1
+     }
+    },
+    {
+     "id": "sample-outreach-4",
+     "player_id": "sample-p3",
+     "program_id": "virginia-women",
+     "status": "Matched",
+     "subject": "5'9\" 2027 PG, 3.80 GPA, Maya Hill film",
+     "body": "Film: http://localhost:3100/p/maya-hill?from=virginia-women\n\nCoach, I'm Maya Hill, a 5'9\" 2027 PG from Richmond, VA. 3.80 GPA.\n\nAre you recruiting 2027 PGs at Virginia? I'd like to know what you look for.\n\nThe reel is mostly threes and finishes. I can send a full game too.\n\nMaya Hill\n#3, Westside Wolves",
+     "lane": "",
+     "ago": {
+      "updated_at": 1
+     }
+    },
+    {
+     "id": "sample-outreach-1",
+     "player_id": "sample-p3",
+     "program_id": "washington-and-lee-university-women",
+     "status": "Viewed",
+     "subject": "5'9\" 2027 PG, 3.80 GPA, Maya Hill film",
+     "body": "Film: http://localhost:3100/p/maya-hill?from=washington-and-lee-university-women\n\nCoach, I'm Maya Hill, a 5'9\" 2027 PG from Richmond, VA. 3.80 GPA.\n\nAre you recruiting 2027 PGs at Washington and Lee University? I'd like to know what you look for.\n\nThe reel is mostly threes and finishes. I can send a full game too.\n\nMaya Hill\n#3, Westside Wolves",
+     "lane": "",
+     "ago": {
+      "updated_at": 1
+     }
+    }
+   ]
+  ],
+  [
+   "views",
+   [
+    {
+     "id": "sample-view-0",
+     "player_id": "sample-p3",
+     "device": "Computer",
+     "watched": 1,
+     "seconds": 27,
+     "ago": {
+      "created_at": 10801
+     }
+    },
+    {
+     "id": "sample-view-1",
+     "player_id": "sample-p3",
+     "device": "Phone",
+     "watched": 1,
+     "seconds": 12,
+     "ago": {
+      "created_at": 86401
+     }
+    },
+    {
+     "id": "sample-view-2",
+     "player_id": "sample-p3",
+     "device": "Computer",
+     "watched": 1,
+     "seconds": 24,
+     "ago": {
+      "created_at": 172801
+     }
+    },
+    {
+     "id": "sample-view-3",
+     "player_id": "sample-p3",
+     "device": "Phone",
+     "watched": 0,
+     "seconds": 0,
+     "ago": {
+      "created_at": 173701
+     }
+    }
+   ]
+  ],
+  [
+   "promo_codes",
+   [
+    {
+     "code": "HILL3",
+     "owner": "Maya Hill (sample)",
+     "player_id": "sample-p3",
+     "ago": {
+      "created_at": 1
+     }
+    }
+   ]
+  ],
+  [
+   "ambassador_referrals",
+   [
+    {
+     "id": "sample-use-0",
+     "code": "HILL3",
+     "plan": "first_game",
+     "amount": 700,
+     "yearly": 0,
+     "ago": {
+      "createdAt": 86401
+     }
+    },
+    {
+     "id": "sample-use-1",
+     "code": "HILL3",
+     "plan": "first_game",
+     "amount": 700,
+     "yearly": 0,
+     "ago": {
+      "createdAt": 259201
+     }
+    },
+    {
+     "id": "sample-use-2",
+     "code": "HILL3",
+     "plan": "first_game",
+     "amount": 700,
+     "yearly": 0,
+     "ago": {
+      "createdAt": 432001
+     }
+    },
+    {
+     "id": "sample-use-3",
+     "code": "HILL3",
+     "plan": "first_game",
+     "amount": 700,
+     "yearly": 0,
+     "ago": {
+      "createdAt": 604801
+     }
+    }
+   ]
+  ]
+ ],
+ "files": [
+  [
+   "games",
+   "sample-game.jpg"
+  ],
+  [
+   "games",
+   "sample-game.mp4"
+  ],
+  [
+   "reels",
+   "sample-reel-social.jpg"
+  ],
+  [
+   "reels",
+   "sample-reel-social.mp4"
+  ],
+  [
+   "reels",
+   "sample-reel-coach.jpg"
+  ],
+  [
+   "reels",
+   "sample-reel-coach.mp4"
+  ],
+  [
+   "photos",
+   "sample-p3.jpg"
+  ]
+ ]
+}

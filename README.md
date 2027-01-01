@@ -11,7 +11,7 @@ Needs Node 22.18 or newer and FFmpeg on your PATH.
 
 Open http://localhost:3100. Make an account at `/signup`. The sample team is open to anyone, but only to look at.
 
-**Demo data:** `npm run seed` adds a sample team, a drawn sample game, reels, college outreach and promo codes. It takes about a minute. Run it while no video is processing. `npm run seed -- --reset` rebuilds the demo team only. To use real footage instead of the drawn game, put a wide clip at `public/demo/game.mp4` and, if you like, a tall one at `public/demo/social.mp4`, then rebuild the demo. That folder stays off GitHub. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
+**Demo data:** the sample team (Maya Hill, #3) ships in the `sample` folder and the app adds it by itself, so `/sample?preview=1`, `/p/maya-hill?preview=1` and `/sample/film` open on any server, signed out, even after its disk is wiped. `npm run seed -- --reset` puts a fresh copy back. To rebuild the folder, put the Pexels clips listed in `sample/CREDITS.md` in `public/demo/film` and run `npm run sample:build`. Those raw clips stay off GitHub. Set `TAPD_BASE_URL` in `.env.local` to change the address in the demo emails.
 
 
 - **YouTube links** need yt-dlp: `winget install yt-dlp.yt-dlp` (Windows) or `brew install yt-dlp` (Mac), then restart.
@@ -33,7 +33,9 @@ A free account can upload and tag one game. A First-Game Pass covers every reel 
 
 **Trying everything without paying.** Put `TAPD_DEV_UNLOCK=1` in `.env.local` and restart `npm run dev`. Your signed-in account can then export and use outreach freely. Take it out to test Stripe checkout and the locked screens. A production build ignores it.
 
-**Emails.** Password reset links, "Your game is ready to tag" and "Your highlight reel is ready" all need email set up. Add a [Resend](https://resend.com) key, a from address on a domain you verified there, and `NEXT_PUBLIC_APP_URL`. Until then, no email is sent and the Forgot password page shows `SUPPORT_EMAIL`.
+**Emails.** Password reset links, "Your game is ready to tag" and "Your highlight reel is ready" all need email set up. Add a [Resend](https://resend.com) key, a from address on a domain you verified there, and `NEXT_PUBLIC_APP_URL`. Until then, no email is sent and the Forgot password page points to the contact form.
+
+**Contact form.** Messages from `/contact` are saved in the database. Set `TAPD_OWNER_EMAIL` to the email you sign in with to read them at `/admin/messages`. Until email is set up, that page also makes password links you can send to someone who asks. It lists accounts far past normal use too, without stopping them.
 
 Each team has one owner, and only they can open its film. Share with Team on a game makes a view-only link: anyone who has it can watch, filter and read the box score without an account, until the owner resets it or turns it off. Recruiting pages, reels and photos open for anyone with the link.
 
@@ -117,7 +119,7 @@ Set `SESSION_SECRET` and `NEXT_PUBLIC_APP_URL`, serve it over https, and back up
 
 ### The view-only demo
 
-This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. It is hosted from the `demo` branch, which is `master` plus a `demo-data` folder holding the sample database and videos. To update it, merge `master` into `demo` and push. On Railway, make a project from this repo, set the service's branch to `demo`, generate a domain under Settings > Networking, then deploy once more so the sample emails link to it. Railway finds the `Dockerfile` by itself. Set the health check path to `/athlete` in the service settings. `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
+This is the only version meant for the public. It holds just the made-up demo team, and refuses every upload, edit and delete. It is hosted from the `demo` branch, which is `master` plus a `demo-data` folder the build no longer uses. To update it, merge `master` into `demo` and push. On Railway, make a project from this repo, set the service's branch to `demo`, generate a domain under Settings > Networking, then deploy once more so the sample emails link to it. Railway finds the `Dockerfile` by itself. Set the health check path to `/athlete` in the service settings. `render.yaml` sets it up on Render's free plan: in Render, choose New > Blueprint, connect this repo and deploy. It sleeps after 15 idle minutes and takes about a minute to wake.
 
 ## Where things are
 

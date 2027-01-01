@@ -2,5 +2,5 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   await (await import("./lib/recover")).recover();
-  await (await import("./lib/preview-seed")).seedPreview();
+  (await import("./lib/sample-install")).trySample();
 }

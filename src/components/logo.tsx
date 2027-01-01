@@ -1,4 +1,4 @@
-/** A white T with a purple play triangle set into its right side. src/app/favicon.ico is drawn from the same shapes. */
+/** A white T with a orange play triangle set into its right side. src/app/favicon.ico is drawn from the same shapes. */
 export function Mark({ className = "size-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
