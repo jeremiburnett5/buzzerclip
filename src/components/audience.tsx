@@ -7,10 +7,10 @@ import { useRole, useStart } from "./role";
 
 const SIDES = [
   { id: "players", tab: "Players & Parents", title: "Send the game. Get the reel. Go get seen.",
-    steps: [["Send the full game", "Phone, camcorder or Hudl export. Add the jersey number and color, and make sure the score is visible in the video. That's when automatic clipping works best."], ["Get the highlights back", "Tapd finds the plays. Give them a quick look, keep the best, and get reels with their name and music. If one got missed, you can add it."], ["Put it in front of coaches", "Send the recruiting page to programs at every level: D1, D2, D3, NAIA, junior colleges and HBCUs."]],
+    steps: [["Send the full game", "Phone, camcorder or Hudl export. Add the jersey number and color. Automatic clipping works best when the score is visible in the video."], ["Get the highlights back", "Highlights ready within an hour. Give them a quick look, keep the best, and get reels with their name and music. If one got missed, you can add it."], ["Put it in front of coaches", "Send the recruiting page to programs at every level: D1, D2, D3, NAIA, junior colleges and HBCUs."]],
     punch: "We'll give it everything we've got to get you seen. __One full game is $9__.", cta: "Get My Highlight Reel", role: "player" },
   { id: "teams", tab: "Coaches & Teams", title: "Stop losing your nights to film.",
-    steps: [["Upload the opponent's full game", "Pick their jersey color and get back to coaching. Automatic clipping works best when the score is visible in the video."], ["Get it back in albums", "How they score, turnovers, fast breaks and top players, already sorted. If a play got missed, you can add it."], ["Walk in with a plan", "Play an album straight through with your team, or export it as one video. Everybody knows who they've got."]],
+    steps: [["Upload the opponent's full game", "Pick their jersey color and get back to coaching. Film cut in minutes. Automatic clipping works best when the score is visible in the video."], ["Get it back in albums", "How they score, turnovers, fast breaks and top players, already sorted. If a play got missed, you can add it."], ["Walk in with a plan", "Play an album straight through with your team, or export it as one video. Everybody knows who they've got."]],
     punch: "Scouting albums and player reels for your whole program, for __$699 a year__.", cta: "Scout Our Next Opponent", role: "coach" },
 ] as const;
 

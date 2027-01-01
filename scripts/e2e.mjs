@@ -24,7 +24,11 @@ const film = (out, ...codec) => ff("-f", "lavfi", "-i", "color=black:s=640x360:r
 // Every request to the app carries the current account's cookie, unless it's sent as someone else.
 const web = globalThis.fetch;
 let me = "";
-globalThis.fetch = (u, o = {}) => web(u, String(u).startsWith(base) ? { ...o, headers: { ...(me && { cookie: me }), ...o.headers } } : o);
+globalThis.fetch = async (u, o = {}) => {
+  const opts = String(u).startsWith(base) ? { ...o, headers: { ...(me && { cookie: me }), ...o.headers } } : o;
+  try { return await web(u, opts); }
+  catch (e) { if (!String(u).startsWith(base)) throw e; await new Promise((r) => setTimeout(r, 250)); return web(u, opts); }
+};
 const as = async (who, work) => { const was = me; me = who; try { return await work(); } finally { me = was; } };
 const post = (url, body) => web(base + url, { method: "POST", body: JSON.stringify(body) });
 const cookieOf = (r) => r.headers.get("set-cookie")?.split(";")[0] ?? "";
@@ -417,6 +421,22 @@ try {
     assert.deepEqual([g.status, g.ai_status, g.ai_message], ["ready", "idle", ""]); assert.match((await call(`/api/games/${id}/detect`, "POST", undefined, 409)).error, /isn't available yet/); assert.equal(aiAsked, null, "nothing was sent");
     assert.doesNotMatch(await (await fetch(`${base}/games/${id}`)).text(), /Find plays automatically|Find Plays/); await call(`/api/games/${id}`, "DELETE");
   });
+  await check("a highlight the athlete already has skips clipping and lands on the reel", async () => {
+    const { id } = await call("/api/games", "POST", { team_id: team, source: "url", title: "My highlights", url: path.join(work, "silent.mp4"), clip_mode: "highlight", player_id: p7 });
+    const { game: g } = await settled(id); assert.equal(g.status, "ready"); assert.equal(g.clip_mode, "highlight"); assert.equal(g.ai_status, "idle");
+    const reel = await until(() => call(`/api/players/${p7}/reels`), (r) => r.reels.some((x) => x.kind === "coach" && x.status === "ready"), "highlight reel");
+    assert.ok(reel.reels.some((x) => x.kind === "coach" && x.status === "ready"));
+    await call(`/api/games/${id}/detect`, "POST", { clip_mode: "highlight", player_id: p7 }, 409);
+  });
+  await check("college matching offers 20 to 50 programs and waits for approval before test-mode send", async () => {
+    sql("UPDATE players SET height=?, position=?, gpa=?, state=?, email=?, adult=1 WHERE id=?", "6'2\"", "PG", 3.8, "VA", "athlete@example.com", p7);
+    const list = await call(`/api/matches/${p7}`); assert.ok(list.list.length >= 20 && list.list.length <= 50, String(list.list.length));
+    await call("/api/outreach/send", "POST", { player_id: p7 }, 409);
+    await call(`/api/matches/${p7}`, "POST", { ids: list.list.map((x) => x.id), approve: true, adult: true });
+    sql("UPDATE programs SET recruiting_coach_name='Casey Reed', recruiting_coach_email='casey@school.edu' WHERE id=?", list.list[0].id);
+    const sent = await call("/api/outreach/send", "POST", { player_id: p7 }); assert.equal(sent.test, true); assert.ok(sent.sent >= 1);
+    const log = sql("SELECT test, reply_to FROM outreach_log WHERE player_id=?", p7); assert.ok(log.length); assert.ok(log.every((r) => r.test === 1 && r.reply_to === "athlete@example.com"));
+  });
   await check("roster photo is read, and junk is refused", async () => {
     ff("-f", "lavfi", "-i", "color=white:s=3000x1500", "-frames:v", "1", "page.png");
     const send = async (body, want) => { const r = await fetch(`${base}/api/roster-photo`, { method: "POST", body }), j = await r.json(); assert.equal(r.status, want, JSON.stringify(j)); return j; };
@@ -698,12 +718,14 @@ try {
       const pub = await (await fetch(`${at}/p/${p.slug}`)).text(); assert.doesNotMatch(pub, /View-only demo/); assert.match(pub, /Sample player/); assert.doesNotMatch(pub, /Your recruiting page is live/); assert.match(await (await fetch(`${at}/p/${p.slug}?owner=1`)).text(), /Your recruiting page is live/); assert.doesNotMatch(await (await fetch(`${at}/p/${p.slug}?preview=1`)).text(), /Your recruiting page is live/);
       const home = await (await fetch(at + "/")).text(); assert.match(home, /<video[^>]+preload="none"[^>]+src="\/media\/reel\//);
       const text = (h) => h.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'"), pages = { "/": home };
-      for (const u of ["/about", "/sports", "/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); pages[u] = await r.text(); }
+      for (const u of ["/about", "/sports", "/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb", "/pricing", "/how-it-works"]) { const r = await fetch(at + u); assert.equal(r.status, 200, u); pages[u] = await r.text(); }
       const sports = [...new Set([...pages["/sports"].matchAll(/href="(\/sports\/[a-z-]+)"/g)].map((m) => m[1]))]; assert.equal(sports.length, 25);
       for (const u of sports) { const r = await fetch(at + u), h = await r.text(); assert.equal(r.status, 200, u); assert.equal(/Early access/.test(text(h)), u !== "/sports/basketball", u); assert.equal(/Get early access to/.test(text(h)), u !== "/sports/basketball", u); pages[u] = h; }
       assert.equal((await fetch(at + "/sports/chess")).status, 404);
-      for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|in minutes|[Uu]nlimited (automatic|games)/, u);
-      for (const u of Object.keys(pages).slice(3, 5)) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
+      for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|[Uu]nlimited (automatic|games)/, u);
+      for (const u of ["/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
+      assert.match(text(pages["/coaches?utm_source=fb"]), /Film cut in minutes|film cut in minutes/);
+      assert.match(text(pages["/"]), /Highlights ready within an hour|highlights ready within an hour/);
       for (const u of [Object.keys(pages)[4], "/sports/basketball"]) for (const x of [/Shut\s+him\s+down/, /Shut\s+her\s+down/]) assert.match(text(pages[u]), x, u);
       assert.doesNotMatch(home, /\$(799|149|79)\b|About half/); for (const t of ["$9.92", "$58.25", "$699", "$119/yr", "$349/yr", "$349–$699/yr", "Your kid has the talent. College coaches just haven&#x27;t seen it.", "Know exactly how they score before tipoff.", "Every player on your roster gets a highlight reel.", "Your parents will thank you.", "Walk into every game with a plan.", "Stop losing your nights to film.", "Shut him down.", "Shut her down.", "You develop them.", "/images/scouting/score-wide.webp", "HBCUs", "score is visible"]) assert.ok(home.includes(t), t);
       const side = async (u) => (await fetch(at + u)).text(); for (const u of ["/dashboard", "/dashboard?role=player", "/dashboard?role=coach"]) assert.match(await side(u), /Upload a Game/); assert.match(await side("/dashboard?role=coach"), /Upload game film or import your roster to start tagging plays/); assert.doesNotMatch(await side("/dashboard?role=coach"), /camera roll/);
@@ -721,7 +743,7 @@ try {
       const ids = { games: games[0].id, players: p.id, tags: tags[0].id, reels: reels[0].id, outreach: outreach[0].id, teams: "demo-team" };
       let tried = 0;
       for (const f of fs.readdirSync(path.join(root, "src/app"), { recursive: true }).map((x) => x.replaceAll("\\", "/")).filter((x) => x.endsWith("route.ts"))) {
-        const url = "/" + f.replace("/route.ts", "").replace(/(\w+)\/\[id\]/, (_, k) => `${k}/${ids[k]}`);
+        const url = "/" + f.replace("/route.ts", "").replace(/(\w+)\/\[(?:id|playerId)\]/, (_, k) => `${k}/${ids[k === "matches" ? "players" : k]}`);
         for (const [, method] of fs.readFileSync(path.join(root, "src/app", f), "utf8").matchAll(/export async function (POST|PUT|PATCH|DELETE)/g)) {
           if (url === "/api/promo" || url === "/api/views") continue;
           assert.equal((await fetch(at + url, { method, body: "{}" })).status, 403, `${method} ${url}`); tried++;

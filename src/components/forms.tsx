@@ -223,7 +223,7 @@ export function GameForm({ teamId, ytdlp, player, finder, jersey, scout }: { tea
       go(() => gate(async () => {
         if (mode === "upload" && !file?.size) throw new Error("Choose a video file first.");
         const { id } = mode === "upload" && made ? { id: made } : await api<{ id: string }>("/api/games", "POST",
-          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), ...readAim(f), size: mode === "upload" ? file!.size : 0 });
+          { team_id: teamId, source: mode, title: f.get("title"), game_date: f.get("game_date"), url: f.get("url"), ...readAim(f), clip_mode: f.get("already") ? "highlight" : readAim(f).clip_mode, player_id: player, size: mode === "upload" ? file!.size : 0 });
         if (mode === "upload") { setMade(id); await up.send(id, file!); }
         router.push(`/${mode === "live" ? "live" : "games"}/${id}${player ? `?player=${player}` : ""}`);
       }));
@@ -239,9 +239,11 @@ export function GameForm({ teamId, ytdlp, player, finder, jersey, scout }: { tea
       <Field label="Date" name="game_date" type="date" />
       {mode === "upload" && <label><span className="label">Video file</span>
         <input type="file" name="file" accept="video/*,.mkv,.mts,.m2ts" className={FILE} /></label>}
-      {mode === "url" && <div><Field label={ytdlp ? "Video or YouTube link" : "Video link"} name="url" required placeholder="https://" />
-        {!ytdlp && <p className="mt-2 text-sm text-dim">Use a direct link to a video file. YouTube links aren&apos;t available here yet.</p>}</div>}
+      {mode === "url" && <div><Field label={ytdlp ? "Video, YouTube or Hudl link" : "Video link"} name="url" required placeholder="https://" />
+        {!ytdlp && <p className="mt-2 text-sm text-dim">Use a direct link to a video file. YouTube and Hudl links aren&apos;t available here yet.</p>}</div>}
       {mode === "live" && <p className="text-sm text-dim">Opens the camera on this device with one-tap play buttons.</p>}
+      {player && !scout && <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="already" className="mt-1 size-4" onChange={(e) => { const f = e.currentTarget.form; if (!f) return; const m = f.elements.namedItem("clip_mode") as HTMLInputElement | null; if (m) m.value = e.currentTarget.checked ? "highlight" : "player"; }} /><span>I already have a highlight video. Skip clipping and put it on the reel and recruiting page.</span></label>}
+      {player && <input type="hidden" name="player_id" value={player} />}
       {finder && <ClipFields finder={finder} player={!!player} aim={{ target_jersey: jersey }} start={scout ? "scout" : undefined} />}
       {up.active && <UploadBar {...up} />}
       <Err>{error}</Err>

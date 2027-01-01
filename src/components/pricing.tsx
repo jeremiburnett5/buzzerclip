@@ -24,7 +24,7 @@ export function Pricing() {
       </div>
       {/* Both sets stay in the page, so a promo code isn't lost when someone looks at the other one. */}
       <div hidden={!player} className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" {...buy("first_game")} cta={`Get My First Reel — ${applied ? "$7" : "$9"}`}
+        <Plan name="First-Game Pass" price={applied ? "$7" : "$9"} was={applied ? "$9" : undefined} unit="one time" {...buy("first_game")} cta={`Get My First Reel, ${applied ? "$7" : "$9"}`}
           items={["Highlight reels from one full game", "Coach reel and vertical reel, with name and music", "Live recruiting page"]}><PromoField id="promo" applied={applied} onApply={setApplied} /></Plan>
         <Plan top name="Athlete All-Season" price={yearly ? "$9.92" : "$19"} unit="/mo" alt={yearly ? "billed $119/yr · Save 48%" : "or $119/yr billed yearly"} {...buy("athlete")} cta={`Unlock All-Season (${yearly ? "$9.92" : "$19"}/mo)`}
           items={["Reel exports all season, no per-game fee", "College matches at every level, D1 to junior college", "Coach email drafts that lead with your film", "See when your recruiting page is viewed"]} />
@@ -38,7 +38,7 @@ export function Pricing() {
       <div className="mt-6 empty:hidden"><Problem problem={problem} /></div>
       {player && <p className="mt-8 text-lg"><b>First-reel guarantee.</b> <span className="text-dim">If your first reel isn&apos;t worth sending to a coach, request a full refund from your Billing page within 7 days.</span></p>}
       <p className={`${player ? "mt-2" : "mt-8"} text-lg text-dim`}>Your first game is free to upload. No card needed until you export.</p>
-      <p className="mt-2 text-dim">Automatic clipping is live for basketball, works best when the score is visible in the video, and has a monthly limit on every plan.</p>
+      <p className="mt-2 text-dim">Automatic clipping is live for basketball, works best when the score is visible in the video, and has a monthly limit on every plan. Athlete highlights are ready within an hour. Coach film is cut in minutes. Prices are not final.</p>
     </div></div></section>
   );
 }

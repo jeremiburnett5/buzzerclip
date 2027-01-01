@@ -17,8 +17,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/games/[id]/dete
     if (why && !/ first\.$/.test(why)) return fail(why, 409);
     const aim = readTarget(b, (await currentUser())!.id);
     if (typeof aim === "string") return fail(aim);
-    run("UPDATE games SET clip_mode=?, target_jersey=?, target_color=?, opponent_id=?, clip_speed=? WHERE id=?", aim.clip_mode, aim.target_jersey, aim.target_color, aim.opponent_id, aim.clip_speed, id);
+    run("UPDATE games SET clip_mode=?, target_jersey=?, target_color=?, opponent_id=?, clip_speed=?, highlight_player_id=? WHERE id=?", aim.clip_mode, aim.target_jersey, aim.target_color, aim.opponent_id, aim.clip_speed, aim.highlight_player_id ?? null, id);
   }
+  if (one<{ clip_mode: string }>("SELECT clip_mode FROM games WHERE id=?", id)?.clip_mode === "highlight") return fail("This highlight skips clipping.", 409);
   const why = startClips(id);
   return why ? fail(why, 409) : Response.json({ ok: true });
 }

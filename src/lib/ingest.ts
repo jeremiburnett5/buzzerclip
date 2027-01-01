@@ -31,7 +31,7 @@ function job(gameId: string, work: () => Promise<void>, link: string | null = nu
     }
     run("DELETE FROM game_jobs WHERE game_id=?", gameId);
     // One email per game: when plays are being found, the one that says they're ready comes later.
-    if (!autoStart(gameId)) void gameReady(gameId);
+    if (!autoStart(gameId)) { void import("./highlights").then((m) => m.placeHighlight(gameId)); void gameReady(gameId); }
   });
 }
 

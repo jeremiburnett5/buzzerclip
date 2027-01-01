@@ -13,8 +13,8 @@ export function Mission() {
   return (
     <section id="mission" aria-labelledby="mission-title" className="bg-band"><div className="wrap py-14 md:py-24 lg:py-28">
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-16">
-        <h2 id="mission-title" className="display">You put in the work.<br />You deserve to be seen.</h2>
-        <div><p className="text-lg leading-relaxed text-chalk/85">Your talent is real. Let&apos;s put it in front of the coaches who can change your life. Girls and boys. High school, club and AAU. Big programs and tiny gyms. If you compete, you belong here.</p>
+        <h2 id="mission-title" className="display">Every athlete deserves to be seen.</h2>
+        <div><p className="text-lg leading-relaxed text-chalk/85">You put in the work. You deserve to be seen. Your talent is real. Let&apos;s put it in front of the coaches who can change your life. Girls and boys. High school, club and AAU. Every background. If you compete, you belong here.</p>
           <p className="mt-4 text-xl leading-snug font-semibold">We believe in you. Now let&apos;s make college coaches see it.</p>
           <Link href="/about" className="btn btn-lg mt-7 w-full sm:w-auto">Why We Built Tapd<Arrow /></Link></div>
       </div>

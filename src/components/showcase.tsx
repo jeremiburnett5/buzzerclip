@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { directoryLine } from "@/lib/directory";
 import type { sample } from "@/lib/sample";
 import { Arrow } from "./icons";
 import { Levels } from "./levels";
@@ -15,7 +16,7 @@ export function Recruiting({ s, page }: { s: Sample; page: string }) {
         <div className="lg:col-span-5">
           <p className="font-medium text-dim">For players and parents</p>
           <h2 id="recruiting-title" className="display mt-3">There&apos;s a roster out there that needs you.</h2>
-          <p className="mt-5 max-w-lg text-lg leading-relaxed text-dim md:mt-6"><Punch>{"D1 is one door. There are hundreds more. Tapd compares your height, position and grades with **1,300+ college basketball programs** and helps you write to the staffs that fit."}</Punch></p>
+          <p className="mt-5 max-w-lg text-lg leading-relaxed text-dim md:mt-6"><Punch>{directoryLine() ? `Every college program in the nation, D1 to JUCO, NAIA and HBCUs. Tapd matches you with the coaches who fit your game and gets your film in front of them. **${directoryLine()!.programs.toLocaleString("en-US")} basketball programs** are in the directory, with **${directoryLine()!.coaches.toLocaleString("en-US")}** staffs read from the schools' own sites.` : "D1 is one door. There are hundreds more. Tapd compares your height, position and grades with college basketball programs and helps you write to the staffs that fit."}</Punch></p>
           <ul className="bullets mt-6 text-lg md:mt-8">{["Women's and men's programs, D1 to junior college, including HBCUs", "Short email drafts that lead with your film", "See when your recruiting page is viewed"].map((x) => <li key={x}>{x}</li>)}</ul>
           <Link href={page} className="btn btn-lg mt-8 w-full sm:w-auto md:mt-10">View Sample Recruiting Page<Arrow /></Link>
         </div>

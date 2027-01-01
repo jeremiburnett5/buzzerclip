@@ -27,6 +27,7 @@ export async function recover() {
   }
   resumeExports(TRIES);
   resumeClips(TRIES);
+  void import("./send").then((m) => m.runFollowups()).catch((e) => console.warn("[outreach]", (e as Error).message));
 }
 
 /** Clears half-made files. Uploads that stopped partway stay for two days, so they can still be finished. */

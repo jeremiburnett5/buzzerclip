@@ -1,5 +1,5 @@
 import { contactOf } from "./contact";
-import { regionOf, TIERS, type Division, type Region, type Tier } from "./programs";
+import { isHbcu, regionOf, TIERS, type Division, type Region, type Tier } from "./programs";
 import type { Player, Program } from "./types";
 
 /** Typical D1 height in inches by position. Rough estimates for ranking. */
@@ -27,7 +27,7 @@ export type Match = { program: Program; score: number; level: number; region: nu
 const feet = (n: number) => `${Math.floor(n / 12)}'${Math.round(n % 12)}"`;
 
 /** Ranks the men's or women's programs, whichever the player is after, by height for position, distance and GPA. It can't see skill, so it's a list to start from, not an evaluation. */
-export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "state" | "squad">, programs: Program[]): Match[] {
+export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "state" | "squad"> & { grad_year?: number | null }, programs: Program[]): Match[] {
   const tall = inches(p.height), pos = positionCode(p.position), home = regionOf(p.state);
   return programs.filter((x) => x.squad === p.squad).map((program) => {
     const why: string[] = [];
@@ -47,6 +47,8 @@ export function matchPrograms(p: Pick<Player, "height" | "position" | "gpa" | "s
       region = program.state === p.state ? 25 : program.region === home ? 20 : near ? 10 : 4;
       why.push(program.state === p.state ? "In your state" : program.region === home ? "In your region" : near ? "One region over" : "Far from home");
     }
+    if (p.grad_year) why.push(`Class of ${p.grad_year}`);
+    if (isHbcu(program.conference)) why.push("HBCU");
     let grades = 15;
     if (p.gpa != null) {
       const over = p.gpa - TIERS[program.tier as Tier];
@@ -71,4 +73,12 @@ export function mixDivisions(matches: Match[]): Match[] {
     used[best.program.division] = (used[best.program.division] ?? 0) + 1;
   }
   return [...out, ...left];
+}
+
+/** 20 to 50 programs that fit, mixed across divisions, with HBCUs kept in the list when they score close. */
+export function fitList(matches: Match[], want = 40): Match[] {
+  const mixed = mixDivisions(matches), n = Math.min(50, Math.max(20, want), mixed.length);
+  const top = mixed.slice(0, n), have = new Set(top.map((m) => m.program.id));
+  const extra = mixed.filter((m) => isHbcu(m.program.conference) && !have.has(m.program.id)).slice(0, 4);
+  return [...top, ...extra].slice(0, 50);
 }

@@ -39,13 +39,16 @@ const month = () => new Date().toISOString().slice(0, 7);
 export const gameCost = (id: string) => one<{ n: number }>("SELECT coalesce(sum(usd),0) n FROM ai_usage WHERE game_id=?", id)!.n;
 export const accountCost = (userId: string, when = month()) => one<{ n: number }>("SELECT coalesce(sum(usd),0) n FROM ai_usage WHERE userId=? AND substr(created_at,1,7)=?", userId, when)!.n;
 
-/** When a plan's games are ready if nobody picks: TAPD_AUTOCLIP_SPEED is "fast" or "night" for everyone, or a list like "free:night,athlete:fast". */
+/** When a plan's games are ready if nobody picks: TAPD_AUTOCLIP_SPEED is "fast", "hour" or "night" for everyone, or a list like "free:hour,athlete:hour,team:fast". Coach plans default to the fast lane. Athlete plans default to half-price batches, ready within an hour. */
 export function speedFor(plan: string): Speed {
   const said = (env("AUTOCLIP_SPEED") ?? "").toLowerCase().split(",").map((x) => x.trim().split(":").map((y) => y.trim()));
   const pick = said.find(([p, s]) => p === plan && isSpeed(s))?.[1] ?? said.find((x) => x.length === 1 && isSpeed(x[0]))?.[0];
-  return isSpeed(pick) ? pick : "fast";
+  if (isSpeed(pick)) return pick;
+  return plan === "team" || plan === "program" ? "fast" : "hour";
 }
-const nightly = (g: Info) => (isSpeed(g.clip_speed) ? g.clip_speed : speedFor(one<{ plan: string }>("SELECT plan FROM users WHERE id=?", g.userId)?.plan ?? "free")) === "night";
+const laneOf = (g: Info) => (isSpeed(g.clip_speed) ? g.clip_speed : speedFor(one<{ plan: string }>("SELECT plan FROM users WHERE id=?", g.userId)?.plan ?? "free"));
+const nightly = (g: Info) => laneOf(g) !== "fast";
+const batchHours = (g: Info) => (laneOf(g) === "hour" ? envNumber("AUTOCLIP_HOUR_MINUTES", 45) / 60 : undefined);
 
 /** The game's spending cap. Money is set aside before each call, so calls running side by side can't pass it together. */
 function purse(gameId: string, userId: string | null): Purse {
@@ -157,7 +160,7 @@ export function autoStart(gameId: string) {
     else begin(gameId);
     return true;
   }
-  if (!g || !autoclipOn() || g.status !== "ready" || !aimed(g)) return false;
+  if (!g || g.clip_mode === "highlight" || !autoclipOn() || g.status !== "ready" || !aimed(g)) return false;
   const no = startClips(gameId);
   if (no) run("UPDATE games SET ai_message=? WHERE id=?", no, gameId);
   return !no;
@@ -256,13 +259,13 @@ async function search(gameId: string) {
   const now = g?.status === "ready" ? null : early.get(gameId);
   if (!g || !sport || g.ai_status !== "running" || (g.status === "ready" ? !g.file : !now)) return;
   const dir = path.join(dirs.tmp, `ai-${gameId}-${newId()}`), players = all<Player>("SELECT * FROM players WHERE team_id=?", g.team_id);
-  const night = nightly(g), money = purse(gameId, g.userId);
+  const night = nightly(g), money = purse(gameId, g.userId), lane = laneOf(g);
   const clock: Clock = { stages: {}, cut: 0, upload: 0, wait: 0, mb: 0, retries: 0 };
-  const count = till(money), live = asker(count, { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }), batches = night ? overnight(gameId, money, live) : null;
+  const count = till(money), live = asker(count, { onCall: (c) => { for (const k of ["upload", "wait", "mb", "retries"] as const) clock[k] += c[k]; } }), batches = night ? overnight(gameId, money, live, undefined, batchHours(g)) : null;
   const r: Run = { g, sport, dir, players, clock, night, film: { ...(now ? now.film : { file: path.join(dirs.games, g.file!), duration: g.duration, width: g.width, height: g.height }), onCut: (s) => { clock.cut += s; }, room: batches?.room },
     ask: batches?.ask ?? live, till: count,
     target: { mode: g.clip_mode as Target["mode"], jersey: g.target_jersey, color: g.target_color.toLowerCase(), roster: g.clip_mode === "scout" ? "" : players.map((p) => p.jersey).filter(Boolean).join(", ") },
-    say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", night ? "Finding plays overnight. They'll be ready by morning." : m, gameId) };
+    say: (m) => run("UPDATE games SET ai_message=? WHERE id=?", night ? (lane === "hour" ? "Finding plays. Highlights ready within an hour." : "Finding plays overnight. They'll be ready by morning.") : m, gameId) };
   void r.film.early?.ready.then((file) => { if (file) r.film.file = file; else { r.film.gone = true; batches?.stop(new FilmGone()); } });
   let how = "failed";
   try {
@@ -304,6 +307,7 @@ async function search(gameId: string) {
     run("UPDATE ai_runs SET seconds=seconds+? WHERE game_id=?", (Date.now() - began) / 1000, gameId);
     const s = one<{ seconds: number }>("SELECT seconds FROM ai_runs WHERE game_id=?", gameId);
     console.log(`[autoclip] ${gameId} ${how}: $${gameCost(gameId).toFixed(4)}, ${Math.round(s?.seconds ?? 0)}s for ${Math.round(r.film.duration / 60)} min of film. Account this month: $${g.userId ? accountCost(g.userId).toFixed(2) : "0"}`);
+    run("INSERT INTO game_costs (game_id,lane,usd,seconds) VALUES (?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET lane=excluded.lane, usd=excluded.usd, seconds=excluded.seconds", gameId, lane, gameCost(gameId), s?.seconds ?? 0);
     const n = Math.round;
     console.log(`[autoclip] ${gameId} time: ${Object.entries(clock.stages).map(([k, v]) => `${k} ${n(v)}s`).join(", ")}. Added up over parallel work: cutting ${n(clock.cut)}s, uploading ${n(clock.upload)}s (${n(clock.mb)} MB), waiting for the AI ${n(clock.wait)}s. ${clock.retries} retries.`);
     await fsp.rm(dir, { recursive: true, force: true });

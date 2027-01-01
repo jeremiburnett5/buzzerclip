@@ -4,9 +4,8 @@ import { DemoNote } from "./demo-note";
 import { Logo } from "./logo";
 import { OpenApp, RoleProvider } from "./role";
 
-const NAV = [["How It Works", "/#how"], ["Sports", "/sports"], ["Pricing", "/#pricing"], ["About", "/about"]] as const;
+const NAV = [["How It Works", "/how-it-works"], ["Sports", "/sports"], ["Pricing", "/pricing"], ["About", "/about"]] as const;
 
-/** The top and bottom of every public page. `plain` is for ad pages, which have one thing to click. */
 export function SiteShell({ children, plain }: { children: React.ReactNode; plain?: boolean }) {
   return (
     <WithAccount><RoleProvider>
@@ -23,8 +22,8 @@ export function SiteShell({ children, plain }: { children: React.ReactNode; plai
       <main>{children}</main>
       <footer className="border-t border-white/10 bg-ink"><div className="wrap grid gap-6 py-10 text-dim">
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4"><Logo />
-          {!plain && <nav aria-label="Footer" className="flex flex-wrap gap-x-6 font-medium">{[...NAV, ["FAQ", "/#faq"] as const].map(([text, href]) => <Link key={href} href={href} className="py-2.5 hover:text-chalk">{text}</Link>)}</nav>}</div>
-        <p className="font-semibold text-chalk">Every sport. Every athlete. Every level.</p>
+          {!plain && <nav aria-label="Footer" className="flex flex-wrap gap-x-6 font-medium">{[...NAV, ["Parents", "/parents"] as const, ["Coaches", "/coaches"] as const, ["FAQ", "/#faq"] as const].map(([text, href]) => <Link key={href} href={href} className="py-2.5 hover:text-chalk">{text}</Link>)}</nav>}</div>
+        <p className="font-semibold text-chalk">Every athlete deserves to be seen.</p>
         <p className="max-w-3xl text-sm leading-relaxed">Sample players, teams and stats are made up. The people in our photos are models, not Tapd users. Photos from Pexels.</p></div></footer>
     </RoleProvider></WithAccount>
   );

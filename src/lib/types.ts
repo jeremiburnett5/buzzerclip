@@ -12,6 +12,7 @@ export type Player = {
   slug: string; city: string; state: string; squad: "men" | "women"; photo: number;
   email: string; phone: string; instagram: string; tiktok: string;
   hs_coach: string; hs_coach_contact: string; aau_coach: string; aau_coach_contact: string;
+  parent_email: string; adult: number; parent_ok_at: string | null; list_ok_at: string | null;
 };
 export type Game = {
   id: string; team_id: string; title: string; game_date: string;
@@ -21,7 +22,8 @@ export type Game = {
   duration: number; width: number; height: number; has_audio: number;
   ai_status: "idle" | "running" | "done" | "failed"; ai_message: string; created_at: string;
   /** What automatic clipping looks for. Empty until someone says. */
-  clip_mode: "" | "player" | "team" | "scout"; target_jersey: string; target_color: string; clip_speed: "" | "fast" | "night";
+  clip_mode: "" | "player" | "team" | "scout" | "highlight"; target_jersey: string; target_color: string; clip_speed: "" | "fast" | "hour" | "night";
+  highlight_player_id: string | null;
   /** Set when the film is of a team being scouted. */
   opponent_id: string | null;
 };
@@ -107,6 +109,7 @@ export const OUTREACH = ["Matched", "Sent", "Viewed", "Replied"] as const;
 export type OutreachStatus = (typeof OUTREACH)[number];
 export type Outreach = {
   id: string; player_id: string; program_id: string; status: OutreachStatus; subject: string; body: string; updated_at: string;
+  follow_at?: string | null; opt_token?: string | null; replied_at?: string | null;
 };
 
 export function clock(s: number) {
