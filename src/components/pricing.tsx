@@ -40,7 +40,7 @@ export function Pricing({ page }: { page?: boolean }) {
       <div className="mt-6 empty:hidden"><Problem problem={problem} /></div>
       {player && <p className="mt-8 text-lg"><b>First-reel guarantee.</b> <span className="text-dim">If your first reel isn&apos;t worth sending to a coach, request a full refund from your Billing page within 7 days.</span></p>}
       <p className={`${player ? "mt-2" : "mt-8"} text-lg text-dim`}>Your first game is free to upload. No card needed until you export.</p>
-      <p className="mt-2 text-dim">Automatic clipping is live for basketball, works best when the score is visible in the video, and has a monthly limit on every plan. Athlete highlights are ready within an hour. Coach film is cut in minutes. Prices are not final.</p>
+      <p className="mt-2 text-dim">Automatic clipping is live for basketball and works best when the score is visible in the video. Each plan includes unlimited games, subject to the <a href="/terms#fair-use" className="font-semibold underline underline-offset-4">fair-use policy</a>. Athlete highlights are ready within an hour. Coach film is cut in minutes. Prices are not final.</p>
     </div></div></section>
   );
 }

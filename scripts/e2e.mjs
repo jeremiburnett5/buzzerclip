@@ -722,7 +722,7 @@ try {
       const sports = [...new Set([...pages["/sports"].matchAll(/href="(\/sports\/[a-z-]+)"/g)].map((m) => m[1]))]; assert.equal(sports.length, 25);
       for (const u of sports) { const r = await fetch(at + u), h = await r.text(); assert.equal(r.status, 200, u); assert.equal(/Early access/.test(text(h)), u !== "/sports/basketball", u); assert.equal(/Get early access to/.test(text(h)), u !== "/sports/basketball", u); pages[u] = h; }
       assert.equal((await fetch(at + "/sports/chess")).status, 404);
-      for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|[Uu]nlimited (automatic|games)/, u);
+      for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|[Uu]nlimited automatic/, u);
       for (const u of ["/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
       assert.match(text(pages["/coaches?utm_source=fb"]), /Film cut in minutes|film cut in minutes/);
       assert.match(text(pages["/"]), /Highlights ready within an hour|highlights ready within an hour/);

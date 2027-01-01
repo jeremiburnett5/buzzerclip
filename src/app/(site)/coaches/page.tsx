@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlbumPreview } from "@/components/album-preview";
 import { Aau, AlbumShots, GetThemSeen, ShutDown } from "@/components/coaches";
 import { Reveal } from "@/components/motion";
@@ -44,7 +45,7 @@ export default async function Coaches({ searchParams }: PageProps<"/coaches">) {
       <section className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24">
         <h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">One price. Your whole team.</h2>
         <dl className="mt-8 grid gap-8 sm:grid-cols-2">{[["Single Team / AAU", team], ["Full Program / High School", program]].map(([k, v]) => <div key={k} className="border-t border-white/20 pt-4"><dt className="font-semibold">{k}</dt><dd><span className="poster text-7xl leading-none">{v.split("/")[0]}</span> <span className="text-dim">/yr</span></dd></div>)}</dl>
-        <p className="my-6 text-dim">Free to upload your first game, with no card. Automatic clipping has a monthly limit.</p>{cta}</div></section>
+        <p className="my-6 text-dim">Free to upload your first game, with no card. Each plan includes unlimited games, subject to <Link href="/terms#fair-use" className="font-semibold underline underline-offset-4">fair use</Link>.</p>{cta}</div></section>
     </SiteShell>
   );
 }

@@ -7,7 +7,7 @@ const QUESTIONS = [
   ["Does Tapd guarantee an offer or a scholarship?", "No, and be careful with anyone who does. We promise effort and tools: the reel, the page, the college list and the email drafts to help you get seen and go after offers."],
   ["What does a college coach see when they open my link?", "Your film first, then your height, position, class year, GPA and coach references on one page. There's no login. No one can promise a coach will open it, but nothing is in the way when they do."],
   ["How long does it take?", "Athlete highlights are ready within an hour. Coach film is cut in minutes. You can close the tab while Tapd works and come back to it."],
-  ["Is there a limit on automatic clipping?", "Yes, there's a monthly limit on how many games can be clipped automatically. You can keep uploading games and making reels after you reach it."],
+  ["Is there a limit on automatic clipping?", "Each plan includes unlimited games, subject to a fair-use policy. Fair use means the account is for that athlete's or team's own games. The policy is on the Terms page."],
   ["Can other teams see our scouting albums?", "No. Albums belong to the coach's account and stay separate from recruiting pages."],
   ["Can we use Tapd if our school already has Hudl?", "Yes. Export a game from Hudl and upload it to Tapd. Players don't need a school plan to start."],
   ["How do cancellations and the First-Reel Guarantee work?", "Cancel any time from your Billing page, with no contracts. If your first reel isn't worth sending to a coach, click Request First-Reel Refund there within 7 days of buying your first player plan for a full refund."],

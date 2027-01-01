@@ -26,7 +26,7 @@ export function SiteShell({ children, plain }: { children: React.ReactNode; plai
               <Logo />
               {!plain && <nav aria-label="Footer" className="flex flex-wrap gap-x-6 font-medium">{NAV.map(([text, href]) => <Link key={href} href={href} className="py-2.5 text-chalk/75 hover:text-chalk">{text}</Link>)}</nav>}
             </div>
-            <p className="max-w-3xl text-sm leading-relaxed text-[#c9bfb4]">Sample players, teams and stats are made up. The people in our photos are models, not Tapd users. Photos from Pexels.</p>
+            <p className="max-w-3xl text-sm leading-relaxed text-[#c9bfb4]">Sample players, teams and stats are made up. The people in our photos are models, not Tapd users. Photos from Pexels. <Link href="/terms" className="font-semibold text-chalk underline underline-offset-4">Terms</Link></p>
           </div>
         </footer>
       </div>

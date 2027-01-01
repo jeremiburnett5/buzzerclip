@@ -48,7 +48,7 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
           <h2 className="poster text-[clamp(2.6rem,5vw,4.4rem)] leading-[0.88] uppercase">We believe in your kid. Let&apos;s make college coaches see it.</h2>
           <dl className="mt-8 grid gap-6 sm:grid-cols-2"><div><dt className="font-semibold">One game</dt><dd><span className="poster text-7xl leading-none">{game}</span> <span className="text-[#4e463e]">one time</span></dd></div>
             <div><dt className="font-semibold">All season</dt><dd><span className="poster text-7xl leading-none">$9.92</span> <span className="text-[#4e463e]">/mo, billed {season}</span></dd></div></dl>
-          <p className="my-6 text-[#3d3832]">Free to upload your first game, with no card. If the first reel isn&apos;t worth sending to a coach, request a full refund within 7 days. Automatic clipping has a monthly limit.</p>{cta}
+          <p className="my-6 text-[#3d3832]">Free to upload your first game, with no card. If the first reel isn&apos;t worth sending to a coach, request a full refund within 7 days. Each plan includes unlimited games, subject to <Link href="/terms#fair-use" className="font-semibold underline underline-offset-4">fair use</Link>.</p>{cta}
         </div>
       </div></section>
     </SiteShell>
