@@ -9,7 +9,7 @@ import type { Game, Player, Program, Tag } from "./types";
 export function sample() {
   const player = one<Player>("SELECT * FROM players WHERE team_id='demo-team' AND jersey='3'");
   const game = player && one<Game>("SELECT * FROM games WHERE team_id='demo-team' AND status='ready' ORDER BY created_at DESC");
-  const looks = { height: `6'2"`, position: "PG", gpa: 3.8, state: "VA", squad: "men" as const };
+  const looks = { height: `5'9"`, position: "PG", gpa: 3.8, state: "VA", squad: "women" as const };
   const matches = matchPrograms(player ?? looks, all<Program>("SELECT * FROM programs"));
   return {
     player, game, reel: player && one<{ id: string }>("SELECT id FROM reels WHERE player_id=? AND kind='social' AND status='ready' ORDER BY created_at DESC", player.id)?.id, looks: player ?? looks,

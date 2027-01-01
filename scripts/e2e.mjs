@@ -754,7 +754,18 @@ try {
       const room = await fetch(at + "/film-room", { redirect: "manual" }); assert.equal(room.headers.get("location"), `/games/${games[0].id}`); const studio = await side(`/games/${games[0].id}`); assert.doesNotMatch(studio, /Auto-detect|Not available yet/); assert.match(studio, /<video[^>]+poster="\/media\/game\/[^>]+preload="auto"/); for (const t of ["Play the film", "Make 16:9 Coach Reel", "Make 9:16 Social Reel", "Copy Recruiting Page Link"]) assert.equal(studio.split(t).length, 2, `one ${t}`);
       assert.equal((await fetch(`${at}/media/game/${games[0].id}?poster`)).headers.get("content-type"), "image/jpeg");
       for (const id of ["how", "panel-players", "panel-teams", "breakdown", "mission", "albums", "sports", "compare", "compare-title", "pricing", "faq"]) assert.equal(home.split(`id="${id}"`).length, 2, `one #${id} section`);
-      for (const u of [`/p/${p.slug}`, `/games/${games[0].id}`]) assert.ok(home.includes(`href="${u}`), `the home page links to ${u}`);
+      for (const u of ["/sample?preview=1", "/sample/film"]) assert.ok(home.includes(`href="${u}"`), `the home page links to ${u}`);
+      for (const u of ["/sample?preview=1", "/sample/film"]) { const r = await fetch(at + u, { redirect: "follow" }); assert.equal(r.status, 200, u); assert.doesNotMatch(r.url, /signup|login/); }
+      const profile = await (await fetch(at + "/sample?preview=1")).text();
+      assert.match(profile, /Maya Hill/); assert.match(profile, /Sample player/); assert.doesNotMatch(profile, /Marcus Hill/);
+      const sampleRoom = await (await fetch(at + "/sample/film")).text();
+      assert.match(sampleRoom, /Maya Hill/); assert.doesNotMatch(sampleRoom, /Marcus Hill/);
+      for (const u of ["/", "/parents"]) assert.doesNotMatch(await (await fetch(at + u)).text(), /Marcus Hill/);
+      assert.ok(home.includes("See a sample recruiting page"));
+      assert.ok(home.includes("See a Finished Page"));
+      assert.ok(home.includes("View Sample Recruiting Page"));
+      assert.ok(home.includes("Open the sample film room"));
+      assert.doesNotMatch(home, /Marcus Hill/);
       for (const x of ["vs. Hudl", "vs. Agencies", "vs. Editors"]) assert.ok(home.includes(x), x); assert.ok(!home.includes("Swipe the table")); assert.ok(!/__|\*\*/.test(home.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ")), "highlight marks are not shown as text");
       const shots = [...new Set([...home.matchAll(/<img[^>]+src="([^"]+)"/g)].map((m) => m[1]))]; assert.ok(shots.length > 10); assert.ok(shots.every((u) => !/contact|credits/.test(u)));
       assert.match(pub, /\/media\/photo\//);
@@ -776,6 +787,29 @@ try {
       assert.equal((await (await fetch(at + "/api/promo", { method: "POST", body: '{"code":"HILL3"}' })).json()).price, 7);
       assert.equal(read(), before); assert.equal(files(), had);
     } finally { demo.kill(); }
+  });
+  await check("signed-out visitors can open the sample pages and cannot change them", async () => {
+    await seeded;
+    const at = "http://localhost:3193", app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", "3193"], { cwd: root,
+      env: { ...process.env, TAPD_DATA_DIR: path.join(work, "demo"), BUZZERCLIP_DATA_DIR: "", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_LOCAL_FILES: "1", RESEND_API_KEY: "", STRIPE_SECRET_KEY: "" } });
+    let out = ""; app.stdout.on("data", (x) => (out += x)); app.stderr.on("data", (x) => (out += x));
+    try {
+      await until(async () => { try { return (await web(at + "/")).status; } catch { return 0; } }, (s) => s === 200, "sample app");
+      const home = await (await web(at + "/")).text(), parents = await (await web(at + "/parents")).text();
+      for (const [page, label, href] of [[home, "See a sample recruiting page", "/sample?preview=1"], [home, "See a Finished Page", "/sample?preview=1"], [home, "View Sample Recruiting Page", "/sample?preview=1"], [home, "Open the sample film room", "/sample/film"], [parents, "See a sample recruiting page", "/sample?preview=1"]])
+        assert.ok(page.includes(label) && page.includes(`href="${href}"`), label);
+      assert.doesNotMatch(home, /Marcus Hill/); assert.doesNotMatch(parents, /Marcus Hill/); assert.match(home, /Maya Hill/);
+      const page = await web(at + "/sample?preview=1", { redirect: "follow" });
+      assert.equal(page.status, 200); assert.match(page.url, /\/p\/maya-hill/); assert.doesNotMatch(page.url, /signup|login/);
+      const profile = await page.text(); assert.match(profile, /Maya Hill/); assert.match(profile, /Sample player/); assert.doesNotMatch(profile, /Marcus Hill/);
+      const film = await web(at + "/sample/film", { redirect: "follow" });
+      assert.equal(film.status, 200); assert.match(film.url, /\/games\//); assert.doesNotMatch(film.url, /signup|login/);
+      const room = await film.text(); assert.match(room, /sample team/); assert.match(room, /Maya Hill/); assert.doesNotMatch(room, /Tag a play/); assert.doesNotMatch(room, /Marcus Hill/);
+      const game = film.url.split("/games/")[1].split("?")[0];
+      assert.equal((await web(`${at}/media/game/${game}`, { headers: { Range: "bytes=0-99" } })).status, 206);
+      assert.equal((await web(`${at}/api/games/${game}/tags`, { method: "POST", body: "{}" })).status, 401);
+    } catch (e) { throw new Error(`${e.message}\n${out.slice(-1500)}`); }
+    finally { app.kill(); }
   });
   await check("deleting a game removes its files", async () => {
     await call(`/api/games/${game}`, "DELETE"); assert.ok(!fs.existsSync(path.join(work, "data/games", `${game}.mp4`)));

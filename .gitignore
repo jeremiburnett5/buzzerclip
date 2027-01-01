@@ -42,7 +42,13 @@ yarn-error.log*
 next-env.d.ts
 
 # Real footage for the demo. Kept off GitHub, since it can show real players.
-/public/demo/
+# The committed sample clips are Pexels stock, listed in public/demo/CREDITS.md.
+/public/demo/*
+!/public/demo/CREDITS.md
+!/public/demo/game.mp4
+!/public/demo/social.mp4
+!/public/demo/film/
+!/public/demo/film/*.mp4
 
 # Results from npm run eval:autoclip
 /eval-*.json

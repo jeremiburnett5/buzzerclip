@@ -42,7 +42,7 @@ if (one("SELECT id FROM teams WHERE id=?", TEAM)) {
 
 // Name, jersey, position, grad year, height, GPA, city, state. All invented.
 const ROSTER = [
-  ["Marcus Hill", 3, "PG", 2027, `6'2"`, 3.8, "Richmond", "VA"], ["Jalen Okoro", 24, "SF", 2027, `6'6"`, 3.2, "Norfolk", "VA"],
+  ["Maya Hill", 3, "PG", 2027, `5'9"`, 3.8, "Richmond", "VA"], ["Jalen Okoro", 24, "SF", 2027, `6'6"`, 3.2, "Norfolk", "VA"],
   ["Eli Navarro", 11, "SG", 2028, `6'3"`, 3.9, "Richmond", "VA"], ["Theo Brandt", 32, "C", 2027, `6'9"`, 3.4, "Hampton", "VA"],
   ["Devin Price", 5, "PG", 2028, `5'11"`, 3.1, "Petersburg", "VA"], ["Isaiah Cole", 21, "PF", 2027, `6'7"`, 2.8, "Newport News", "VA"],
   ["Sam Whitaker", 14, "SG", 2029, `6'1"`, 3.7, "Richmond", "VA"], ["Andre Fields", 0, "SF", 2028, `6'5"`, 3.0, "Chesapeake", "VA"],
@@ -118,16 +118,17 @@ try {
   await ffmpeg(["-ss", "29.6", "-i", path.join(dirs.games, `${game}.mp4`), "-frames:v", "1", "-update", "1", "-vf", "scale=1280:-2", path.join(dirs.games, `${game}.jpg`)]);
   const { duration } = await probe(path.join(dirs.games, `${game}.mp4`));
 
-  run("INSERT INTO teams (id,name,sport,season) VALUES (?,?,?,?)", TEAM, "Westside Wolves (Demo)", "Basketball", "2026-27 Varsity");
+  run("INSERT INTO teams (id,name,sport,season) VALUES (?,?,?,?)", TEAM, "Westside Wolves (Demo)", "Basketball", "2026-27 Club");
   for (const [name, jersey, position, grad_year, height, gpa, city, state] of ROSTER)
-    player.set(jersey, addPlayer(TEAM, readPlayer({ name, jersey: String(jersey), position, grad_year, height, gpa, city, state,
+    player.set(jersey, addPlayer(TEAM, readPlayer({ name, jersey: String(jersey), position, grad_year, height, gpa, city, state, squad: "women",
       // 555-01xx numbers and example.com addresses can never belong to a real person.
       email: `${name.toLowerCase().replace(" ", ".")}@example.com`, phone: `(804) 555-01${String(jersey).padStart(2, "0")}`,
       ...(jersey === 3 && { instagram: "tapd_sample_player", tiktok: "tapd_sample_player" }),
       hs_coach: "Coach Dana Whitlock (sample)", hs_coach_contact: "d.whitlock@example.com", aau_coach: "Coach Ray Santos (sample)", aau_coach_contact: "(804) 555-0190",
-      bio: name === "Marcus Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.8 in honors classes. (Sample player.)" : "" })));
-  // A stock photo stands in for the sample player. It is full length, so this crops to head and shoulders.
-  await ffmpeg(["-i", "public/images/athlete-portrait.jpg", "-frames:v", "1", "-update", "1", "-map_metadata", "-1", "-vf", "crop=600:600:290:360", "-q:v", "2", path.join(dirs.photos, `${player.get(3)}.jpg`)]);
+      bio: name === "Maya Hill" ? "Two-year starter at point guard. Plays AAU in the summer and keeps a 3.8 in honors classes. (Sample player.)" : "" })));
+  run("UPDATE players SET slug='maya-hill' WHERE id=?", player.get(3));
+  // A stock photo stands in for the sample player. Crop to head and shoulders.
+  await ffmpeg(["-i", "public/images/athletes/teen-girl-holding-basketball-1280.webp", "-frames:v", "1", "-update", "1", "-map_metadata", "-1", "-vf", "crop=700:700:560:90", "-q:v", "2", path.join(dirs.photos, `${player.get(3)}.jpg`)]);
   run("UPDATE players SET photo=? WHERE id=?", Date.now(), player.get(3));
   run(`INSERT INTO games (id,team_id,title,game_date,source,status,file,duration,width,height,has_audio) VALUES (?,?,?,?,'upload','ready',?,?,1280,720,1)`,
     game, TEAM, "vs. Central High", "2026-12-12", `${game}.mp4`, duration);
@@ -159,7 +160,7 @@ try {
   }
   for (const [device, seconds, ago] of [["Computer", 38, "-3 hours"], ["Phone", 12, "-1 day"], ["Computer", 41, "-2 days"], ["Phone", 0, "-2 days"]])
     run("INSERT INTO views (id,player_id,device,watched,seconds,created_at) VALUES (?,?,?,?,?,datetime('now',?))", newId(), marcus, device, seconds ? 1 : 0, seconds, ago);
-  for (const [code, owner, id, uses] of [[CODES[0], "Marcus Hill (sample)", marcus, 4], [CODES[1], "Jalen Okoro (sample)", jalen, 2], [CODES[2], "Westside boosters (sample)", null, 0]]) {
+  for (const [code, owner, id, uses] of [[CODES[0], "Maya Hill (sample)", marcus, 4], [CODES[1], "Jalen Okoro (sample)", jalen, 2], [CODES[2], "Westside boosters (sample)", null, 0]]) {
     run("INSERT OR IGNORE INTO promo_codes (code,owner,player_id) VALUES (?,?,?)", code, owner, id);
     for (let i = 0; i < uses; i++) run("INSERT INTO ambassador_referrals (id,code,plan,amount,createdAt) VALUES (?,?,'first_game',700,datetime('now',?))", newId(), code, `-${i * 2 + 1} days`);
   }

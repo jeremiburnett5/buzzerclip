@@ -15,15 +15,15 @@ import { AUTO } from "@/lib/scouting";
 export const dynamic = "force-dynamic";
 
 export default function Landing() {
-  const s = sample(), page = s.player ? `/p/${s.player.slug}?preview=1` : "/signup?role=player", clips = sampleAlbums(s);
+  const s = sample(), page = "/sample?preview=1", clips = sampleAlbums(s);
   const albums = AUTO.flatMap((a) => { const n = clips.filter((c) => a.label && c.labels.includes(a.label)).length; return n ? [{ name: a.name, n }] : []; });
   return (
     <SiteShell>
-      <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Marcus Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
+      <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Maya Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
       <Mission />
       <Breakdown page={page} />
       <Recruiting page={page} />
-      <CoachSection room={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"} />
+      <CoachSection room="/sample/film" />
       <Audience />
       <SportPicker />
       <Compare />

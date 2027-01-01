@@ -82,7 +82,7 @@ export function RosterImport({ teams, fixed, reads, className = "" }: { teams: C
 
           {!rows && tab === "paste" && <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); go(async () => show(parseRoster(text))); }}>
             <label><span className="label">Paste a roster from MaxPreps, Notes or an email</span>
-              <textarea className="field h-56 py-3 text-sm tabular-nums leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} placeholder={`#4 Marcus Hill PG 6'2"\n12 Jordan Brooks - SG - 6'4"`} /></label>
+              <textarea className="field h-56 py-3 text-sm tabular-nums leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} placeholder={`#3 Maya Hill PG 5'9"\n12 Jordan Brooks - SG - 6'4"`} /></label>
             <button className="btn btn-go justify-self-start" disabled={!text.trim()}>Preview Roster</button></form>}
 
           {!rows && tab === "csv" && <label className="grid cursor-pointer place-items-center gap-1 rounded-lg border-2 border-dashed border-white/20 px-5 py-14 text-center transition-colors focus-within:border-accent-hi hover:border-white/40">

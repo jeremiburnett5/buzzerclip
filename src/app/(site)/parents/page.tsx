@@ -40,7 +40,7 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
       </section>
       <section className="tone-light"><div className="wrap py-16 md:py-24"><h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">One full game in. A reel worth sending out.</h2>
         <ol className="mt-10 grid gap-8 lg:grid-cols-3">{STEPS.map(([t, x], i) => <li key={t} className="border-t-2 border-[#161310] pt-4"><span className="poster text-4xl text-[#c2410c]">{i + 1}</span><h3 className="mt-2 text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-[#3d3832]">{x}</p></li>)}</ol>
-        {s.player && <p className="mt-8"><Link href={`/p/${s.player.slug}?preview=1`} className="font-semibold underline underline-offset-4">See a sample recruiting page</Link></p>}</div></section>
+        <p className="mt-8"><Link href="/sample?preview=1" className="font-semibold underline underline-offset-4">See a sample recruiting page</Link></p></div></section>
       <section className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24"><h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">Every level of college. Not just D1.</h2><p className="mt-4 mb-8 max-w-2xl text-lg leading-relaxed text-dim">No one can promise a scholarship. We can give your kid everything they need to get seen and go after one.</p><Levels /></div></section>
       <section className="tone-light"><div className="wrap grid items-center gap-10 py-16 md:py-24 lg:grid-cols-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
