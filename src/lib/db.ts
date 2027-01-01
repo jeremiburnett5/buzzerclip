@@ -239,6 +239,8 @@ function migrate(d: Database.Database) {
     // What the scoreboard did for a play, and where its player was, as JSON for the closer look.
     ["ai_candidates", "known", "TEXT NOT NULL DEFAULT ''"], ["scout_clips", "known", "TEXT NOT NULL DEFAULT ''"],
     ["games", "opponent_id", "TEXT REFERENCES opponents(id) ON DELETE SET NULL"],
+    // Which uploaded highlight a coach reel was copied from, so the same film isn't added twice.
+    ["reels", "game_id", "TEXT"],
     // The moment a clip freezes on a player, and where they are.
     ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);

@@ -83,8 +83,15 @@ export async function sendApproved(playerId: string) {
   return { sent, test: !outreachLive() };
 }
 
-/** Follows up at about 7 and 14 days if the coach hasn't replied, then stops. */
-export async function runFollowups() {
+let following: Promise<void> | null = null;
+
+/** Follows up at about 7 and 14 days if the coach hasn't replied, then stops. One run at a time, and each note is sent once. */
+export function runFollowups() {
+  following ??= followDue().finally(() => { following = null; });
+  return following;
+}
+
+async function followDue() {
   const due = all<Outreach & { follow_at: string }>("SELECT * FROM outreach WHERE status IN ('Sent','Viewed') AND follow_at IS NOT NULL AND follow_at<=datetime('now') AND replied_at IS NULL");
   for (const o of due) {
     const p = one<Player>("SELECT * FROM players WHERE id=?", o.player_id), program = one<Program>("SELECT * FROM programs WHERE id=?", o.program_id);
@@ -93,6 +100,7 @@ export async function runFollowups() {
     const age = one<{ n: number }>("SELECT count(*) n FROM outreach_log WHERE outreach_id=? AND kind LIKE 'follow%'", o.id)!.n;
     if (age >= 2) { run("UPDATE outreach SET follow_at=NULL WHERE id=?", o.id); continue; }
     const kind = age ? "follow-14" : "follow-7";
+    if (one("SELECT id FROM outreach_log WHERE outreach_id=? AND kind=?", o.id, kind)) continue;
     const body = `${o.body}\n\nJust checking you saw my film. Happy to send a full game if that's useful.`;
     await deliver({ outreach_id: o.id, player_id: p.id, to, reply: p.email, subject: o.subject, body: body + footer(p, o.opt_token || optToken(to)), kind });
     run("UPDATE outreach SET follow_at=? WHERE id=?", age ? null : new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 19).replace("T", " "), o.id);

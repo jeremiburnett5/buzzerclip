@@ -31,7 +31,7 @@ function job(gameId: string, work: () => Promise<void>, link: string | null = nu
     }
     run("DELETE FROM game_jobs WHERE game_id=?", gameId);
     // One email per game: when plays are being found, the one that says they're ready comes later.
-    if (!autoStart(gameId)) { void import("./highlights").then((m) => m.placeHighlight(gameId)); void gameReady(gameId); }
+    if (!autoStart(gameId)) { void import("./highlights").then((m) => m.placeHighlight(gameId)).catch((e) => run("UPDATE games SET error=? WHERE id=?", `This highlight wasn't added to the recruiting page. ${(e as Error).message}`, gameId)); void gameReady(gameId); }
   });
 }
 

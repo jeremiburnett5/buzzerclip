@@ -170,6 +170,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
   return (
     <div data-studio>
     {bar(!shared && <Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {game.error && <p className="panel mb-4 p-4 text-dim" role="status">{game.error}</p>}
     {find && <FindStatus game={game} find={find} query={player ? `?player=${player}` : ""} />}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">

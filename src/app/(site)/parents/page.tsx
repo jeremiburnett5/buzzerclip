@@ -33,6 +33,7 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
             <div className="mt-6">{cta}</div>
             <p className="mt-3 font-medium">First game free to upload. {game} for the finished reels.</p>
             <p className="mt-1 text-sm text-[#f6f1ea]">Highlights ready within an hour. Live for basketball, girls and boys.</p>
+            <p className="mt-4 max-w-xl text-lg leading-relaxed text-[#f6f1ea]">Already have highlights from Hudl, YouTube, or a phone? Drop them straight into Tapd. We use that film for college matching and outreach.</p>
           </div>
           <div><Phone><SampleReel id={s.reel} framed /></Phone><p className="mt-3 text-center text-sm font-semibold">Sample reel</p></div>
         </div>

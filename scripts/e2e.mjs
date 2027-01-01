@@ -94,7 +94,7 @@ old.exec(`CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEX
 old.close();
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "localhost", "-p", String(PORT)], { cwd: root,
-  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", TAPD_AUTOCLIP: "", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base, MAX_UPLOAD_MB: "", RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${PAY}`,
+  env: { ...process.env, BUZZERCLIP_DATA_DIR: path.join(work, "data"), ANTHROPIC_API_KEY: "test", TAPD_AUTOCLIP: "", ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI}`, TAPD_LOCAL_FILES: "1", READ_ONLY_DEMO: "", TAPD_DEMO: "", TAPD_DEV_UNLOCK: "1", SESSION_SECRET: "e2e", NEXT_PUBLIC_APP_URL: base, MAX_UPLOAD_MB: "", RESEND_API_KEY: "re_test", RESEND_FROM_EMAIL: "Tapd <hi@example.com>", RESEND_API_BASE: `http://127.0.0.1:${PAY}`, TAPD_FOLLOWUP_EVERY_MS: "1500",
     STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: HOOK, STRIPE_API_BASE: `http://127.0.0.1:${PAY}` } });
 let log = ""; server.stdout.on("data", (d) => (log += d)); server.stderr.on("data", (d) => (log += d));
 
@@ -427,6 +427,16 @@ try {
     const reel = await until(() => call(`/api/players/${p7}/reels`), (r) => r.reels.some((x) => x.kind === "coach" && x.status === "ready"), "highlight reel");
     assert.ok(reel.reels.some((x) => x.kind === "coach" && x.status === "ready"));
     await call(`/api/games/${id}/detect`, "POST", { clip_mode: "highlight", player_id: p7 }, 409);
+    const before = (await call(`/api/players/${p7}/reels`)).reels.filter((x) => x.kind === "coach" && x.status === "ready");
+    const again = await call("/api/games", "POST", { team_id: team, source: "url", title: "Newer highlights", url: path.join(work, "silent.mp4"), clip_mode: "highlight", player_id: p7 });
+    await settled(again.id);
+    const after = await until(() => call(`/api/players/${p7}/reels`), (r) => r.reels.filter((x) => x.kind === "coach" && x.status === "ready").length > before.length, "newer highlight reel");
+    const coaches = after.reels.filter((x) => x.kind === "coach" && x.status === "ready");
+    assert.equal(coaches.length, before.length + 1);
+    assert.ok(before.every((x) => coaches.some((y) => y.id === x.id)), "the earlier coach reel stays");
+    const slug = sql("SELECT slug FROM players WHERE id=?", p7)[0].slug;
+    const page = await (await fetch(`${base}/p/${slug}?preview=1`)).text();
+    assert.ok(page.includes(`/media/reel/${coaches[0].id}`), "the recruiting page leads with the newest highlight");
   });
   await check("college matching offers 20 to 50 programs and waits for approval before test-mode send", async () => {
     sql("UPDATE players SET height=?, position=?, gpa=?, state=?, email=?, adult=1 WHERE id=?", "6'2\"", "PG", 3.8, "VA", "athlete@example.com", p7);
@@ -436,6 +446,16 @@ try {
     sql("UPDATE programs SET recruiting_coach_name='Casey Reed', recruiting_coach_email='casey@school.edu' WHERE id=?", list.list[0].id);
     const sent = await call("/api/outreach/send", "POST", { player_id: p7 }); assert.equal(sent.test, true); assert.ok(sent.sent >= 1);
     const log = sql("SELECT test, reply_to FROM outreach_log WHERE player_id=?", p7); assert.ok(log.length); assert.ok(log.every((r) => r.test === 1 && r.reply_to === "athlete@example.com"));
+  });
+  await check("a follow-up goes out once when it is due, and stays in test mode", async () => {
+    sql("UPDATE outreach SET follow_at=datetime('now','-1 day') WHERE player_id=? AND status IN ('Sent','Viewed')", p7);
+    const due = sql("SELECT id FROM outreach WHERE player_id=? AND follow_at IS NOT NULL", p7);
+    assert.ok(due.length);
+    await until(() => sql("SELECT id FROM outreach_log WHERE player_id=? AND kind='follow-7'", p7), (rows) => rows.length >= 1, "7-day follow-up");
+    await new Promise((r) => setTimeout(r, 3500));
+    const follows = sql("SELECT kind, test FROM outreach_log WHERE player_id=? AND kind LIKE 'follow%'", p7);
+    assert.equal(follows.filter((r) => r.kind === "follow-7").length, due.length);
+    assert.ok(follows.every((r) => r.test === 1));
   });
   await check("roster photo is read, and junk is refused", async () => {
     ff("-f", "lavfi", "-i", "color=white:s=3000x1500", "-frames:v", "1", "page.png");
@@ -724,6 +744,7 @@ try {
       assert.equal((await fetch(at + "/sports/chess")).status, 404);
       for (const [u, h] of Object.entries(pages)) assert.doesNotMatch(text(h), /\bAI\b|highest chance|guaranteed|overnight|Saturday|[Uu]nlimited automatic/, u);
       for (const u of ["/parents?utm_source=fb&utm_campaign=fall", "/coaches?utm_source=fb"]) { assert.doesNotMatch(text(pages[u]), /Using Tapd as|Player \/ Parent/); assert.match(pages[u], u.startsWith("/p") ? /Your kid has the talent/ : /Know exactly how they score/); }
+      assert.match(text(pages["/parents?utm_source=fb&utm_campaign=fall"]), /Already have highlights from Hudl, YouTube, or a phone/);
       assert.match(text(pages["/coaches?utm_source=fb"]), /Film cut in minutes|film cut in minutes/);
       assert.match(text(pages["/"]), /Highlights ready within an hour|highlights ready within an hour/);
       for (const u of [Object.keys(pages)[4], "/sports/basketball"]) for (const x of [/Shut\s+him\s+down/, /Shut\s+her\s+down/]) assert.match(text(pages[u]), x, u);
