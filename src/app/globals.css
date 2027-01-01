@@ -93,6 +93,7 @@ summary::-webkit-details-marker { display: none; }
 .site .hero-shot { animation: ken 22s cubic-bezier(0.23, 1, 0.32, 1) alternate infinite; }
 @keyframes ken { from { transform: scale(1.02); } to { transform: scale(1.1); } }
 .phone { width: min(100%, 17.25rem); margin-inline: auto; border-radius: 2.15rem; padding: 0.72rem 0.55rem 0.9rem; background: #171717; border: 1px solid #3d3d3d; box-shadow: 0 28px 50px rgba(0, 0, 0, 0.42); }
+@media (max-width: 1023px) { .phone.phone-hero { width: min(100%, 11.5rem); } }
 .phone-bar { width: 4.4rem; height: 0.32rem; margin: 0 auto 0.5rem; border-radius: 99px; background: #3a3a3a; }
 .phone-screen { overflow: hidden; border-radius: 1.45rem; background: #000; }
 .laptop { width: 100%; }

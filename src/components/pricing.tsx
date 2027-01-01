@@ -5,7 +5,7 @@ import { Problem, PromoField, useCheckout, type Applied } from "./checkout";
 import { Punch } from "./punch";
 import { ROLES, Segmented, useRole } from "./role";
 
-export function Pricing() {
+export function Pricing({ page }: { page?: boolean }) {
   const [applied, setApplied] = useState<Applied>(null);
   const [billing, setBilling] = useState<"monthly" | "yearly">("yearly"), yearly = billing === "yearly";
   const { role, pick } = useRole();
@@ -14,8 +14,10 @@ export function Pricing() {
   const buy = (plan: PaidPlan) => ({ busy: busy === plan, onBuy: () => start(plan, every, { code: player ? applied?.code : undefined }) });
   const player = role === "player";
   return (
-    <section id="pricing" className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24 lg:py-28"><div className="mx-auto max-w-5xl">
-      <h2 className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h2>
+    <section id="pricing" className="bg-[#0a0a0a]"><div className="wrap py-10 md:py-20 lg:py-24"><div className="mx-auto max-w-5xl">
+      {page
+        ? <h1 className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h1>
+        : <h2 className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h2>}
       <p className="mt-5 text-xl text-dim"><Punch>{player ? "Recruiting agencies can charge **$2,000+** and editors can charge **$150 a game**. You shouldn't need that kind of money to be seen. Start for __$9__, or __$7__ with a player code." : "Hudl's high school plans run **$1,500–$4,000/yr**. Walk into every game with a plan, and get reels for every player on your roster, for __$699/yr__."}</Punch></p>
       <div className="mt-7 flex flex-wrap items-center gap-3 md:mt-10">
         <Segmented label="Plans for" options={ROLES} value={role} onPick={pick} className="w-full sm:w-auto" />

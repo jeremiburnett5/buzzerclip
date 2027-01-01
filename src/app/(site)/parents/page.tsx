@@ -24,8 +24,8 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
     <SiteShell plain>
       <section className="relative isolate overflow-hidden bg-[#0a0a0a]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/athletes/girls-basketball-team-huddle-1280.webp" srcSet="/images/athletes/girls-basketball-team-huddle-640.webp 640w, /images/athletes/girls-basketball-team-huddle-1280.webp 1280w" sizes="100vw" alt="A basketball team in a huddle before a game" className="hero-shot absolute inset-0 -z-10 size-full object-cover object-[50%_40%]" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(10,10,10,.35),rgba(10,10,10,.92))]" />
+        <img src="/images/athletes/girls-basketball-team-huddle-1280.webp" srcSet="/images/athletes/girls-basketball-team-huddle-640.webp 640w, /images/athletes/girls-basketball-team-huddle-1280.webp 1280w" sizes="100vw" alt="A basketball team in a huddle before a game" className="hero-shot absolute inset-0 -z-10 size-full object-cover object-[50%_62%]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(10,10,10,.78)_0%,rgba(10,10,10,.7)_42%,rgba(10,10,10,.94)_100%)] md:bg-[linear-gradient(90deg,rgba(10,10,10,.88)_0%,rgba(10,10,10,.55)_48%,rgba(10,10,10,.28)_100%)]" />
         <div className="wrap grid items-end gap-10 pt-10 pb-12 lg:grid-cols-[1.2fr_18rem] lg:pb-16">
           <div>
             <h1 className="poster text-[clamp(3.1rem,9vw,6rem)] leading-[0.86] text-balance uppercase">Your kid has the talent. College coaches just haven&apos;t seen it.</h1>
