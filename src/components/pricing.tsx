@@ -14,13 +14,13 @@ export function Pricing() {
   const buy = (plan: PaidPlan) => ({ busy: busy === plan, onBuy: () => start(plan, every, { code: player ? applied?.code : undefined }) });
   const player = role === "player";
   return (
-    <section id="pricing" className="bg-ink"><div className="wrap py-14 md:py-24 lg:py-28"><div className="mx-auto max-w-4xl">
-      <h2 className="display">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h2>
+    <section id="pricing" className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24 lg:py-28"><div className="mx-auto max-w-5xl">
+      <h2 className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">{player ? "Costs less than a pair of game shoes. Built to get you seen." : "Scout every opponent. Show off every player on your roster."}</h2>
       <p className="mt-5 text-xl text-dim"><Punch>{player ? "Recruiting agencies can charge **$2,000+** and editors can charge **$150 a game**. You shouldn't need that kind of money to be seen. Start for __$9__, or __$7__ with a player code." : "Hudl's high school plans run **$1,500–$4,000/yr**. Walk into every game with a plan, and get reels for every player on your roster, for __$699/yr__."}</Punch></p>
       <div className="mt-7 flex flex-wrap items-center gap-3 md:mt-10">
         <Segmented label="Plans for" options={ROLES} value={role} onPick={pick} className="w-full sm:w-auto" />
         <Segmented label="Billing" options={[["monthly", "Monthly"], ["yearly", "Yearly"]]} value={billing} onPick={setBilling} />
-        <p className="rounded-md border border-accent-hi/50 bg-accent/15 px-3 py-2 text-sm leading-none font-semibold">Save up to {player ? "48%" : "25%"}</p>
+        <p className="border border-[#ff4d1a] px-3 py-2 text-sm leading-none font-semibold text-[#ff4d1a]">Save up to {player ? "48%" : "25%"}</p>
       </div>
       {/* Both sets stay in the page, so a promo code isn't lost when someone looks at the other one. */}
       <div hidden={!player} className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -45,14 +45,14 @@ export function Pricing() {
 
 function Plan({ name, price, was, unit, alt, items, busy, onBuy, cta, top, children }: { name: string; price: string; was?: string; unit: string; alt?: string; items: string[]; busy: boolean; onBuy: () => void; cta: string; top?: boolean; children?: React.ReactNode }) {
   return (
-    <article className={`relative flex flex-col rounded-lg p-6 sm:p-9 ${top ? "bg-accent" : "bg-panel"}`}>
-      <h3 className="text-xl leading-tight font-semibold tracking-[-0.02em]">{name}</h3>
-      {top && <span className="absolute top-0 right-7 -translate-y-1/2 rounded-md bg-white px-3 py-1.5 text-sm leading-none font-semibold text-ink sm:right-9">Best Value</span>}
-      <p className="mt-6 flex items-baseline sm:mt-8 gap-2.5"><span className="poster text-7xl leading-[0.8] tabular-nums lg:text-8xl">{price}</span>{was && <s className="poster text-3xl text-dim">{was}</s>}<span className={top ? "text-white" : "text-dim"}>{unit}</span></p>
-      <p className={`mt-4 min-h-6 ${top ? "text-white" : "text-dim"}`}>{alt}</p>
-      <ul className={`bullets my-6 text-lg sm:my-8 ${top ? "marker:text-white" : ""}`}>{items.map((i) => <li key={i}>{i}</li>)}</ul>
+    <article className={`relative flex flex-col p-6 sm:p-9 ${top ? "bg-[#ff4d1a] text-[#0a0a0a]" : "bg-[#1a1a1a]"}`}>
+      <h3 className="poster text-3xl leading-none uppercase">{name}</h3>
+      {top && <span className="absolute top-0 right-7 -translate-y-1/2 bg-[#0a0a0a] px-3 py-1.5 text-sm leading-none font-semibold text-[#f6f1ea] sm:right-9">Best Value</span>}
+      <p className="mt-6 flex items-baseline sm:mt-8 gap-2.5"><span className="poster text-7xl leading-[0.8] tabular-nums lg:text-8xl">{price}</span>{was && <s className="poster text-3xl opacity-70">{was}</s>}<span className={top ? "text-[#0a0a0a]" : "text-dim"}>{unit}</span></p>
+      <p className={`mt-4 min-h-6 ${top ? "text-[#0a0a0a]" : "text-dim"}`}>{alt}</p>
+      <ul className={`bullets my-6 text-lg sm:my-8 ${top ? "marker:text-[#0a0a0a]" : ""}`}>{items.map((i) => <li key={i}>{i}</li>)}</ul>
       {children}
-      <button type="button" disabled={busy} onClick={onBuy} className={`btn btn-lg mt-auto px-3 ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : ""}`}>{busy ? "Opening checkout" : cta}</button>
+      <button type="button" disabled={busy} onClick={onBuy} className={`btn btn-lg mt-auto px-3 ${top ? "border-[#0a0a0a] bg-[#0a0a0a] text-[#f6f1ea] hover:border-[#0a0a0a] hover:bg-[#1a1a1a]" : "btn-go"}`}>{busy ? "Opening checkout" : cta}</button>
     </article>
   );
 }

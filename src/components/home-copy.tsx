@@ -15,12 +15,13 @@ const QUESTIONS = [
 
 export function Faq() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="bg-band">
-      <div className="wrap py-14 md:py-24 lg:py-28">
-        <h2 id="faq-title" className="display">Straight answers for players, parents and coaches.</h2>
-        <div className="mt-8 grid gap-3 md:mt-12 md:gap-4 md:grid-cols-2 lg:gap-5">{QUESTIONS.map(([q, a]) => <article key={q} className="rounded-lg border border-white/10 bg-panel p-5 sm:p-8">
-          <h3 className="text-xl leading-snug font-semibold text-balance">{q}</h3>
-          <p className="mt-2 leading-relaxed sm:mt-3 sm:text-lg text-dim">{a}</p></article>)}</div>
+    <section id="faq" aria-labelledby="faq-title" className="tone-light">
+      <div className="wrap py-16 md:py-24 lg:py-28">
+        <h2 id="faq-title" className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">Straight answers for players, parents and coaches.</h2>
+        <div className="mt-10 divide-y divide-[#161310]/15 border-y border-[#161310]/15">{QUESTIONS.map(([q, a]) => <details key={q} className="group py-5">
+          <summary className="cursor-pointer list-none text-xl leading-snug font-semibold">{q}</summary>
+          <p className="mt-3 max-w-3xl leading-relaxed text-[#3d3832]">{a}</p>
+        </details>)}</div>
       </div>
     </section>
   );

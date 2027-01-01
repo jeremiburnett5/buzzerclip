@@ -4,6 +4,6 @@ export function Punch({ children, light }: { children: string; light?: boolean }
     if (/^\$.*–/.test(part)) return <span key={i} className="whitespace-nowrap">{part}</span>;
     if (!/^(\*\*|__)/.test(part)) return part;
     const purple = part[0] === "_";
-    return <strong key={i} className={light ? `font-bold ${purple ? "text-accent" : "text-[#09090B]"}` : `font-semibold ${purple ? "text-[#A78BFA]" : "text-white"}`}>{part.slice(2, -2)}</strong>;
+    return <strong key={i} className={light ? `font-bold ${purple ? "text-[#c2410c]" : "text-[#161310]"}` : `font-semibold ${purple ? "text-[#ff4d1a]" : "text-white"}`}>{part.slice(2, -2)}</strong>;
   });
 }

@@ -21,26 +21,30 @@ export default async function Coaches({ searchParams }: PageProps<"/coaches">) {
   const cta = <StartLink role="coach" utm={utm}>Scout Our Next Opponent</StartLink>;
   return (
     <SiteShell plain>
-      <section className="overflow-hidden bg-ink"><div className="wrap pt-3 pb-12 md:pt-8 md:pb-16">
-        <div className="grid items-end gap-x-14 lg:grid-cols-[1.2fr_1fr]">
-          <h1 className="poster text-[clamp(2.8rem,6.4vw,5.8rem)] leading-[0.92] text-balance uppercase">Know exactly how they score before tipoff.</h1>
-          <div><p className="mt-4 max-w-xl text-lg leading-relaxed text-dim">Upload the opponent&apos;s full game. Tapd automatically sorts their scoring plays, turnovers, and fast breaks into albums you can watch with your team.</p>
-            <div className="mt-6">{cta}</div>
-            <p className="mt-3 font-medium">First game free to upload. {team} for a team.</p><p className="mt-1 text-sm text-dim">Film cut in minutes. Live for basketball, girls&apos; and boys&apos; teams.</p></div>
+      <section className="relative isolate overflow-hidden bg-[#0a0a0a]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/athletes/basketball-coach-encouraging-players-1280.webp" srcSet="/images/athletes/basketball-coach-encouraging-players-640.webp 640w, /images/athletes/basketball-coach-encouraging-players-1280.webp 1280w" sizes="100vw" alt="A basketball coach smiling and talking with two players" className="hero-shot absolute inset-0 -z-10 size-full object-cover object-[50%_25%]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(10,10,10,.4),rgba(10,10,10,.94))]" />
+        <div className="wrap pt-10 pb-12 md:pb-16">
+          <h1 className="poster max-w-5xl text-[clamp(3.1rem,9vw,6rem)] leading-[0.86] text-balance uppercase">Know exactly how they score before tipoff.</h1>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#f6f1ea]">Upload the opponent&apos;s full game. Tapd automatically sorts their scoring plays, turnovers, and fast breaks into albums you can watch with your team.</p>
+          <div className="mt-6">{cta}</div>
+          <p className="mt-3 font-medium">First game free to upload. {team} for a team.</p>
+          <p className="mt-1 text-sm text-[#f6f1ea]">Film cut in minutes. Live for basketball, girls&apos; and boys&apos; teams.</p>
+          <Reveal className="mt-10 min-w-0"><AlbumPreview clips={sampleAlbums(s)} film={!!s.game} /></Reveal>
         </div>
-        <Reveal className="mt-10 min-w-0"><AlbumPreview clips={sampleAlbums(s)} film={!!s.game} /></Reveal>
-      </div></section>
-      <section className="bg-band"><div className="wrap py-14 md:py-20"><h2 className="display">Walk into every game with a plan.</h2>
+      </section>
+      <section className="tone-light"><div className="wrap py-16 md:py-24"><h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">Walk into every game with a plan.</h2>
         <p className="mt-4 max-w-2xl text-xl leading-snug font-semibold">Stop losing your nights to film. Upload the game and get back to coaching.</p>
-        <ul className="mt-8 grid gap-8 lg:grid-cols-3">{POINTS.map(([t, x]) => <li key={t}><h3 className="text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-dim">{x}</p></li>)}</ul>
+        <ul className="mt-10 grid gap-8 lg:grid-cols-3">{POINTS.map(([t, x]) => <li key={t} className="border-t-2 border-[#161310] pt-4"><h3 className="text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-[#3d3832]">{x}</p></li>)}</ul>
       </div></section>
-      <section className="bg-ink"><div className="wrap py-14 md:py-20"><ShutDown />
-        <h2 className="display mt-14 max-w-4xl md:mt-20">Their whole game, sorted: how they score, turnovers, fast breaks, top players.</h2><div className="mt-7 md:mt-10"><AlbumShots /></div></div></section>
-      <section className="bg-band"><div className="wrap space-y-14 py-14 md:space-y-20 md:py-20"><Aau /><GetThemSeen /></div></section>
-      <section className="bg-ink"><div className="wrap py-14 md:py-20"><div className="mx-auto max-w-3xl rounded-xl bg-panel p-6 sm:p-10">
-        <h2 className="display">One price. Your whole team.</h2>
-        <dl className="mt-7 grid gap-6 sm:grid-cols-2">{[["Single Team / AAU", team], ["Full Program / High School", program]].map(([k, v]) => <div key={k}><dt className="font-semibold">{k}</dt><dd><span className="poster text-7xl leading-none">{v.split("/")[0]}</span> <span className="text-dim">/yr</span></dd></div>)}</dl>
-        <p className="my-6 text-dim">Free to upload your first game, with no card. Automatic clipping has a monthly limit.</p>{cta}</div></div></section>
+      <section className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24"><ShutDown />
+        <h2 className="poster mt-16 max-w-4xl text-[clamp(2.4rem,5vw,4.2rem)] leading-[0.9] uppercase">Their whole game, sorted: how they score, turnovers, fast breaks, top players.</h2><div className="mt-8"><AlbumShots /></div></div></section>
+      <section className="tone-light"><div className="wrap space-y-16 py-16 md:space-y-24 md:py-24"><Aau /><GetThemSeen /></div></section>
+      <section className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24">
+        <h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">One price. Your whole team.</h2>
+        <dl className="mt-8 grid gap-8 sm:grid-cols-2">{[["Single Team / AAU", team], ["Full Program / High School", program]].map(([k, v]) => <div key={k} className="border-t border-white/20 pt-4"><dt className="font-semibold">{k}</dt><dd><span className="poster text-7xl leading-none">{v.split("/")[0]}</span> <span className="text-dim">/yr</span></dd></div>)}</dl>
+        <p className="my-6 text-dim">Free to upload your first game, with no card. Automatic clipping has a monthly limit.</p>{cta}</div></section>
     </SiteShell>
   );
 }

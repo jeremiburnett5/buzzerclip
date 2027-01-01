@@ -61,7 +61,7 @@ export function PlanChoices({ role, next }: { role: Role; next?: string }) {
       <p className={`mt-2.5 min-h-6 text-sm ${top ? "text-white" : "text-dim"}`}>{alt}</p>
       <ul className={`bullets my-5 gap-1.5! ${top ? "marker:text-white" : ""}`}>{WHAT[plan].map((x) => <li key={x}>{x}</li>)}</ul>
       {extra}
-      <div className="mt-auto grid gap-1"><button type="button" disabled={!!busy} onClick={() => go(plan, "year")} className={`btn ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : role === "coach" ? "" : "btn-go"}`}>{busy === plan ? "Opening checkout" : plan === "first_game" ? `Get First-Game Pass — ${price}` : `Get ${plan === "athlete" ? "All-Season" : plan === "team" ? "Single Team" : "Full Program"}`}</button>
+      <div className="mt-auto grid gap-1"><button type="button" disabled={!!busy} onClick={() => go(plan, "year")} className={`btn ${top ? "border-white bg-white text-ink hover:border-white hover:bg-white/90" : role === "coach" ? "" : "btn-go"}`}>{busy === plan ? "Opening checkout" : plan === "first_game" ? `Get First-Game Pass, ${price}` : `Get ${plan === "athlete" ? "All-Season" : plan === "team" ? "Single Team" : "Full Program"}`}</button>
         {month && <button type="button" disabled={!!busy} onClick={() => go(plan, "month")} className={`min-h-9 cursor-pointer text-sm underline underline-offset-2 ${top ? "text-white" : "text-dim hover:text-chalk"}`}>Or pay {month} monthly</button>}</div>
     </article>);
   return <div className="grid gap-4">

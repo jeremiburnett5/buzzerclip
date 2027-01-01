@@ -30,13 +30,12 @@ export function Compare() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("0"), rival = Number(tab);
   const last = ROWS.length - 1;
   return (
-    <section id="compare" aria-labelledby="compare-title" className="bg-[#F4F4F5] text-[#09090B]">
-      <div className="wrap py-14 md:py-24 lg:py-28">
-        <p className="font-medium text-[#52525B]">Tapd vs. the old way</p>
-        <h2 id="compare-title" className="display mt-3">More than a highlight tool. A fraction of the price.</h2>
+    <section id="compare" aria-labelledby="compare-title" className="tone-light">
+      <div className="wrap py-16 md:py-24 lg:py-28">
+        <h2 id="compare-title" className="poster max-w-4xl text-[clamp(2.6rem,6vw,4.8rem)] leading-[0.88] uppercase">More than a highlight tool. A fraction of the price.</h2>
 
         <div className="mt-7 md:hidden">
-          <div className="rounded-lg bg-ink"><Segmented label="Compare Tapd with" options={TABS} value={tab} onPick={setTab} className="[&_button]:px-1" /></div>
+          <div className="bg-[#0a0a0a] text-[#f6f1ea]"><Segmented label="Compare Tapd with" options={TABS} value={tab} onPick={setTab} className="[&_button]:px-1" /></div>
           <table aria-label={`Tapd compared with ${RIVALS[rival]}`} className="mt-4 w-full table-fixed border-separate border-spacing-0 text-left">
             <thead><tr><th scope="col" className="rounded-t-lg bg-accent px-3.5 py-3.5 text-lg leading-tight font-bold tracking-[-0.02em] text-white">Tapd</th>
               <th scope="col" className="px-3.5 py-3.5 align-bottom text-lg leading-tight font-bold tracking-[-0.02em]">{RIVALS[rival]}</th></tr></thead>

@@ -22,7 +22,7 @@ export default function Landing() {
       <Hero page={page} reel={s.reel} albums={albums} name={s.player?.name ?? "Marcus Hill"} line={`${s.looks.height} ${s.looks.position} · ${s.looks.gpa} GPA`} />
       <Mission />
       <Breakdown page={page} />
-      <Recruiting s={s} page={page} />
+      <Recruiting page={page} />
       <CoachSection room={s.game ? `/games/${s.game.id}` : "/dashboard?role=coach"} />
       <Audience />
       <SportPicker />

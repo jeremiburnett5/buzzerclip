@@ -1,7 +1,6 @@
 import Link from "next/link";
+import { Phone } from "@/components/devices";
 import { Levels } from "@/components/levels";
-import { Depth } from "@/components/motion";
-import { Photo } from "@/components/photo";
 import { SampleReel } from "@/components/sample-reel";
 import { SiteShell } from "@/components/site-shell";
 import { StartLink } from "@/components/start-link";
@@ -23,26 +22,35 @@ export default async function Parents({ searchParams }: PageProps<"/parents">) {
   const cta = <StartLink role="player" utm={utm}>Get Their Highlight Reel</StartLink>;
   return (
     <SiteShell plain>
-      <section className="overflow-hidden bg-ink"><div className="wrap grid items-center gap-10 pt-3 pb-12 md:pt-8 md:pb-16 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
-        <div>
-          <h1 className="poster text-[clamp(2.7rem,6vw,5.4rem)] leading-[0.92] text-balance uppercase">Your kid has the talent. College coaches just haven&apos;t seen it.</h1>
-          <p className="mt-4 max-w-xl text-lg leading-relaxed text-dim md:mt-6">Send Tapd their full game. Get back a highlight reel with their best plays, their name, and music, plus a recruiting page to send to college coaches.</p>
-          <div className="mt-6">{cta}</div>
-          <p className="mt-3 font-medium">First game free to upload. {game} for the finished reels.</p>
-          <p className="mt-1 text-sm text-dim">Highlights ready within an hour. Live for basketball, girls and boys.</p>
+      <section className="relative isolate overflow-hidden bg-[#0a0a0a]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/athletes/girls-basketball-team-huddle-1280.webp" srcSet="/images/athletes/girls-basketball-team-huddle-640.webp 640w, /images/athletes/girls-basketball-team-huddle-1280.webp 1280w" sizes="100vw" alt="A basketball team in a huddle before a game" className="hero-shot absolute inset-0 -z-10 size-full object-cover object-[50%_40%]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(10,10,10,.35),rgba(10,10,10,.92))]" />
+        <div className="wrap grid items-end gap-10 pt-10 pb-12 lg:grid-cols-[1.2fr_18rem] lg:pb-16">
+          <div>
+            <h1 className="poster text-[clamp(3.1rem,9vw,6rem)] leading-[0.86] text-balance uppercase">Your kid has the talent. College coaches just haven&apos;t seen it.</h1>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#f6f1ea]">Send Tapd their full game. Get back a highlight reel with their best plays, their name, and music, plus a recruiting page to send to college coaches.</p>
+            <div className="mt-6">{cta}</div>
+            <p className="mt-3 font-medium">First game free to upload. {game} for the finished reels.</p>
+            <p className="mt-1 text-sm text-[#f6f1ea]">Highlights ready within an hour. Live for basketball, girls and boys.</p>
+          </div>
+          <div><Phone><SampleReel id={s.reel} framed /></Phone><p className="mt-3 text-center text-sm font-semibold">Sample reel</p></div>
         </div>
-        <div className="relative isolate py-6"><Photo eager name="athletes/girls-basketball-team-huddle" alt="A basketball team in a huddle before a game" at="50% 40%" deep className="absolute! inset-0" />
-          <Depth by={-10} className="relative mx-auto w-[68%] max-w-[19rem]"><SampleReel id={s.reel} /></Depth></div>
-      </div></section>
-      <section className="bg-band"><div className="wrap py-14 md:py-20"><h2 className="display">One full game in. A reel worth sending out.</h2>
-        <ol className="mt-8 grid gap-8 lg:grid-cols-3">{STEPS.map(([t, x], i) => <li key={t}><span className="num text-sm text-dim">{i + 1}</span><h3 className="mt-2 text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-dim">{x}</p></li>)}</ol>
+      </section>
+      <section className="tone-light"><div className="wrap py-16 md:py-24"><h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">One full game in. A reel worth sending out.</h2>
+        <ol className="mt-10 grid gap-8 lg:grid-cols-3">{STEPS.map(([t, x], i) => <li key={t} className="border-t-2 border-[#161310] pt-4"><span className="poster text-4xl text-[#c2410c]">{i + 1}</span><h3 className="mt-2 text-xl font-semibold">{t}</h3><p className="mt-2 leading-relaxed text-[#3d3832]">{x}</p></li>)}</ol>
         {s.player && <p className="mt-8"><Link href={`/p/${s.player.slug}?preview=1`} className="font-semibold underline underline-offset-4">See a sample recruiting page</Link></p>}</div></section>
-      <section className="bg-ink"><div className="wrap py-14 md:py-20"><h2 className="display">Every level of college. Not just D1.</h2><p className="mt-4 mb-8 max-w-2xl text-lg leading-relaxed text-dim">No one can promise a scholarship. We can give your kid everything they need to get seen and go after one.</p><Levels /></div></section>
-      <section className="bg-band"><div className="wrap py-14 md:py-20"><div className="grid overflow-hidden rounded-xl bg-panel lg:grid-cols-[1fr_1.3fr]"><Photo name="athletes/family-bonding-with-football" alt="A family smiling together with a football" at="50% 35%" className="aspect-[3/2] rounded-none border-0 lg:aspect-auto" /><div className="p-6 sm:p-10">
-        <h2 className="display">We believe in your kid. Let&apos;s make college coaches see it.</h2>
-        <dl className="mt-7 grid gap-6 sm:grid-cols-2"><div><dt className="font-semibold">One game</dt><dd><span className="poster text-7xl leading-none">{game}</span> <span className="text-dim">one time</span></dd></div>
-          <div><dt className="font-semibold">All season</dt><dd><span className="poster text-7xl leading-none">$9.92</span> <span className="text-dim">/mo, billed {season}</span></dd></div></dl>
-        <p className="my-6 text-dim">Free to upload your first game, with no card. If the first reel isn&apos;t worth sending to a coach, request a full refund within 7 days. Automatic clipping has a monthly limit.</p>{cta}</div></div></div></section>
+      <section className="bg-[#0a0a0a]"><div className="wrap py-16 md:py-24"><h2 className="poster text-[clamp(2.6rem,6vw,4.6rem)] leading-[0.88] uppercase">Every level of college. Not just D1.</h2><p className="mt-4 mb-8 max-w-2xl text-lg leading-relaxed text-dim">No one can promise a scholarship. We can give your kid everything they need to get seen and go after one.</p><Levels /></div></section>
+      <section className="tone-light"><div className="wrap grid items-center gap-10 py-16 md:py-24 lg:grid-cols-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/athletes/family-bonding-with-football-1280.webp" alt="A family smiling together with a football" className="aspect-[4/3] w-full object-cover object-[50%_35%]" />
+        <div>
+          <h2 className="poster text-[clamp(2.6rem,5vw,4.4rem)] leading-[0.88] uppercase">We believe in your kid. Let&apos;s make college coaches see it.</h2>
+          <dl className="mt-8 grid gap-6 sm:grid-cols-2"><div><dt className="font-semibold">One game</dt><dd><span className="poster text-7xl leading-none">{game}</span> <span className="text-[#4e463e]">one time</span></dd></div>
+            <div><dt className="font-semibold">All season</dt><dd><span className="poster text-7xl leading-none">$9.92</span> <span className="text-[#4e463e]">/mo, billed {season}</span></dd></div></dl>
+          <p className="my-6 text-[#3d3832]">Free to upload your first game, with no card. If the first reel isn&apos;t worth sending to a coach, request a full refund within 7 days. Automatic clipping has a monthly limit.</p>{cta}
+        </div>
+      </div></section>
     </SiteShell>
   );
 }
