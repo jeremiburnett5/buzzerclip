@@ -9,9 +9,10 @@
     "lint": "eslint",
     "dev:phone": "next dev --experimental-https -H 0.0.0.0 -p 3100",
     "seed": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",
+    "sample:build": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-sample.mjs",
     "start:demo": "node scripts/demo-server.mjs",
     "beats": "node scripts/make-beats.mjs",
-    "test:e2e": "node scripts/e2e.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-autoclip.mjs",
+    "test:e2e": "node scripts/e2e.mjs && node scripts/e2e-site.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/e2e-autoclip.mjs",
     "eval:autoclip": "node --env-file-if-exists=.env.local --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/eval-autoclip.mjs",
     "coaches": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/import-coaches.mjs"
   },

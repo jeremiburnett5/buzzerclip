@@ -27,6 +27,19 @@ export async function recover() {
   }
   resumeExports(TRIES);
   resumeClips(TRIES);
+  watchFollowups();
+}
+
+const FOLLOW_EVERY = Number(process.env.TAPD_FOLLOWUP_EVERY_MS) > 0 ? Number(process.env.TAPD_FOLLOWUP_EVERY_MS) : 15 * 60 * 1000;
+let watching = false;
+
+/** Catch up on start, then check again while the server stays up. A second call does not start another timer. */
+function watchFollowups() {
+  const tick = () => { void import("./send").then((m) => m.runFollowups()).catch((e) => console.warn("[outreach]", (e as Error).message)); };
+  tick();
+  if (watching) return;
+  watching = true;
+  setInterval(tick, FOLLOW_EVERY).unref();
 }
 
 /** Clears half-made files. Uploads that stopped partway stay for two days, so they can still be finished. */

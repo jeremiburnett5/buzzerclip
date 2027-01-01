@@ -50,7 +50,7 @@ function Card({ c, game, players, onChange }: { c: Candidate; game: Game; player
           className={`num h-10 min-w-11 cursor-pointer rounded-md px-2.5 transition-colors ${c.player_id === (p?.id ?? null) ? "bg-chalk text-ink" : "bg-white/7 hover:bg-white/14"}`}>{p?.jersey ?? "None"}</button>)}</div></div>
       <div className="grid grid-cols-2 gap-2">
         {(["drop", "keep"] as const).map((r) => <button key={r} type="button" aria-pressed={c.review === r} onClick={() => onChange({ review: c.review === r ? "" : r })}
-          className={`btn h-13 ${r === "keep" ? "aria-pressed:border-accent aria-pressed:bg-accent" : "aria-pressed:bg-white/14"}`}>{r === "keep" ? (c.review === r ? "Kept" : "Keep") : c.review === r ? "Dropped" : "Drop"}</button>)}
+          className={`btn h-13 ${r === "keep" ? "aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-[#0a0a0a]" : "aria-pressed:bg-white/14"}`}>{r === "keep" ? (c.review === r ? "Kept" : "Keep") : c.review === r ? "Dropped" : "Drop"}</button>)}
       </div>
     </li>
   );

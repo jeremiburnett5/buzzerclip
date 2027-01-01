@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   if (demo()) return fail("This is a view-only demo, so there are no accounts to sign in to.", 403);
   const b = await req.json().catch(() => ({})), email = str(b.email, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Check the email address.");
-  if (!canMail()) return fail("Tapd can't send email yet.", 503, "setup");
+  if (!canMail()) return fail("We can't email reset links just yet. Send us a message from the Contact page and we'll help you back in.", 503, "setup");
   // After the answer has gone, so how long it takes doesn't give away who has an account.
   after(async () => {
     const user = findUser(email), token = user && newReset(user.id);

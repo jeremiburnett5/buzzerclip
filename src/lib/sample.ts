@@ -1,33 +1,33 @@
 import "server-only";
 import type { AlbumClip } from "./albums";
-import { all, one } from "./db";
-import { matchPrograms, mixDivisions } from "./match";
-import type { ScoutLabel } from "./sports";
-import type { Game, Player, Program, Tag } from "./types";
+import { one } from "./db";
+import { centralPlays } from "./sample-film";
+import { AUTO, topPlayers } from "./scouting";
+import { trySample } from "./sample-install";
+import type { Game, Player } from "./types";
 
-/** The made-up player the home page shows off. Only ever the demo team, never a real player. */
+/** The made-up player the site shows off, and the sample game. Only ever the sample team, never a real player. */
 export function sample() {
+  trySample();
   const player = one<Player>("SELECT * FROM players WHERE team_id='demo-team' AND jersey='3'");
-  const game = player && one<Game>("SELECT * FROM games WHERE team_id='demo-team' AND status='ready' ORDER BY created_at DESC");
-  const looks = { height: `6'2"`, position: "PG", gpa: 3.8, state: "VA", squad: "men" as const };
-  const matches = matchPrograms(player ?? looks, all<Program>("SELECT * FROM programs"));
+  const game = player && one<Game>("SELECT * FROM games WHERE id='sample-game' AND status='ready'");
   return {
-    player, game, reel: player && one<{ id: string }>("SELECT id FROM reels WHERE player_id=? AND kind='social' AND status='ready' ORDER BY created_at DESC", player.id)?.id, looks: player ?? looks,
-    tags: game ? all<Tag & { jersey: string | null }>("SELECT t.*, p.jersey FROM tags t LEFT JOIN players p ON p.id=t.player_id WHERE game_id=? ORDER BY t", game.id) : [],
-    top: mixDivisions(matches).slice(0, 5),
+    player, game, reel: player && one<{ id: string }>("SELECT id FROM reels WHERE player_id=? AND kind='social' AND status='ready' ORDER BY created_at DESC", player.id)?.id,
+    looks: player ?? { height: `5'9"`, position: "PG", gpa: 3.8 },
   };
 }
 
-/** Plays for the albums preview where the sample game isn't set up: seconds, play, jersey. */
-const PLAYS = [[12, "three", "3"], [30, "finish", "11"], [48, "three", "5"], [59, "turnover", "11"], [73, "steal", "3"], [77, "finish", "3"], [88, "three", "23"], [116, "finish", "5"], [136, "steal", "11"], [141, "finish", "11"], [183, "turnover", "5"], [192, "three", "3"]] as const;
-
-/** The sample game sorted the way an opponent's film is. A basket right after a steal counts as a fast break. */
+/** The sample game sorted the way an opponent's film is, as the scouting page would show it. */
 export function sampleAlbums(s: ReturnType<typeof sample>): AlbumClip[] {
-  const plays = s.game ? s.tags.map((x) => ({ t: x.t, type: x.type as string, jersey: x.jersey ?? "", start: x.start, end: x.end })) : PLAYS.map(([t, type, jersey]) => ({ t, type: type as string, jersey: jersey as string, start: t - 4, end: t + 3 }));
-  return plays.flatMap((x, i): AlbumClip[] => {
-    const basket = ["three", "finish", "big"].includes(x.type), quick = basket && plays.some((y) => y.type === "steal" && x.t > y.t && x.t - y.t <= 8);
-    const labels: ScoutLabel[] = basket ? quick ? ["scoring", "fastbreak"] : ["scoring"] : x.type === "turnover" ? ["turnover"] : [];
-    return labels.length ? [{ id: `sample-${i}`, opponent_id: "sample", game_id: s.game?.id ?? "", t: x.t, start: x.start, end: x.end, labels, shot: basket ? (x.type === "three" ? "three" : "rim") : "", turnover: basket ? "" : i % 2 ? "bad pass" : "lost ball", result: quick ? "made" : "",
-      jersey: x.jersey, confidence: 1, note: "", private_note: "", starred: 0, unsure: 0, source: "ai", tag_id: null, title: "Sample game", date: "", length: s.game?.duration ?? 240 }] : [];
+  return centralPlays().map((p, i) => ({ id: `sample-${i}`, opponent_id: "sample", game_id: s.game?.id ?? "", t: p.t, start: p.start, end: p.end, labels: p.labels, shot: p.shot, turnover: p.turnover,
+    result: "", jersey: p.jersey, confidence: 1, note: "", private_note: "", starred: 0, unsure: 0, source: "ai", tag_id: null, title: "Sample game", date: "", length: s.game?.duration ?? 92 }));
+}
+
+export type Tile = { id: string; name: string; n: number; what: string };
+/** The four albums coaches ask for first, with how much is in each. */
+export function albumTiles(clips: AlbumClip[]): Tile[] {
+  return AUTO.filter((a) => ["scoring", "turnover", "fastbreak", "top"].includes(a.id)).sort((a, b) => Number(a.id === "top") - Number(b.id === "top")).flatMap((a) => {
+    const n = a.label ? clips.filter((c) => c.labels.includes(a.label)).length : topPlayers(clips).players.length;
+    return n ? [{ id: a.id, name: a.name, n, what: a.label ? "clip" : "player" }] : [];
   });
 }

@@ -5,7 +5,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   // The media folder is runtime data, not something to trace into the build.
-  outputFileTracingExcludes: { "/*": ["./data/**", "./.testdata/**"] },
+  outputFileTracingExcludes: { "/*": ["./data/**", "./.testdata/**", "./public/demo/**"] },
+  // The sample team is read at startup, so it has to travel with the build.
+  outputFileTracingIncludes: { "/*": ["./sample/**"] },
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
   },

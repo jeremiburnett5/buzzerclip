@@ -23,6 +23,7 @@ export type AlbumChoice = { url: string; name: string; opponent: string };
 /** `shared` is where the film plays from on a view-only link. With it, everything that changes the game is left out. */
 export function Workspace({ shared, initial, initialTags, players, find, albums = null, player = null, heading, menu, sample }:
   { shared?: string; initial: Game; initialTags: Tag[]; players: Player[]; find: Find | null; albums?: AlbumChoice[] | null; player?: string | null; heading: React.ReactNode; menu: React.ReactNode; sample: boolean }) {
+  const locked = !!shared || sample;
   const [game, setGame] = useState(initial);
   const [tags, setTags] = useState(initialTags);
   const [who, setWho] = useState(player);                     // player the next tag goes to
@@ -106,7 +107,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input,select,textarea") || document.querySelector("dialog[open]")) return;
       const v = video.current!;
       const k = PLAY_TYPES.find((p) => p.key === e.key);
-      if (k) { if (shared) return; if (!e.repeat) add(k.id); }
+      if (k) { if (locked) return; if (!e.repeat) add(k.id); }
       else if (e.key === "ArrowLeft") v.currentTime -= e.shiftKey ? 1 : 5;
       else if (e.key === "ArrowRight") v.currentTime += e.shiftKey ? 1 : 5;
       else if (e.key === " " && !(e.target as HTMLElement).closest("button,a,video,summary")) { if (v.paused) v.play(); else v.pause(); }
@@ -115,7 +116,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [add, game.status, shared]);
+  }, [add, game.status, locked]);
 
   const share = () => setSharing(true);
   const score = () => { video.current?.pause(); setBox(true); };
@@ -124,10 +125,10 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
     <header className="relative z-20 mb-3 flex items-center gap-x-4 gap-y-3 md:flex-wrap lg:mb-4">
       <div className="min-w-0 flex-1 md:min-w-48">{heading}</div>{children}
       <div className="ml-auto flex shrink-0 gap-2">
-        {game.status === "ready" && <><button type="button" className={`btn btn-sm ${shared ? "" : "max-md:hidden"}`} onClick={score}>Box Score</button>{!shared && <button type="button" className="btn btn-sm max-md:hidden" onClick={share}>Share with Team</button>}</>}
-        {!shared && <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
+        {game.status === "ready" && <><button type="button" className={`btn btn-sm ${locked ? "" : "max-md:hidden"}`} onClick={score}>Box Score</button>{!locked && <button type="button" className="btn btn-sm max-md:hidden" onClick={share}>Share with Team</button>}</>}
+        {!locked && <details className="relative shrink-0"><summary className="btn btn-sm list-none" aria-label="More game options"><Dots /></summary>
           <div className="panel absolute right-0 z-10 mt-1 grid gap-2 bg-raise p-2">
-            {game.status === "ready" && <><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); score(); }}>Box Score</button><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); share(); }}>Share with Team</button></>}
+            {game.status === "ready" && <><button type="button" className="btn md:hidden" onClick={(e) => { shut(e); score(); }}>Box Score</button>{!sample && <button type="button" className="btn md:hidden" onClick={(e) => { shut(e); share(); }}>Share with Team</button>}</>}
             {menu}</div></details>}</div>
       {sharing && <ShareLink game={game.id} title={game.title} sample={sample} onClose={() => setSharing(false)} />}
       {box && <BoxScore title={game.title} tags={tags} players={players} onClose={() => setBox(false)} />}
@@ -150,6 +151,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
 
   // Film close to 16:9 fills the frame. Taller film, such as upright phone video, is shown whole over a blurred copy of itself.
   const film = shared ?? `/media/game/${game.id}`, poster = `${film}?poster`;
+  const viewOnly = locked;
   const shape = game.width / game.height, wide = shape > 1.6 && shape < 2;
   const cur = tags.find((t) => t.id === playing);
   const step = RULER.find((s) => game.duration / s <= 9) ?? 1800;
@@ -169,7 +171,8 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
 
   return (
     <div data-studio>
-    {bar(!shared && <Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {bar(!viewOnly && <Export key={who ?? "team"} sample={sample} players={players} tags={tags} initial={who ?? ""} open={sheet} onBuild={() => video.current?.pause()} />)}
+    {game.error && <p className="panel mb-4 p-4 text-dim" role="status">{game.error}</p>}
     {find && <FindStatus game={game} find={find} query={player ? `?player=${player}` : ""} />}
     {/* The clip list is 380 or 420px. In a short window it widens instead, so the film shrinks and the play buttons stay on screen. */}
     <div className="grid grid-cols-1 items-start gap-4 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_max(380px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))] xl:grid-cols-[minmax(0,1fr)_max(420px,calc(100%-1.5rem-max(34rem,(100dvh-20rem)*16/9)))]">
@@ -196,7 +199,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
             <button type="button" className={CONTROL} onClick={fullscreen} aria-label="Full screen"><Full /></button>
           </div>
 
-          {!shared && <div className="col-span-full grid gap-2.5 p-3 lg:order-3 lg:border-t lg:border-line" aria-label="Tag a play">
+          {!viewOnly && <div className="col-span-full grid gap-2.5 p-3 lg:order-3 lg:border-t lg:border-line" aria-label="Tag a play">
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Player for the next tag">
               {[null, ...players].map((p) => <button key={p?.id ?? "team"} type="button" role="radio" aria-checked={who === (p?.id ?? null)} title={p?.name ?? "No player"} aria-label={p ? `#${p.jersey} ${p.name}` : "Team, no player"}
                 onClick={() => setWho(p?.id ?? null)}
@@ -235,7 +238,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
               <option value="">All players</option>{players.map((p) => <option key={p.id} value={p.id}>#{p.jersey} {p.name}</option>)}{tags.some((t) => !t.player_id) && <option value="none">No player</option>}</select>
             <select aria-label="Play type" className="field min-w-0 flex-1 text-sm" value={fType} onChange={(e) => setFType(e.target.value as PlayType | "")}>
               <option value="">All plays</option>{BUTTONS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-            <button className={`btn w-11 shrink-0 px-0 ${fStar ? "border-accent bg-accent" : ""}`} aria-label="Starred only" title="Starred only" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} /></button>
+            <button className={`btn w-11 shrink-0 px-0 ${fStar ? "border-accent bg-accent text-[#0a0a0a]" : ""}`} aria-label="Starred only" title="Starred only" aria-pressed={fStar} onClick={() => setFStar(!fStar)}><Star on={fStar} /></button>
           </div>
           <button className="btn btn-sm" disabled={!shown.length} onClick={() => play(shown)}><Play />Play {shown.length} {shown.length === 1 ? "clip" : "clips"}</button>
         </div>
@@ -253,7 +256,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
                     <span className="min-w-0 flex-1 py-1 text-sm leading-tight break-words text-dim">{t.note || p?.name}{t.source === "ai" && " (AI)"}</span>
                     <span className="stat text-sm text-dim">{clock(t.t)}</span>
                   </button>
-                  {shared ? <span className={`grid h-11 w-9 shrink-0 place-items-center text-accent-hi ${t.starred ? "" : "invisible"}`} title="Starred"><Star on /></span> : <><button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
+                  {viewOnly ? <span className={`grid h-11 w-9 shrink-0 place-items-center text-accent-hi ${t.starred ? "" : "invisible"}`} title="Starred"><Star on /></span> : <><button aria-label={t.starred ? "Remove star" : "Star this play"} aria-pressed={!!t.starred} onClick={() => patch(t.id, { starred: t.starred ? 0 : 1 })}
                     className={`grid h-11 w-9 cursor-pointer place-items-center ${t.starred ? "text-accent-hi" : "text-dim hover:text-chalk"}`}><Star on={!!t.starred} /></button>
                   <button aria-label="Edit or delete this play" aria-expanded={open === t.id} onClick={() => setOpen(open === t.id ? null : t.id)} className="grid h-11 w-9 cursor-pointer place-items-center text-dim hover:text-chalk"><Dots /></button></>}
                 </div>
@@ -284,7 +287,7 @@ export function Workspace({ shared, initial, initialTags, players, find, albums 
         {find && <FindPlays game={game} find={find} player={!!player && !find.opponents} onStart={() => setGame({ ...game, ai_status: "running", ai_message: "Starting" })} />}
       </aside>
 
-      {!shared && <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-line bg-band px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+      {!viewOnly && <div data-bottom-bar className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t border-line bg-band px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
         <button type="button" className="btn aria-pressed:bg-white/14" aria-pressed={!sheet} onClick={() => { setSheet(false); stage.current?.scrollIntoView({ block: "start" }); }}>Tag</button>
         <button type="button" className="btn btn-go" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>Export Reels</button></div>}
     </div>

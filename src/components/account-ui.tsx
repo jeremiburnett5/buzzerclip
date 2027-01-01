@@ -74,12 +74,12 @@ export function AccountMenu({ role, app }: { role?: Role | null; app?: boolean }
   }, [open]);
   if (!user) return <div className="flex shrink-0 items-center gap-1 sm:gap-3">
     <Link href="/login" className="px-2 py-3 text-sm font-semibold whitespace-nowrap text-chalk/75 hover:text-chalk sm:text-base">Sign in</Link>
-    <Link href={authUrl("signup", { role: role ?? undefined })} className="btn btn-go btn-sm sm:h-10">Get Started</Link></div>;
+    <Link href={authUrl("signup", { role: role ?? undefined })} className="btn btn-go btn-sm h-11">Get Started</Link></div>;
   const item = "flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left font-medium hover:bg-white/8";
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" aria-expanded={open} aria-controls="account-menu" aria-label={`Account: ${user.email}`} onClick={() => setOpen(!open)}
-        className="grid size-9 cursor-pointer place-items-center rounded-full bg-accent font-semibold text-white transition-colors hover:bg-accent-hi">{[...user.name][0]?.toUpperCase()}</button>
+        className="grid size-9 cursor-pointer place-items-center rounded-full bg-accent font-semibold text-[#0a0a0a] transition-colors hover:bg-accent-hi">{[...user.name][0]?.toUpperCase()}</button>
       {open && <div id="account-menu" className="absolute top-full right-0 z-40 mt-2 w-64 rounded-lg border border-white/10 bg-raise p-1.5 text-sm shadow-2xl shadow-black">
         <div className="mb-1.5 border-b border-white/10 px-3 pt-2 pb-3"><p className="truncate font-semibold" title={user.email}>{user.email}</p><p className="mt-0.5 text-dim">{planName(user.plan)} plan</p></div>
         {app ? <div className="sm:hidden">{(["player", "coach"] as const).map((r) => <Link key={r} href={`/dashboard?role=${r}`} className={item} onClick={() => setOpen(false)}>{r === "player" ? "Player view" : "Coach view"}</Link>)}</div>

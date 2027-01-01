@@ -2,6 +2,8 @@ import { contactOf, lastName } from "./contact";
 import { playType, type Player, type Program } from "./types";
 
 export const MAX_WORDS = 74;
+/** Added under the approved email when it goes out again after about 7 and 14 days. */
+export const FOLLOW_UP = "Just checking you saw my film. Happy to send a full game if that's useful.";
 export const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
 /** A short note in the player's own voice: film first, facts, one question. */
