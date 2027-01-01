@@ -33,5 +33,5 @@ services:
         sync: false
       - key: RESEND_FROM_EMAIL
         sync: false
-      - key: SUPPORT_EMAIL
+      - key: TAPD_OWNER_EMAIL
         sync: false

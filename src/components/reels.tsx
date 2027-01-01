@@ -39,19 +39,19 @@ export function Studio({ player, plays, initial, sample }: { player: Player; pla
               <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                 <div><p className="font-semibold">{NAME[r.kind]}</p><p className="text-sm text-dim">{r.kind === "coach" ? "16:9" : "9:16"}, {r.clip_count} {r.clip_count === 1 ? "clip" : "clips"}{r.duration ? `, ${clock(r.duration)}` : ""}</p></div>
                 <div className="flex gap-2">{r.status === "ready" && <a className="btn btn-sm" href={`/media/reel/${r.id}?download`}>Download</a>}
-                  {(r.status === "ready" || r.status === "failed") && <span onClick={() => setTimeout(load, 400)}><DeleteButton url={`/api/reels/${r.id}`} what="reel" /></span>}</div>
+                  {!sample && (r.status === "ready" || r.status === "failed") && <span onClick={() => setTimeout(load, 400)}><DeleteButton url={`/api/reels/${r.id}`} what="reel" /></span>}</div>
               </div>
             </li>
           ))}
         </ul>
       </section>
       <aside className="grid gap-6">
-        <section className="panel grid gap-3 p-5">
+        {!sample && <section className="panel grid gap-3 p-5">
           <h2 className="h2">Make a reel</h2>
           <p className="text-sm text-dim">{plays} {plays === 1 ? "play" : "plays"} tagged. You choose the plays, trims, framing and music next.</p>
           <button type="button" className="btn btn-go" disabled={!plays} onClick={() => setBuilding("coach")}>Make 16:9 Coach Reel</button>
           <button type="button" className="btn btn-go" disabled={!plays} onClick={() => setBuilding("social")}>Make 9:16 Social Reel</button>
-        </section>
+        </section>}
         <section className="panel p-5">
           <h2 className="h2 mb-3">Recruiting page</h2>
           <p className="mb-4 text-sm text-dim">Shows the newest coach reel, bio and play counts to anyone with the link.</p>

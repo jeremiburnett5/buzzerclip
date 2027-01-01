@@ -6,6 +6,10 @@ import { fail, sendFile } from "@/lib/http";
 
 export async function GET(req: Request, ctx: RouteContext<"/media/[kind]/[id]">) {
   const { kind, id } = await ctx.params;
+  // While a recruiting page is down, its photo and reels are only for the owner too.
+  const off = kind === "photo" ? one<{ id: string }>("SELECT id FROM players WHERE id=? AND hidden_at IS NOT NULL", id)
+    : kind === "reel" ? one<{ id: string }>("SELECT p.id FROM players p JOIN reels r ON r.player_id=p.id WHERE r.id=? AND p.hidden_at IS NOT NULL", id) : undefined;
+  if (off) { const no = await deny("player", off.id, "read"); if (no) return no; }
   if (kind === "photo") return one("SELECT id FROM players WHERE id=? AND photo>0", id) ? sendFile(req, path.join(dirs.photos, `${id}.jpg`), "image/jpeg") : fail("Not found", 404);
   // A song someone uploaded is only for them.
   if (kind === "song") return await deny("player", id, "read") ?? (one("SELECT player_id FROM songs WHERE player_id=?", id) ? sendFile(req, path.join(dirs.songs, `${id}.m4a`), "audio/mp4") : fail("Not found", 404));

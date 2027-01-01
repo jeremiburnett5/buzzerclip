@@ -74,27 +74,10 @@ The beats in `public/audio/beats/` were written for Tapd as code, with no sample
 ## Photos
 
 The photos in `public/images/` are from Pexels, used under the Pexels License (https://www.pexels.com/license/).
-The people in them have no connection to Tapd, and the sample players are made up.
+The people in them have no connection to Tapd, and the sample player is made up.
 
 - `hero-dunk.jpg`: https://www.pexels.com/photo/34014534/
 - `film-room.jpg`: https://www.pexels.com/photo/30053813/
 - `game-action.jpg`: https://www.pexels.com/photo/30986365/
-- `athlete-portrait.jpg` (cropped): https://www.pexels.com/photo/a-teenage-girl-holding-a-basketball-13340878/
+- `athlete-portrait.jpg`: https://www.pexels.com/photo/3764203/
 - `social-action.jpg`: https://www.pexels.com/photo/31788951/
-
-## Sample film
-
-The sample game, the sample reels and the scouting screenshots use stock clips from Pexels, under the same license.
-The people in them have no connection to Tapd. Their names, teams, numbers and stats in the sample are made up.
-The clips themselves are not in this repository. Betting signs in clips 09 and 10 are cropped out or painted over.
-
-- 01: https://www.pexels.com/video/intense-outdoor-basketball-game-with-teams-34912462/ (Samar Layek)
-- 02: https://www.pexels.com/video/exciting-outdoor-basketball-game-in-action-34940658/ (Samar Layek)
-- 05: https://www.pexels.com/video/outdoor-women-s-basketball-game-on-sunny-day-34890449/ (Samar Layek)
-- 06: https://www.pexels.com/video/exciting-outdoor-basketball-game-with-team-action-34890451/ (Samar Layek)
-- 07: https://www.pexels.com/video/intense-outdoor-basketball-game-with-teams-34848789/ (Samar Layek)
-- 08: https://www.pexels.com/video/outdoor-high-school-basketball-game-action-35064153/ (Saulo Nulo)
-- 09: https://www.pexels.com/video/juego-de-basketball-27129310/ (Carlo Aldair Ayala Avalos)
-- 10: https://www.pexels.com/video/basket-27055887/ (Carlo Aldair Ayala Avalos)
-- 11: https://www.pexels.com/video/female-basketball-player-shooting-the-ball-6777266/ (cottonbro studio)
-- 12: https://www.pexels.com/video/female-basketball-player-game-winning-layup-6777198/ (cottonbro studio)

@@ -2,11 +2,30 @@ import "server-only";
 import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { demo, env } from "./env";
 import { PROGRAMS } from "./catalog";
 
-export const DATA_DIR = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
+/** The app folder can be read-only on a host. Keep the database somewhere the server can write. */
+function openDataDir() {
+  const wanted = path.resolve(/* turbopackIgnore: true */ env("DATA_DIR") || "data");
+  try {
+    fs.mkdirSync(wanted, { recursive: true });
+    const probe = path.join(wanted, ".write-check");
+    fs.writeFileSync(probe, "");
+    fs.unlinkSync(probe);
+    return wanted;
+  } catch {
+    const fallback = path.join(os.tmpdir(), "tapd-data");
+    fs.mkdirSync(fallback, { recursive: true });
+    process.env.TAPD_DATA_DIR = fallback;
+    console.warn(`[data] ${wanted} is not writable, using ${fallback}`);
+    return fallback;
+  }
+}
+
+export const DATA_DIR = openDataDir();
 export const dirs = {
   games: path.join(DATA_DIR, "games"),
   reels: path.join(DATA_DIR, "reels"),
@@ -98,6 +117,12 @@ CREATE TABLE IF NOT EXISTS shares (
 -- The song a player last uploaded for their reels. The file is songs/<player id>.m4a.
 CREATE TABLE IF NOT EXISTS songs (
   player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, title TEXT NOT NULL);
+-- Small facts the app keeps about itself, like which version of the sample team is in place.
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Messages from the contact form. Only the site's owner can read them.
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, who TEXT NOT NULL, message TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS waitlist (
   email TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 -- Sports people are waiting for. typed is 1 for a sport they wrote in themselves, where the email can be empty.
@@ -179,6 +204,21 @@ CREATE TABLE IF NOT EXISTS album_clips (
   album_id TEXT NOT NULL REFERENCES albums(id) ON DELETE CASCADE, clip_id TEXT NOT NULL REFERENCES scout_clips(id) ON DELETE CASCADE,
   idx INTEGER NOT NULL, PRIMARY KEY (album_id, clip_id));
 -- Videos made from an album. spec is what it takes to start again after a restart, and is emptied once the work ends.
+-- Cost of finding plays in one game, by lane. Never shown to a customer.
+CREATE TABLE IF NOT EXISTS game_costs (
+  game_id TEXT PRIMARY KEY, lane TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+-- The 20-50 programs offered to an athlete. Nothing sends until the list is approved.
+CREATE TABLE IF NOT EXISTS match_picks (
+  player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE, program_id TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+  score INTEGER NOT NULL, approved INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player_id, program_id));
+-- Test-mode outreach. Real sending stays off unless TAPD_OUTREACH_LIVE is on, which this build never sets.
+CREATE TABLE IF NOT EXISTS outreach_log (
+  id TEXT PRIMARY KEY, outreach_id TEXT NOT NULL, player_id TEXT NOT NULL, to_email TEXT NOT NULL, reply_to TEXT NOT NULL,
+  subject TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL, test INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS outreach_optout (
+  email TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS album_exports (
   id TEXT PRIMARY KEY, opponent_id TEXT NOT NULL REFERENCES opponents(id) ON DELETE CASCADE, title TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'queued', progress REAL NOT NULL DEFAULT 0, error TEXT, file TEXT, duration REAL NOT NULL DEFAULT 0,
@@ -193,20 +233,28 @@ function migrate(d: Database.Database) {
     // Set once a First-Game Pass is used on a game.
     ["games", "unlocked", "INTEGER NOT NULL DEFAULT 0"],
     // The ad or link that brought someone, as JSON.
-    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["payments", "refundedAt", "TEXT"],
+    ["users", "utm", "TEXT NOT NULL DEFAULT ''"], ["users", "reviewAt", "TEXT"], ["payments", "refundedAt", "TEXT"],
     // Which checkout a code was used on, and whether it bought a full year.
     ["ambassador_referrals", "paymentId", "TEXT"], ["ambassador_referrals", "yearly", "INTEGER NOT NULL DEFAULT 0"],
     // Who automatic clipping looks for, and the opponent when the film is for scouting.
     ["games", "clip_mode", "TEXT NOT NULL DEFAULT ''"], ["games", "target_jersey", "TEXT NOT NULL DEFAULT ''"], ["games", "target_color", "TEXT NOT NULL DEFAULT ''"],
-    // "fast", "night" or empty for whatever the plan's default is.
+    // "fast", "hour", "night" or empty for whatever the plan's default is.
     ["games", "clip_speed", "TEXT NOT NULL DEFAULT ''"],
+    // A highlight the athlete already had. It skips clipping and goes on the reel and recruiting page.
+    ["games", "highlight_player_id", "TEXT REFERENCES players(id) ON DELETE SET NULL"],
     // What the scoreboard did for a play, and where its player was, as JSON for the closer look.
     ["ai_candidates", "known", "TEXT NOT NULL DEFAULT ''"], ["scout_clips", "known", "TEXT NOT NULL DEFAULT ''"],
     ["games", "opponent_id", "TEXT REFERENCES opponents(id) ON DELETE SET NULL"],
+    // Which uploaded highlight a coach reel was copied from, so the same film isn't added twice.
+    ["reels", "game_id", "TEXT"],
     // The moment a clip freezes on a player, and where they are.
     ["scout_clips", "points", "TEXT NOT NULL DEFAULT ''"], ["tags", "spot_t", "REAL"], ["tags", "spot_x", "REAL"], ["tags", "spot_y", "REAL"], ["tags", "spot_by", "TEXT NOT NULL DEFAULT ''"]])
     if (!(d.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   d.exec("CREATE INDEX IF NOT EXISTS teams_user ON teams(userId); CREATE INDEX IF NOT EXISTS games_opponent ON games(opponent_id)");
+  for (const [col, def] of [["follow_at", "TEXT"], ["opt_token", "TEXT"], ["replied_at", "TEXT"], ["lane", "TEXT NOT NULL DEFAULT ''"],
+    // When the owner read this email and said it can go. Changing the words clears it.
+    ["approved_at", "TEXT"]])
+    if (!(d.pragma("table_info(outreach)") as { name: string }[]).some((c) => c.name === col)) d.exec(`ALTER TABLE outreach ADD COLUMN ${col} ${def}`);
   // Uses are now counted when someone pays. The old table counted new profiles, so only the demo's made-up uses move over.
   if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='referrals'").get())
     d.exec(`INSERT OR IGNORE INTO ambassador_referrals (id,code,plan,amount,createdAt)
@@ -215,7 +263,10 @@ function migrate(d: Database.Database) {
   for (const [col, def] of [["slug", "TEXT"], ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["squad", "TEXT NOT NULL DEFAULT 'men'"],
     // When the photo was last changed, or 0 for none.
     ["photo", "INTEGER NOT NULL DEFAULT 0"],
-    ...["email", "phone", "instagram", "tiktok", "hs_coach", "hs_coach_contact", "aau_coach", "aau_coach_contact"].map((c) => [c, "TEXT NOT NULL DEFAULT ''"])])
+    ...["email", "phone", "instagram", "tiktok", "hs_coach", "hs_coach_contact", "aau_coach", "aau_coach_contact", "parent_email"].map((c) => [c, "TEXT NOT NULL DEFAULT ''"]),
+    ["adult", "INTEGER NOT NULL DEFAULT 0"], ["parent_ok_at", "TEXT"], ["list_ok_at", "TEXT"],
+    // Set when the owner takes the recruiting page down.
+    ["hidden_at", "TEXT"]])
     if (!have.has(col)) d.exec(`ALTER TABLE players ADD COLUMN ${col} ${def}`);
   const set = d.prepare("UPDATE players SET slug=? WHERE id=?");
   for (const p of d.prepare("SELECT id, name FROM players WHERE slug IS NULL").all() as { id: string; name: string }[]) set.run(newSlug(p.name), p.id);

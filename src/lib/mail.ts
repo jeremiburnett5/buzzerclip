@@ -1,9 +1,6 @@
 import "server-only";
 
 const get = (name: string) => process.env[name]?.trim() || null;
-/** Where people can write for help. Shown when the app can't send email itself. */
-export const support = () => get("SUPPORT_EMAIL");
-
 /** The address links in emails start with. Never taken from the request, since whoever sends it could make the link lead to their own site. */
 const NAME = "NEXT_PUBLIC_APP_URL";
 export const mailUrl = () => get(NAME)?.replace(/\/+$/, "") ?? null;

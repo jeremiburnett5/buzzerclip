@@ -5,11 +5,12 @@ import { SIDES, WHO, type Side } from "@/lib/sport-pages";
 import { keptUtm } from "@/lib/utm";
 import { Err, useSubmit } from "./forms";
 
+const PROMISE = "We'll only email you about Tapd. Unsubscribe anytime.";
 const Done = ({ children }: { children: React.ReactNode }) => <p role="status" className="rounded-lg border border-accent-hi/50 bg-accent/15 p-5 text-lg font-semibold">{children}</p>;
 
 function Pick<T extends string>({ label, name, options }: { label: string; name: string; options: readonly (readonly [T, string])[] }) {
   return <fieldset><legend className="label">{label}</legend><div className="grid auto-cols-fr grid-flow-col gap-2">{options.map(([id, text]) =>
-    <label key={id} className="grid h-11 cursor-pointer place-items-center rounded-md border border-white/15 px-2 text-sm font-semibold transition-colors hover:border-white/30 has-checked:border-accent-hi has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent-hi">
+    <label key={id} className="grid h-11 cursor-pointer place-items-center rounded-md border border-white/15 px-2 text-sm font-semibold transition-colors hover:border-white/30 has-checked:border-accent-hi has-checked:bg-accent has-checked:text-[#0a0a0a] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent-hi">
       <input type="radio" name={name} value={id} required defaultChecked={options.length === 1} className="sr-only" />{text}</label>)}</div></fieldset>;
 }
 
@@ -23,10 +24,11 @@ export function EarlyAccess({ sport, name, sides }: { sport: string; name: strin
       const b = Object.fromEntries(new FormData(e.currentTarget));
       go(async () => { await api("/api/waitlist", "POST", { ...b, sport, utm: keptUtm() }); setDone(true); });
     }}>
-      <div><h2 className="text-xl leading-tight font-semibold">Get early access to {name}</h2><p className="mt-1.5 text-dim">Be first in line when {name} goes live. It&apos;s free to join.</p></div>
+      <div><h2 className="text-xl leading-tight font-semibold">Get early access to {name}</h2><p className="mt-1.5 text-dim">It&apos;s free to join.</p></div>
       <Pick label="Which team?" name="side" options={SIDES.filter(([id]) => sides.includes(id))} />
       <Pick label="I'm a" name="who" options={WHO} />
       <label><span className="label">Email</span><input type="email" name="email" required maxLength={200} autoComplete="email" placeholder="you@example.com" className="field h-12" /></label>
+      <p className="text-sm text-dim">{PROMISE}</p>
       <Err>{error}</Err>
       <button className="btn btn-go btn-lg" disabled={busy}>Get Early Access</button>
     </form>
@@ -47,7 +49,7 @@ export function TellUs() {
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><input name="typed" required maxLength={60} aria-label="Your sport" placeholder="Your sport" className="field h-12" />
           <input type="email" name="email" maxLength={200} autoComplete="email" aria-label="Email address (optional)" placeholder="Email (optional)" className="field h-12" />
           <button className="btn h-12 border-white bg-white text-ink hover:border-white hover:bg-white/90" disabled={busy}>Tell Us</button></div>
-        <div className="mt-2 empty:hidden"><Err>{error}</Err></div></form>}
+        <p className="mt-2 text-sm text-dim">{PROMISE}</p><div className="mt-2 empty:hidden"><Err>{error}</Err></div></form>}
     </div>
   );
 }

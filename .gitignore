@@ -41,7 +41,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Real footage for the demo. Kept off GitHub, since it can show real players.
+# The stock clips the sample is built from. Only the finished sample in /sample is committed.
 /public/demo/
 
 # Results from npm run eval:autoclip

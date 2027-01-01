@@ -20,7 +20,7 @@ export function ForgotForm() {
       <Field label="Email" name="email" type="email" required maxLength={200} autoComplete="email" />
       <Err>{error}</Err>
       <button className="btn btn-go" disabled={busy}>{busy ? "Sending" : "Send Link"}</button>
-      <p className="text-center text-sm"><Link href="/login" className="font-semibold underline underline-offset-2">Back to sign in</Link></p>
+      <p className="text-center text-sm"><Link href="/login" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">Back to sign in</Link></p>
     </form>
   );
 }

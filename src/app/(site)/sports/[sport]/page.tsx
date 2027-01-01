@@ -18,22 +18,22 @@ export async function generateMetadata({ params }: PageProps<"/sports/[sport]">)
 export default async function SportPage({ params }: PageProps<"/sports/[sport]">) {
   const s = sportPage((await params).sport);
   if (!s) notFound();
-  const sides = sidesOf(s), only = sides.length === 1 && sides[0][0] === "coed", [name, alt, at] = s.photo;
+  const sides = sidesOf(s), only = sides.length === 1 && sides[0][0] === "coed", photo = s.photo;
   // Girls play football and boys play softball, so the form always offers both.
   const pick: Side[] = only ? ["coed"] : ["girls", "boys", ...(s.sides.coed ? ["coed" as const] : [])];
   return (
     <SiteShell>
-      <section className="bg-ink"><div className="wrap grid items-center gap-8 pt-8 pb-14 md:gap-14 md:py-20 lg:grid-cols-2">
+      <section className="bg-ink"><div className={`wrap grid items-center gap-8 pt-8 pb-14 md:gap-14 md:py-20 ${photo ? "lg:grid-cols-2" : ""}`}>
         <div>
-          <Link href="/sports" className="inline-block py-2 text-dim underline-offset-4 hover:text-chalk hover:underline">All sports</Link>
-          <p className={`mt-3 w-fit rounded-md px-3 py-2 text-sm leading-none font-semibold ${s.live ? "bg-accent" : "border border-accent-hi/50 bg-accent/15"}`}>{s.live ? "Live now" : "Early access"}</p>
-          <h1 className="poster mt-4 text-[clamp(3rem,6vw,5.5rem)] leading-[0.94] text-balance uppercase">{s.name}</h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim">You put in the work. You deserve to be seen. {s.live ? "Send a full game and get back a highlight reel, a recruiting page and a list of colleges that fit." : `We're building Tapd for ${s.name} next to every other sport, and we want you in from the start.`}</p>
+          <Link href="/sports" className="inline-flex min-h-11 items-center text-dim underline-offset-4 hover:text-chalk hover:underline">All sports</Link>
+          <p className={`mt-3 w-fit rounded-md px-3 py-2 text-sm leading-none font-semibold ${s.live ? "bg-accent text-[#0a0a0a]" : "border border-accent-hi/50 bg-accent/15"}`}>{s.live ? "Live now" : "Early access"}</p>
+          <h1 className={`poster mt-4 leading-[0.9] text-balance uppercase ${photo ? "text-[clamp(3rem,6vw,5.5rem)]" : "text-[clamp(4rem,15vw,12rem)]"}`}>{s.name}</h1>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-dim">{s.live ? "You put in the work. You deserve to be seen. Send a full game and get back a highlight reel, a recruiting page and a list of colleges that fit." : `We're building Tapd for ${s.name.toLowerCase()} coaches and players. Join the list to hear when it's ready.`}</p>
           <p className="mt-3 max-w-xl text-lg leading-relaxed text-dim">For high school teams, plus {s.clubs}.</p>
-          {s.live ? <div className="mt-7 flex flex-wrap gap-3"><StartLink role="player">Get My Highlight Reel</StartLink><StartLink role="coach" className="border-white/20! bg-transparent! hover:bg-white/5!">Scout Our Next Opponent</StartLink></div>
+          {s.live ? <div className="mt-7 flex flex-wrap gap-3"><StartLink role="player">Get My Highlight Reel</StartLink><StartLink role="coach" plain>Scout Our Next Opponent</StartLink></div>
             : <a href="#early" className="btn btn-go btn-lg mt-7 w-full sm:w-auto">Get Early Access</a>}
         </div>
-        <Photo eager name={`athletes/${name}`} alt={alt} at={at} className="aspect-[4/3] shadow-2xl shadow-black lg:aspect-[5/4]" />
+        {photo && <Photo eager name={`athletes/${photo[0]}`} alt={photo[1]} at={photo[2]} className="aspect-[4/3] shadow-2xl shadow-black lg:aspect-[5/4]" />}
       </div></section>
       <section className="bg-band"><div className="wrap py-14 md:py-20">
         <div className={`grid gap-4 lg:gap-5 ${sides.length > 2 ? "lg:grid-cols-3" : sides.length > 1 ? "lg:grid-cols-2" : "max-w-3xl"}`}>{sides.map(([id, text]) => { const v = s.sides[id]!; return <article key={id} id={id} className="scroll-mt-20 rounded-lg border border-white/10 bg-panel p-6 sm:p-9">
@@ -41,7 +41,8 @@ export default async function SportPage({ params }: PageProps<"/sports/[sport]">
           <p className="mt-3 text-lg leading-relaxed text-chalk/85">{v.text}</p>
           <h3 className="mt-6 font-semibold">What to get on film</h3><ul className="bullets mt-2.5 text-dim">{v.film.map((x) => <li key={x}>{x}</li>)}</ul>
           {s.live && id !== "coed" && <div className="mt-7 border-t border-line pt-6"><p className="font-medium text-dim">Coaching {text.toLowerCase()} {s.name.toLowerCase()}?</p><p className="mt-1 text-2xl leading-tight font-bold tracking-[-0.02em]">Find their best player. Shut {id === "girls" ? "her" : "him"} down.</p><p className="mt-2 leading-relaxed text-dim">Upload the opponent&apos;s full game and get it back sorted: how they score, turnovers, fast breaks, top players.</p></div>}</article>; })}</div>
-        {!s.live && <div id="early" className="mt-10 grid scroll-mt-20 items-start gap-8 md:mt-14 lg:grid-cols-2 lg:gap-14">
+        {s.live ? <p className="mt-6 max-w-3xl leading-relaxed text-dim">Automatic clipping works best when the score is visible in the video. Support for more kinds of film is coming.</p>
+          : <div id="early" className="mt-10 grid scroll-mt-20 items-start gap-8 md:mt-14 lg:grid-cols-2 lg:gap-14">
             <div><h2 className="display">We believe in you. Get in early.</h2><p className="mt-4 max-w-lg text-lg leading-relaxed text-dim">Automatic clipping isn&apos;t ready for {s.name} yet, and we won&apos;t pretend it is. Tell us who you are and we&apos;ll email you when it&apos;s your turn.</p><p className="mt-5 max-w-lg text-lg leading-relaxed"><b>Coaches, get in early too.</b> You develop them. We help get them seen.</p></div>
             <EarlyAccess sport={s.slug} name={s.name} sides={pick} /></div>}
       </div></section>

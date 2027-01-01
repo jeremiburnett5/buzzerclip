@@ -15,7 +15,7 @@ export type Purse = { take: (stage: string, model: string, usd: number) => strin
 
 const HALF = 0.5, FULL = 48e6, ROOM = 120e6;
 /** Hours a game may wait for batches before the rest is asked the normal way. */
-const patience = () => envNumber("AUTOCLIP_NIGHT_HOURS", 8) * 36e5;
+const patience = (hours?: number) => (hours ?? envNumber("AUTOCLIP_NIGHT_HOURS", 8)) * 36e5;
 const every = () => Math.max(0.2, envNumber("AUTOCLIP_NIGHT_POLL", 60)) * 1000;
 const sleep = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms).unref(); });
 const gone = (e: unknown) => e instanceof Anthropic.NotFoundError;
@@ -46,9 +46,9 @@ export function sweepBatches() {
   if (left.length) void abandon(new Anthropic(), left.map((b) => b.id)).catch((e) => console.warn("[autoclip]", (e as Error).message));
 }
 
-export function overnight(gameId: string, purse: Purse, live: Asker, client = new Anthropic({ maxRetries: 4, timeout: 30 * 60_000 })) {
+export function overnight(gameId: string, purse: Purse, live: Asker, client = new Anthropic({ maxRetries: 4, timeout: 30 * 60_000 }), hours?: number) {
   const waiting = new Map<string, Wait[]>(), started = one<{ at: string | null }>("SELECT min(created_at) at FROM ai_batches WHERE game_id=?", gameId)?.at;
-  const until = (started ? Date.parse(`${started.replace(" ", "T")}Z`) : Date.now()) + patience();
+  const until = (started ? Date.parse(`${started.replace(" ", "T")}Z`) : Date.now()) + patience(hours);
   let queue: Item[] = [], unsent = 0, sending: Promise<void> = Promise.resolve(), timer: NodeJS.Timeout | undefined, stopped: unknown = null, looking = false, closed = false, room: (() => void)[] = [];
   const tell = (key: string) => { for (const w of waiting.get(key) ?? []) w.ok(); waiting.delete(key); };
   const lose = (key: string, usage: string, stage: string) => { purse.settle(usage, stage, null); run("UPDATE ai_asks SET state='lost' WHERE game_id=? AND key=?", gameId, key); };

@@ -2,6 +2,7 @@
 // Every request that could change something is refused here, before the app sees it. The database
 // is read-only too (src/lib/db.ts). This is not a Next.js proxy file because that would cut off
 // uploads over 10 MB in the normal app.
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -13,14 +14,18 @@ process.env.READ_ONLY_DEMO = "true";
 const dir = path.resolve(import.meta.dirname, "..");
 process.chdir(dir);
 
-// The host's address isn't known when the demo data is made, so the sample emails get it now.
+// The host's address isn't known when the sample is made, so the sample emails get it when the app starts.
 const url = (process.env.TAPD_BASE_URL || process.env.RENDER_EXTERNAL_URL || (process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`) || "").replace(/\/+$/, "");
-const d = new Database(path.join(path.resolve(process.env.TAPD_DATA_DIR || "data"), "tapd.db"), { fileMustExist: true });
-if (d.prepare("SELECT count(*) n FROM teams WHERE id<>'demo-team'").get().n) {
-  console.error("This data folder has teams that aren't the demo. The public demo won't serve them."); process.exit(1);
+if (url) process.env.TAPD_BASE_URL = url;
+// With no data yet, the app makes the database and adds the sample team itself (src/lib/sample-install.ts).
+const file = path.join(path.resolve(process.env.TAPD_DATA_DIR || "data"), "tapd.db");
+if (existsSync(file)) {
+  const d = new Database(file);
+  if (d.prepare("SELECT count(*) n FROM teams WHERE id<>'demo-team'").get().n) {
+    console.error("This data folder has teams that aren't the demo. The public demo won't serve them."); process.exit(1);
+  }
+  d.close();
 }
-if (url) d.prepare("UPDATE outreach SET body=replace(body,'http://localhost:3100',?)").run(url);
-d.close();
 
 const app = next({ dev: false, dir });
 const handle = app.getRequestHandler();

@@ -5,11 +5,16 @@ import { jerseyOf } from "./plays";
 import { isSpeed } from "./speed";
 import type { Game, Opponent } from "./types";
 
-type Aim = Pick<Game, "clip_mode" | "target_jersey" | "target_color" | "opponent_id" | "clip_speed">;
+type Aim = Pick<Game, "clip_mode" | "target_jersey" | "target_color" | "opponent_id" | "clip_speed"> & { highlight_player_id?: string | null };
 
 /** Reads who to look for in a game, or says what's wrong. Everything but an opponent's name and color is optional. */
 export function readTarget(b: Record<string, unknown>, owner: string): Aim | string {
   const mode = str(b.clip_mode), color = str(b.target_color, 24), none: Aim = { clip_mode: "", target_jersey: "", target_color: color, opponent_id: null, clip_speed: isSpeed(b.clip_speed) ? b.clip_speed : "" };
+  if (mode === "highlight") {
+    const player = str(b.player_id, 40);
+    if (!player || !one("SELECT p.id FROM players p JOIN teams t ON t.id=p.team_id WHERE p.id=? AND t.userId=?", player, owner)) return "Pick the player this highlight belongs to.";
+    return { ...none, clip_mode: "highlight", highlight_player_id: player, clip_speed: "" };
+  }
   if (mode === "player") return { ...none, clip_mode: mode, target_jersey: jerseyOf(b.target_jersey) };
   if (mode === "team") return { ...none, clip_mode: mode };
   if (mode !== "scout") return mode ? "Unknown choice." : { ...none, target_color: "" };
